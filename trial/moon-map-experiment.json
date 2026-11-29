@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "20261124-moon-route-map",
-  "revision": 51,
+  "revision": 52,
   "baselineCommit": "f4f35b61359ba5ec8f9da057cf3026902a0402a4",
   "productionSha256": {
     "src/features/candidates/composition-ui.js": "9e128ff7999d706cbcb4100139938372e255edfc05f4e0bf34864725444fd83c",
@@ -61,7 +61,7 @@
     "astronotes-routes.js": "fc099255874d597c8ee2146d8ac611cb5f3613c20c6621d223be6422365bb000",
     "astronotes-datetime-ui.css": "84160c6a644cea493e91d82fa59c0b7f9e5b07c7ec4ddee2a4ed121b2feb9d39",
     "src/source-manifest.json": "77889e279c700169c6b9be4c9ac264818a64562f9676c4bcf8e760bc76ef7eab",
-    "astronotes-myplaces.js": "b62812086dd7db77a224a1bf530c18cbc37f7233edc64407e070de9bbda64cf6",
+    "astronotes-myplaces.js": "3420d814ae6261d8f0d53758098b26568b120a6e6c58e44fa3e57f1a4b10d7d1",
     "src/features/framing/scene/render.js": "6af9fe3e6225565942c09668056549f68966838befb548d7a2ab93848a677ed9",
     "src/features/framing/presentation.js": "fbf34bab6ed237f28a7cc09532c9147191775b2580117612e2fd1fd802ab0e92",
     "src/features/explore/controller.js": "1c0578ac64533e0afb375c568f41066b5f5887fececcd99c3a1647a315e74efb",
@@ -99,7 +99,7 @@
     "astronotes-plane.js": "20ca336df57c9b0fc6411176c7393c9db4cee7dcf587be4a0a26608c54e59916",
     "astronotes-routes.js": "fc099255874d597c8ee2146d8ac611cb5f3613c20c6621d223be6422365bb000",
     "astronotes-datetime-ui.css": "84160c6a644cea493e91d82fa59c0b7f9e5b07c7ec4ddee2a4ed121b2feb9d39",
-    "astronotes-myplaces.js": "b62812086dd7db77a224a1bf530c18cbc37f7233edc64407e070de9bbda64cf6",
+    "astronotes-myplaces.js": "3420d814ae6261d8f0d53758098b26568b120a6e6c58e44fa3e57f1a4b10d7d1",
     "astronotes-map-workspace.js": "2d5e2934b06f52f7a5a417b3c6993e9d692c2803db1d9d2a4b36ccd432f3523e",
     "astronotes-map-workspace.css": "787a25ede411289fb715a615c6a73e3e282e94af29542b9bea065a2c95a10d55",
     "astronotes-assets.js": "b2b93c183323b9f9b3d771c6bda1b9ecb874d759fa3c2f0af603909de392f55a",
@@ -109,7 +109,7 @@
     "astronotes-iss.js": "7c864a204182a42de1a248d3a965dfc157e6a76e737c2745ce573a48fbc6f3a7",
     "astronotes-explore-simple.js": "7b25df0f86023880ff4cd29b1d2f0d9ba4064a502ab0c792e52cd8b5691cfc26",
     "astronotes-candidate-search.js": "fba70a22508867f4214165d8ae3a6466e36e8cf74f12124c6e486b15781c551c",
-    "index.html": "a0fe05ddcc24f8f68e7992beb8338752a6a65838018173f1271ae6acfe3886ab",
-    "app-version.txt": "6f04017ae2b36118e44ce2112978dd72fab6cd2fbd14dc0b5bfdc8b64af7d97f"
+    "index.html": "d6362103d552ba85b2a6c7cd718d7e1efdb262e7ea47c2e00be3eb5b2594e60f",
+    "app-version.txt": "5db394f6a3d8727cc8db9a6a2de24e7ee27bb1ea868fc7175091c9278d32e76b"
   }
 }

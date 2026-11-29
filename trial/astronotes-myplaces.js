@@ -85,12 +85,17 @@ function shapeIssue(result){
  return issues.some(x=>x.reason==='limit')?'広いため調べ切れていない場所があります。記録で線・範囲を小さく分けて再試行してください。':issues.some(x=>x.reason==='invalid')?'線・範囲の形を確認してください。':result.failed?'標高などを取得できず、調べ切れていない場所があります。再試行してください。':'';
 }
 let shapeDialog=null,shapeMap=null,shapeEdit=null;
+function rememberRecordLocation(selection){
+ sheetState.locationSelection=selection;
+ sheetState.locationKey=null;
+}
 const draftPoint=()=>Number.isFinite(sheetState?.place.latitude)&&Number.isFinite(sheetState?.place.longitude);
 function setDraftPlace(p){
  if(!sheetOwnerMatches()||!AstroNotesShooting.point(p))return;
  const existing=placeNear(p);
  if(existing){openPlace(existing,'records');return;}
  sheetState.place={...p,id:null,name:sheetState.place.name||'',elevation:p.elevation??null,eyeHeightAGL:p.eyeHeightAGL??1.5};sheetState.newPlace=true;
+ rememberRecordLocation(p);
  el('myRecordSaved').hidden=true;renderSheet();
 }
 function drawShape(ctx,project,s,{vertices=true,selected=-1}={}){
@@ -146,7 +151,7 @@ function buildShapeEditor(){
  el('shapeMove').onclick=()=>change(()=>{if(shapeEdit.selected>=0)shapeEdit.value.vertices[shapeEdit.selected]=shapeMap.center();});
  el('shapeRemove').onclick=()=>change(()=>{if(shapeEdit.selected>=0)shapeEdit.value.vertices.splice(shapeEdit.selected,1);shapeEdit.selected=-1;});
  let clearSearch=null;
- const move=p=>{if(!shapeEditorCurrent()||!AstroNotesLibrary.point(p))return;clearSearch?.();el('shapePlaceSearch').blur?.();shapeEdit.searchName=p.name||'';shapeEdit.searchPlace=structuredClone(p);shapeMap.setView(p.latitude,p.longitude,p.zoom??16);shapePointAtCenter();
+ const move=p=>{if(!shapeEditorCurrent()||!AstroNotesLibrary.point(p))return;clearSearch?.();el('shapePlaceSearch').blur?.();shapeEdit.searchPlace=structuredClone(p);shapeMap.setView(p.latitude,p.longitude,p.zoom??16);shapePointAtCenter();
  el('shapeSavedMenu').open=false;};
  clearSearch=wireSearchBox('shapePlaceSearch','shapePlaceResults',move,move,{near:()=>shapeMap.center(),isCurrent:()=>shapeEditorCurrent()&&!el('shapeLocationPanel').hidden});
  el('shapeSavedMenu').addEventListener('toggle',renderLocations);
@@ -180,7 +185,15 @@ function buildShapeEditor(){
    const nearCandidate=candidate&&AstroNotesTerrain.distanceKm(candidate.latitude,candidate.longitude,p.latitude,p.longitude)<.02;
    const eye=nearCandidate?(candidate.eyeHeightAGL??aimObserverEye(aimSavedFrom(candidate))):sheetState.place.eyeHeightAGL??1.5;
    const ground=nearCandidate?candidate.groundManualM??candidate.elevation:null;
-   sheetState.place={id:null,name:sheetState.place.name||'',latitude:p.latitude,longitude:p.longitude,elevation:ground??(p.latitude===sheetState.place.latitude&&p.longitude===sheetState.place.longitude?sheetState.place.elevation??null:null),eyeHeightAGL:eye};sheetState.newPlace=true;
+   const sameLocation=sameRecordLocation(p,sheetState.place);
+   sheetState.place={
+    id:null,name:sheetState.place.name||'',subtitle:sameLocation?sheetState.place.subtitle:undefined,
+    latitude:p.latitude,longitude:p.longitude,
+    elevation:ground??(p.latitude===sheetState.place.latitude&&p.longitude===sheetState.place.longitude?sheetState.place.elevation??null:null),
+    eyeHeightAGL:eye,
+   };
+   sheetState.newPlace=true;
+   if(!sameLocation||candidate)rememberRecordLocation(sameRecordLocation(candidate,p)?candidate:null);
   }
   sheetState.draftShape=shape;el('myRecordSaved').hidden=true;shapeDialog.close();renderSheet();
  };
@@ -689,20 +702,37 @@ function showRecordEditor(){if(!sheetOwnerMatches())return;el('myTargetPicker').
 function discardDraft(){if(draftChanged()&&!confirm('変更を保存せず閉じますか？'))return false;return true;}
 function registrationChanges(place,before,after,now=Date.now()){return AstroNotesLibrary.registrationChanges(place,before,after,now);}
 const recordCoordinates=p=>`${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`;
+const sameRecordLocation=(a,b)=>AstroNotesLibrary.point(a)&&AstroNotesLibrary.point(b)&&recordCoordinates(a)===recordCoordinates(b);
 const recordPlaceName=s=>(s.place.name||'').trim()||s.locationName||recordCoordinates(s.place);
+function recordLocationName(name,address){
+ const label=typeof name==='string'?name.trim():'';
+ const normalized=text=>text.normalize('NFKC').replace(/[\s,、・]/g,'');
+ if(!label||normalized(label)===normalized(address)||AstroNotesTerrain.parseLatLon(label))return '';
+ return /^(?:現在地|地図で(?:選んだ|置いた)地点|緯度経度)(?:$|\s)/.test(label)?'':label;
+}
 function ensureRecordLocation(){
  if(!draftPoint())return;
  const s=sheetState,key=recordCoordinates(s.place);
  if(s.locationKey===key)return;
- s.locationAbort?.abort();s.locationKey=key;s.locationName=key;s.locationLabel=key;s.locationPending=true;
+ s.locationAbort?.abort();s.locationKey=key;s.locationPending=true;
+ const selected=sameRecordLocation(s.locationSelection,s.place)?s.locationSelection:null;
+ const address=selected?.address||selected?.savedPlace?.subtitle||selected?.subtitle||'';
+ const selectedName=(selected?.scope||selected?.locationScope)==='area'?'':recordLocationName(selected?.name,address);
+ s.locationLabel=address||key;s.locationSuggestion=selectedName;s.locationName=selectedName||s.locationLabel;
+ if(!s.place.id&&address)s.place.subtitle=address;
  const controller=new AbortController();s.locationAbort=controller;
+ const current=()=>sheetState===s&&sheetOwnerMatches()&&sheet.open&&s.locationKey===key&&s.locationAbort===controller;
  const timer=setTimeout(()=>controller.abort(),5000);
  nearName(s.place.latitude,s.place.longitude,{signal:controller.signal}).then(near=>{
-  if(sheetState!==s||!sheetOwnerMatches()||!sheet.open||s.locationKey!==key)return;
-  s.locationName=near.name||key;s.locationLabel=[near.area,near.name].filter((x,i,a)=>x&&a.indexOf(x)===i).join(' ・ ')||key;
- }).catch(()=>{/* 座標を代替名として保持する。 */}).finally(()=>{
+  if(!current())return;
+  const area=near.area||address;
+  s.locationLabel=area||key;
+  s.locationSuggestion=recordLocationName(selectedName,area)||recordLocationName(near.name,area);
+  s.locationName=s.locationSuggestion||area||key;
+  if(!s.place.id&&area)s.place.subtitle=area;
+ }).catch(()=>{/* 取得済みの施設名と住所で編集を続ける。 */}).finally(()=>{
   clearTimeout(timer);
-  if(sheetState!==s||!sheetOwnerMatches()||!sheet.open||s.locationKey!==key)return;
+  if(!current())return;
   s.locationPending=false;renderSheet();
  });
 }
@@ -737,7 +767,7 @@ function buildSheet() {
   el('myRecordTarget').onchange=()=>addDraftTarget(resolveTarget(el('myRecordTarget').value));
   el('myRecordSave').onclick=saveRecord;
   el('myShapeEdit').onclick=()=>openShapeEditor();
-  el('myNewPlaceName').oninput=()=>{if(sheetOwnerMatches()){sheetState.place.name=el('myNewPlaceName').value;el('myRecordSaved').hidden=true;el('myRecordSave').disabled=!draftPoint()||!!sheetState.locationPending||!draftChanged();}};
+  el('myNewPlaceName').oninput=()=>{if(sheetOwnerMatches()){sheetState.nameEdited=true;sheetState.place.name=el('myNewPlaceName').value;el('myRecordSaved').hidden=true;el('myRecordSave').disabled=!draftPoint()||!!sheetState.locationPending||!draftChanged();}};
   sheet.addEventListener('close', () => { sheetState?.locationAbort?.abort();sheetToken++; undoRec = null; });
   for (const body of AstroNotesBodies.definitions) {
     const label=document.createElement('label'),check=document.createElement('input');
@@ -763,7 +793,7 @@ function openPlace(place, ctx, targetKey = null, options = {}) {
   place=place||{id:null,name:'',latitude:null,longitude:null};
   const current = ctx === 'sky' ? skySession?.target?.id : aim.target?.id;
   const initialTargets=savedTargets(place.id),initialShape=shapeFor(place);
-  sheetState = {planningOnly:!!options.planningOnly,initialName:(place.name||'').trim(),targetDrafts:[],initialShape,draftShape:initialShape,shapeBaseline:shapeKey(initialShape),initialTargets,baseline:targetSetKey(initialTargets),draftTargets:initialTargets.map(t=>({...t})),place:{...place,
+  sheetState = {locationSelection:place.id?null:place,planningOnly:!!options.planningOnly,initialName:(place.name||'').trim(),targetDrafts:[],initialShape,draftShape:initialShape,shapeBaseline:shapeKey(initialShape),initialTargets,baseline:targetSetKey(initialTargets),draftTargets:initialTargets.map(t=>({...t})),place:{...place,
   name:place.id?place.name:''},ctx, ownerToken: auth?.token, bodies:ctx==='records'?(recordSavedBodies(place)||[aim.body]):[ctx === 'sky' ? (skySession?.body || 'sun') : aim.body], planningRequested:false };
   if(el('myRecordBodies'))el('myRecordBodies').open=false;
   el('myPlaceTitle').textContent = initialTargets.length?'記録を編集':'記録を追加';
@@ -788,7 +818,9 @@ function renderSheet() {
   el('myPlaceSub').textContent=[place.subtitle,finite(place.latitude)&&finite(place.longitude)?`${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`:'',finite(place.elevation)?`標高 ${place.elevation}m`:'標高不明',recordHeightText(place)].filter(Boolean).join(' ・ ');
   const recs=el('myPlaceRecords');recs.replaceChildren();
   ensureRecordLocation();
-  el('myNewPlaceNameLabel').hidden=!draftPoint();el('myPlaceName').hidden=false;el('myNewPlaceName').value=place.name||'';
+  el('myNewPlaceNameLabel').hidden=!draftPoint();el('myPlaceName').hidden=false;
+  const nameField=el('myNewPlaceName'),name=place.id||sheetState.nameEdited?place.name||'':sheetState.locationSuggestion||'';
+  if(nameField.value!==name)nameField.value=name;
   el('myPlaceName').textContent=draftPoint()?(sheetState.locationLabel||recordCoordinates(place)):'撮影地点を選ぶ';
   el('myPlaceName').setAttribute('aria-label',draftPoint()?'撮影地点：'+el('myPlaceName').textContent+'、地図で変更':'撮影地点を選ぶ');el('myPlaceName').classList.toggle('is-empty',!draftPoint());
   el('myShapeEdit').hidden=!draftPoint();el('myShapeEdit').disabled=false;el('myShapeEdit').textContent=shapeName(sheetState.draftShape)+' ・ 地図で編集';el('myShapeSummary').textContent=sheetState.draftShape?sheetState.draftShape.vertices.length+'点をつないだ'+shapeName(sheetState.draftShape):'';
