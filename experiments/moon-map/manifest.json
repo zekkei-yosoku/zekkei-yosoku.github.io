@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "20261124-moon-route-map",
-  "revision": 53,
+  "revision": 54,
   "baselineCommit": "f4f35b61359ba5ec8f9da057cf3026902a0402a4",
   "baselineSha256": {
     "src/features/candidates/composition-ui.js": "9e128ff7999d706cbcb4100139938372e255edfc05f4e0bf34864725444fd83c",
@@ -51,7 +51,9 @@
     "src/features/home/controller.js": "aff0b75313497eac74b4c9ab9bba13fe436f8b3314a26fbf792eb6caf3280293",
     "astronotes-almanac-dashboard.js": "d0fed4a6db4032c2d7d9956ae03ca2f49dc732a07a6dd48da979cab8c6cbc833",
     "astronotes-almanac-home.css": "cbf50ad211c595e74f41d6ebefc8fff5303c3bbde2df3ee52e2526d4908f0135",
-    "src/app/overlays.js": "c9ebdef8a35b6d613f4bc1b0d9fefcba9af049550f6a8e1f0d12f3c5bd977fef"
+    "src/app/overlays.js": "c9ebdef8a35b6d613f4bc1b0d9fefcba9af049550f6a8e1f0d12f3c5bd977fef",
+    "src/domain/navigation/routes.js": "003679077b3a897675c18c5678b1b3311d24922fac7969690115756394ef49c4",
+    "src/features/forecast/view.js": "a78ad00f23a06b1aebad63707a3a7938eaeeb19eaf734b6787213e448935ecb2"
   },
   "overlays": [
     {
@@ -236,6 +238,14 @@
     },
     {
       "path": "src/app/overlays.js",
+      "required": false
+    },
+    {
+      "path": "src/domain/navigation/routes.js",
+      "required": false
+    },
+    {
+      "path": "src/features/forecast/view.js",
       "required": false
     }
   ]

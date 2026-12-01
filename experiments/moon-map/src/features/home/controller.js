@@ -1,6 +1,6 @@
 import {$} from '../../ui/presentation-helpers.js';
 import {SkyMapUI,almanacDay,place,setAlmanacDay,viewState} from '../../app/browser-state.js';
-import {almanacPoint} from '../places/controller.js';
+import {PLACE_PICKERS,almanacPoint} from '../places/controller.js';
 import {openPlaceSheet} from '../places/search.js';
 import {navigationHistory} from '../../app/navigation.js';
 import {afterPagePop,showSheet} from '../../app/overlays.js';
@@ -80,7 +80,6 @@ function renderAlmanac() {
   $("almanacPlace").textContent=`${p.name}　⌄`;
   $("almanacPlace").setAttribute("aria-label",`撮影地点 ${p.name} を変更`);
   $("almanacDayLabel").textContent=typeof ToolDateTimeBar!=="undefined"?ToolDateTimeBar.label(ruler()):date(almanacDay);
-  renderSkyEventsHome(p,almanacDay);
   $("almanacPlace").onclick=()=>openPlaceSheet('almanac');
   $("almanacPrev").disabled=almanacDay<=lower;$("almanacNext").disabled=almanacDay>=upper;
   const move=days=>{setAlmanacDay(T.addDays(almanacDay,days));renderAlmanac();};
@@ -91,7 +90,7 @@ function renderAlmanac() {
   out.hidden=!!globalThis.AstroNotesAlmanacDashboard;
   const syncBar=()=>{if(typeof almanacTimeline==='undefined'||!almanacTimeline)return;ToolDateTimeBar.modeButton($("almanacScrubMode"),almanacScrub);almanacTimeline.sync(barAt(),almanacScrub);syncClock();};
   if(globalThis.AstroNotesAlmanacDashboard){AstroNotesAlmanacDashboard.render($("almanacDashboard"),almanacDay,p,almanacEvents,AstroNotesAstro,{isActive:()=>viewState.almanac,onLiveDay:()=>{setAlmanacDay(AstroNotesHomeTime.start(Date.now()));renderAlmanac();},onLive:at=>{syncClock();
-  if(typeof almanacTimeline!=='undefined'&&almanacScrub!=='date')almanacTimeline?.sync(at,almanacScrub);renderSkyEventsHome(almanacPoint||place,almanacDay);}});AstroNotesAlmanacDashboard.setAt(AstroNotesAlmanacDashboard.at());syncBar();return;}
+  if(typeof almanacTimeline!=='undefined'&&almanacScrub!=='date')almanacTimeline?.sync(at,almanacScrub);}});AstroNotesAlmanacDashboard.setAt(AstroNotesAlmanacDashboard.at());syncBar();return;}
   syncBar();
   for(const [body,name] of [['sun','太陽'],['moon','月']]){
     const card=document.createElement('div');card.className='card';
@@ -115,57 +114,104 @@ function renderAlmanac() {
 
 }
 
-// Trial sky-event presentation. Almanac owns the place/day; this state only owns
-// list filters, asynchronous work and the temporary route back from an event.
+// The event page owns its observation context and loads only while it is open.
+const SKY_EVENTS_ROUTE='#/sky-events';
 const SKY_EVENT_KINDS=[['all','すべて'],['iss','ISS'],['moon','月'],['planet','惑星'],['meteor','流星群']];
 const skyEventState={key:'',point:null,day:null,days:30,kind:'all',status:'idle',data:null,epoch:0,expiresAt:0,refreshTimer:null,
- selectedId:null,list:null,detail:null,home:null,returnIntent:null,action:0,detailMessage:''};
+ basePoint:null,customPoint:null,inputDay:null,selectedId:null,list:null,detail:null,returnIntent:null,action:0,detailMessage:''};
 function skyEventElement(tag,className,text){const e=document.createElement(tag);if(className)e.className=className;if(text!==undefined)e.textContent=text;return e;}
 function skyEventButton(text,run,className='chip'){const b=skyEventElement('button',className,text);b.type='button';b.onclick=run;return b;}
 function skyEventStamp(at){if(!Number.isFinite(at))return '時刻を確認できません';const T=AstroNotesHomeTime;return `${T.date(at).replaceAll('-','/')} ${T.time(at)} ${T.zoneLabel(at)}`;}
 function skyEventKind(kind){return SKY_EVENT_KINDS.find(([id])=>id===kind)?.[1]||'天体';}
-function skyEventKey(point,day,days){return JSON.stringify([point?.latitude,point?.longitude,point?.elevation,point?.groundManualM,point?.standAglM,point?.eyeHeightAGL,day,days]);}
+function skyEventActive(){return location.hash===SKY_EVENTS_ROUTE;}
+function skyEventPoint(){return skyEventState.customPoint||skyEventState.basePoint||place;}
+function skyEventKey(point,day,days){return JSON.stringify([point?.latitude,point?.longitude,point?.elevation,point?.groundManualM,point?.standAglM,point?.eyeHeightAGL,day,days,auth?.loginId,accessState.generation]);}
+function prepareSkyEventsEntry(){
+ const s=skyEventState,T=AstroNotesHomeTime;
+ s.basePoint=viewState.almanac?almanacPoint:null;s.customPoint=null;
+ s.inputDay=viewState.almanac&&almanacDay!==T.start(Date.now())?almanacDay:null;
+}
 function skyEventIssueText(issue){return typeof issue==='string'?issue:issue?.message||issue?.text||'';}
 function skyEventRows(){return (skyEventState.data?.events||[]).filter(e=>skyEventState.kind==='all'||e.kind===skyEventState.kind);}
 function skyEventFind(id){return [...(skyEventState.data?.events||[]),...(skyEventState.data?.tonight?.items||[])].find(e=>e.id===id);}
 function skyEventTimeRange(item){const T=AstroNotesHomeTime;if(!Number.isFinite(item.at)||!Number.isFinite(item.endAt))return '';const start=T.start(item.at),end=T.start(item.endAt),prefix=day=>day===skyEventState.day?'':day===T.addDays(skyEventState.day,1)?'翌':T.date(day).slice(5).replace('-','/')+' ';return prefix(start)+T.time(item.at)+'〜'+(start===end?'':prefix(end))+T.time(item.endAt);}
 function skyEventBounds(day,days){const T=AstroNotesHomeTime,upper=Math.min(T.addDays(T.parse('2030-12-31'),1),Date.UTC(2031,0,1));return {fromMs:Math.max(day,Date.UTC(2020,0,1),T.date(day)===T.date(Date.now())?Date.now():day),toMs:Math.min(T.addDays(day,days),upper)};}
-function skyEventExpiry(data,day){const now=Date.now();let until=now+300000;if(AstroNotesHomeTime.start(now)===day)for(const event of data.events||[]){const end=Number.isFinite(event.endAt)?event.endAt:event.at;if(end>now)until=Math.min(until,end);}return until;}
+function skyEventExpiry(data,day){
+ const T=AstroNotesHomeTime,now=Date.now();let until=now+300000;
+ if(T.start(now)===day){
+  if(skyEventState.inputDay===null)until=Math.min(until,T.addDays(day,1));
+  for(const event of data.events||[]){
+   const end=Number.isFinite(event.endAt)?event.endAt:event.at;
+   if(end>now)until=Math.min(until,end);
+  }
+ }
+ return until;
+}
 function skyEventStopRefresh(){if(skyEventState.refreshTimer!==null)clearTimeout(skyEventState.refreshTimer);skyEventState.refreshTimer=null;}
-function skyEventScheduleRefresh(){const s=skyEventState;skyEventStopRefresh();if(!viewState.almanac||document.hidden||!['ready','partial'].includes(s.status))return;s.refreshTimer=setTimeout(()=>{s.refreshTimer=null;if(viewState.almanac&&!document.hidden)renderSkyEventsHome(almanacPoint||place,almanacDay);},Math.max(1000,s.expiresAt-Date.now()));}
+function skyEventScheduleRefresh(){
+ const s=skyEventState;
+ skyEventStopRefresh();
+ if(!skyEventActive()||document.hidden||!['ready','partial'].includes(s.status))return;
+ s.refreshTimer=setTimeout(()=>{
+  s.refreshTimer=null;
+  if(skyEventActive()&&!document.hidden)renderSkyEventsRoute();
+ },Math.max(1000,s.expiresAt-Date.now()));
+}
 function skyEventPage(id,title){
  const dialog=skyEventElement('dialog','sheet sky-events-page');dialog.id=id;dialog.tabIndex=-1;
  const head=skyEventElement('div','sheet-head'),heading=skyEventElement('strong','',title),body=skyEventElement('div','sheet-body');heading.id=id+'Title';dialog.setAttribute('aria-labelledby',heading.id);
  head.append(heading,skyEventButton('閉じる',()=>dialog.close()));dialog.append(head,body);document.body.append(dialog);return {dialog,body,heading};
 }
 function ensureSkyEventUI(){
- if(skyEventState.home)return;
- const root=$('skyEventsHome');if(!root)return;
- const tonight=skyEventElement('section','sky-events-section'),shows=skyEventElement('section','sky-events-section');
- tonight.append(skyEventElement('h2','','今夜の空'));
- const nightItems=skyEventElement('div','sky-tonight-items');nightItems.id='skyTonightItems';tonight.append(nightItems);
- const heading=skyEventElement('div','sky-events-heading');heading.append(skyEventElement('h2','','天体ショー'),skyEventButton('すべて見る',openSkyEventsPage));
- const rows=skyEventElement('div','sky-event-rows');rows.id='skyEventsUpcoming';
- const status=skyEventElement('p','sky-events-status');status.setAttribute('role','status');shows.append(heading,rows,status);root.append(tonight,shows);
- skyEventState.home={root,nightItems,rows,status};
- const list=skyEventPage('skyEventsPage','天体ショー');
- const context=skyEventElement('p','sky-events-context'),filters=skyEventElement('div','sky-events-filters');
+ const s=skyEventState;
+ if(s.list)return;
+ const root=$('skyEventsPage');if(!root)return;
+ const T=AstroNotesHomeTime;
+ const controls=skyEventElement('div','sky-events-controls');
+ const placeButton=skyEventButton('',()=>openPlaceSheet('skyEvents'),'chip');
+ placeButton.id='skyEventsPlace';placeButton.setAttribute('aria-haspopup','dialog');
+ const dayInput=skyEventElement('input','sky-events-day');
+ dayInput.id='skyEventsDay';dayInput.type='date';dayInput.min='2020-01-01';dayInput.max='2030-12-31';
+ dayInput.setAttribute('aria-label','観測日');
+ dayInput.onchange=()=>{
+  const day=T.parse(dayInput.value);
+  if(Number.isFinite(day)&&dayInput.value>=dayInput.min&&dayInput.value<=dayInput.max){
+   s.inputDay=day===T.start(Date.now())?null:day;renderSkyEventsRoute();
+  }else dayInput.value=T.date(s.day);
+ };
+ controls.append(placeButton,dayInput);
+ const tonight=skyEventElement('section','sky-events-section');
+ const nightTitle=skyEventElement('h2','','今夜の空'),nightItems=skyEventElement('div','sky-tonight-items');
+ nightItems.id='skyTonightItems';tonight.append(nightTitle,nightItems);
+ const shows=skyEventElement('section','sky-events-section');
+ const heading=skyEventElement('h2','','これからの天体ショー'),filters=skyEventElement('div','sky-events-filters');
  for(const [key,label,options]of [['days','期間',[[7,'1週間'],[30,'1か月'],[90,'3か月']]],['kind','種類',SKY_EVENT_KINDS]]){
-  const field=skyEventElement('label','',label),select=document.createElement('select');select.id='skyEvents'+(key==='days'?'Period':'Kind');
-  for(const[value,name]of options){const option=document.createElement('option');option.value=String(value);option.textContent=name;select.append(option);}select.value=String(skyEventState[key]);
-  select.onchange=()=>{skyEventState[key]=key==='days'?Number(select.value):select.value;if(key==='days')renderSkyEventsHome(almanacPoint||place,almanacDay);else drawSkyEvents();};field.append(select);filters.append(field);
+  const field=skyEventElement('label','',label),select=document.createElement('select');
+  select.id='skyEvents'+(key==='days'?'Period':'Kind');
+  for(const [value,name]of options){const option=document.createElement('option');option.value=String(value);option.textContent=name;select.append(option);}
+  select.value=String(s[key]);
+  select.onchange=()=>{s[key]=key==='days'?Number(select.value):select.value;if(key==='days')renderSkyEventsRoute();else drawSkyEvents();};
+  field.append(select);filters.append(field);
  }
- const listStatus=skyEventElement('p','sky-events-status'),listRows=skyEventElement('div','sky-event-rows');listStatus.setAttribute('role','status');listRows.id='skyEventsList';
- list.body.append(context,filters,listStatus,listRows);Object.assign(list,{context,status:listStatus,rows:listRows});skyEventState.list=list;
- const detail=skyEventPage('skyEventDetailPage','天体ショー');skyEventState.detail=detail;
- const watcher=new MutationObserver(()=>{
-  if(!viewState.almanac)skyEventStopRefresh();
-  if(!viewState.almanac&&skyEventState.status==='loading'){skyEventState.epoch++;skyEventState.status='idle';}
-  const intent=skyEventState.returnIntent;
-  if(intent&&!viewState.almanac&&location.hash.split('?')[0]!==intent.route){intent.button?.remove();skyEventState.returnIntent=null;skyEventState.action++;}
- });watcher.observe($('almanacView'),{attributes:true,attributeFilter:['hidden']});
+ const contextRow=skyEventElement('div','sky-events-context-row');
+ const context=skyEventElement('p','sky-events-context'),coverage=skyEventElement('details','sky-events-coverage');
+ const coverageLabel=skyEventElement('summary','','収録範囲');
+ const status=skyEventElement('p','sky-events-status'),rows=skyEventElement('div','sky-event-rows');
+ status.setAttribute('role','status');rows.id='skyEventsList';
+ coverage.append(coverageLabel,status);contextRow.append(context,coverage);
+ shows.append(heading,filters,contextRow,rows);root.append(controls,tonight,shows);
+ s.list={root,placeButton,dayInput,nightTitle,nightItems,heading,context,coverage,coverageLabel,status,rows};
+ s.detail=skyEventPage('skyEventDetailPage','天体ショー');
+ s.detail.dialog.addEventListener('close',()=>{
+  if(skyEventActive()&&!s.detail.dialog.open&&!s.returnIntent)document.scrollingElement.scrollTop=s.detail.listTop;
+ });
+ PLACE_PICKERS.skyEvents={
+  title:'観測地点',custom:()=>s.customPoint,point:skyEventPoint,resetLabel:'初期の観測地点に戻す',
+  set:point=>{s.customPoint=point;renderSkyEventsRoute();},
+  reset:()=>{s.customPoint=null;renderSkyEventsRoute();}
+ };
 }
-function skyEventRetry(){skyEventState.key='';renderSkyEventsHome(almanacPoint||place,almanacDay);}
+function skyEventRetry(){skyEventState.key='';renderSkyEventsRoute();}
 function skyEventEmpty(container){
  const s=skyEventState;
  if(s.status==='loading'||s.status==='idle'){container.append(skyEventElement('p','sky-events-empty','天体ショーを調べています…'));return;}
@@ -178,49 +224,104 @@ function skyEventRow(event){
  b.append(meta,title,summary);return b;
 }
 function drawSkyEvents(){
- const s=skyEventState,h=s.home;if(!h)return;
- const listTop=s.list.body.scrollTop;
- h.root.setAttribute('aria-busy',String(s.status==='loading'));h.nightItems.replaceChildren();
+ const s=skyEventState,list=s.list;if(!list)return;
+ const T=AstroNotesHomeTime,today=T.start(Date.now())===s.day;
+ const active=document.activeElement,focused=list.root.contains(active)?active?.dataset?.skyEvent:null;
+ list.root.setAttribute('aria-busy',String(s.status==='loading'));
+ list.placeButton.textContent=s.point?.name||'観測地点';
+ list.placeButton.setAttribute('aria-label',`観測地点 ${list.placeButton.textContent} を変更`);
+ const date=T.date(s.day);
+ if(list.dayInput.value!==date)list.dayInput.value=date;
+ list.nightTitle.textContent=today?'今夜の空':'この日の夜空';
+ list.heading.textContent=s.day<T.start(Date.now())?'天体ショー':'これからの天体ショー';
+ list.nightItems.replaceChildren();
  const night=s.data?.tonight?.items;
- if(night?.length){for(const item of night){const row=item.id?skyEventButton('',()=>openSkyEventDetail(item.id),'sky-tonight-item'):skyEventElement('div','sky-tonight-item');row.append(skyEventElement('strong','',item.title));const time=skyEventTimeRange(item);if(time)row.append(skyEventElement('span','sky-tonight-time',time));row.append(skyEventElement('span','',item.summary||''));h.nightItems.append(row);}}
- else if(s.status==='loading'||s.status==='idle')h.nightItems.append(skyEventElement('p','sky-events-empty','この地点の空を調べています…'));
- else h.nightItems.append(skyEventElement('p','sky-events-empty',s.data?.tonight&&!s.data.issues?.some(i=>i?.kind==='tonight'||i?.kind==='planet'&&i?.retryable)?'この夜の条件に合う月・惑星はありません。':'今夜の情報を取得できませんでした。'));
- h.rows.replaceChildren();const today=AstroNotesHomeTime.start(Date.now())===s.day,homeRows=(s.data?.events||[]).filter(e=>!today||(Number.isFinite(e.endAt)?e.endAt:e.at)>Date.now()).slice(0,3);for(const e of homeRows)h.rows.append(skyEventRow(e));if(!homeRows.length)skyEventEmpty(h.rows);
+ if(night?.length){
+  for(const item of night){
+   const row=item.id?skyEventButton('',()=>openSkyEventDetail(item.id),'sky-tonight-item'):skyEventElement('div','sky-tonight-item');
+   if(item.id)row.dataset.skyEvent=item.id;
+   row.append(skyEventElement('strong','',item.title),skyEventElement('span','sky-tonight-time',skyEventTimeRange(item)),skyEventElement('span','',item.summary||''));
+   list.nightItems.append(row);
+  }
+ }else{
+  const loading=s.status==='loading'||s.status==='idle';
+  const available=s.data?.tonight&&!s.data.issues?.some(i=>i?.kind==='tonight'||i?.kind==='planet'&&i?.retryable);
+  const text=loading?'この地点の空を調べています…':available?'この夜の条件に合う月・惑星はありません。':'この夜の情報を取得できませんでした。';
+  list.nightItems.append(skyEventElement('p','sky-events-empty',text));
+ }
+ const bounds=skyEventBounds(s.day,s.days);
+ const capped=bounds.toMs<T.addDays(s.day,s.days);
+ list.context.textContent=capped?`${T.date(bounds.toMs-1).replaceAll('-','/')}まで（対応期間の上限）・端末時刻`:'時刻は端末のタイムゾーン';
+ list.rows.replaceChildren();
+ for(const event of skyEventRows()){
+  const end=Number.isFinite(event.endAt)?event.endAt:event.at;
+  if(!today||end>Date.now())list.rows.append(skyEventRow(event));
+ }
+ if(!list.rows.childElementCount)skyEventEmpty(list.rows);
  const issues=(s.data?.issues||[]).map(skyEventIssueText).filter(Boolean);
- h.status.textContent=issues.length?'一部の情報は未取得、または収録期間外です。全一覧で確認できます。':'';
- const list=s.list,bounds=skyEventBounds(s.day,s.days),T=AstroNotesHomeTime,period=bounds.toMs<T.addDays(s.day,s.days)?`${T.date(s.day).replaceAll('-','/')}〜${T.date(bounds.toMs-1).replaceAll('-','/')}（対応期間の上限まで）`:`${T.date(s.day).replaceAll('-','/')}から${s.days}日間`;list.context.textContent=`${s.point?.name||'観測地点'} · ${period} · ${T.zone()}`;
- list.status.replaceChildren();if(s.status==='loading')list.status.textContent=s.data?'取得できた情報から表示しています。残りの情報を確認しています…':'天体ショーを調べています…';
- else if(issues.length){list.status.append(document.createTextNode(issues.join(' ')));if(s.data?.issues?.some(i=>i?.retryable===true))list.status.append(skyEventButton('再試行',skyEventRetry));}
- list.rows.replaceChildren();for(const e of skyEventRows())list.rows.append(skyEventRow(e));if(!list.rows.childElementCount)skyEventEmpty(list.rows);
- list.body.scrollTop=listTop;
+ const pending=s.status==='loading'&&!!s.data,canRetry=s.data?.issues?.some(i=>i?.retryable===true);
+ list.coverage.hidden=!pending&&!issues.length;
+ list.coverageLabel.textContent=pending?'取得中':canRetry?'一部未取得':'収録範囲';
+ list.status.replaceChildren();
+ if(pending)list.status.textContent='取得できた情報から表示しています。残りの情報を確認しています…';
+ else if(issues.length){
+  list.status.append(document.createTextNode(issues.join(' ')));
+  if(canRetry)list.status.append(skyEventButton('再試行',skyEventRetry));
+ }
+ if(focused)[...list.root.querySelectorAll('[data-sky-event]')].find(el=>el.dataset.skyEvent===focused)?.focus({preventScroll:true});
  if(s.detail.dialog.open)drawSkyEventDetail();
 }
-function renderSkyEventsHome(point,day){
- ensureSkyEventUI();const s=skyEventState;if(!s.home)return;
+function renderSkyEventsRoute(){
+ const s=skyEventState;
+ if(!skyEventActive()){
+  skyEventStopRefresh();
+  if(s.status==='loading'){s.epoch++;s.status='idle';}
+  const intent=s.returnIntent;
+  if(intent){
+   if(location.hash===intent.route)intent.entered=true;
+   else clearSkyEventReturn(intent);
+  }
+  return;
+ }
+ ensureSkyEventUI();if(!s.list)return;
+ const point=skyEventPoint(),T=AstroNotesHomeTime;
+ const day=Math.max(T.parse('2020-01-01'),Math.min(T.parse('2030-12-31'),s.inputDay??T.start(Date.now())));
  const key=skyEventKey(point,day,s.days),changed=key!==s.key;
  s.point={...point};
  if(changed){s.key=key;s.day=day;s.data=null;s.status='idle';s.epoch++;s.expiresAt=0;s.detailMessage='';}
  else if(['ready','partial'].includes(s.status)&&Date.now()>=s.expiresAt)s.status='idle';
  if(s.status==='idle'){
   skyEventStopRefresh();
-  const epoch=++s.epoch;s.status='loading';drawSkyEvents();
+  const epoch=++s.epoch,owner=auth?.loginId,generation=accessState.generation;
+  s.status='loading';drawSkyEvents();
   const {fromMs,toMs}=skyEventBounds(day,s.days);
-  const current=()=>s.epoch===epoch&&s.key===key&&viewState.almanac;
+  const current=()=>s.epoch===epoch&&s.key===key&&skyEventActive()&&auth?.loginId===owner&&accessState.generation===generation;
   Promise.resolve().then(()=>{
    if(!current())throw Object.assign(Error('Cancelled'),{name:'AbortError'});
    const api=globalThis.AstroNotesAlmanacDashboard?.skyEvents;if(!api)throw Error('Unavailable');
    return api({point:{...point},fromMs,toMs,dayMs:day,isCurrent:current,issProvider:loadSkyEventIss,
     onUpdate:data=>{if(current()&&data&&Array.isArray(data.events)){s.data=data;drawSkyEvents();}}});
-  }).then(data=>{if(!current())return;if(!data||!Array.isArray(data.events)||!['ready','partial','error'].includes(data.status))throw Error('Unavailable');s.data=data;s.status=data.status;s.expiresAt=skyEventExpiry(data,day);drawSkyEvents();skyEventScheduleRefresh();})
-  .catch(error=>{if(s.epoch!==epoch)return;s.status=error?.name==='AbortError'?'idle':s.data?'partial':'error';s.expiresAt=Date.now()+300000;
+  }).then(data=>{
+   if(!current())return;
+   if(!data||!Array.isArray(data.events)||!['ready','partial','error'].includes(data.status))throw Error('Unavailable');
+   s.data=data;s.status=data.status;s.expiresAt=skyEventExpiry(data,day);drawSkyEvents();skyEventScheduleRefresh();
+  }).catch(error=>{
+   if(!current())return;
+   s.status=error?.name==='AbortError'?'idle':s.data?'partial':'error';s.expiresAt=Date.now()+300000;
    if(s.data&&error?.name!=='AbortError')s.data={...s.data,status:'partial',issues:[...(s.data.issues||[]),{message:'一部の情報を取得できませんでした。再試行してください。',retryable:true}]};
-   if(viewState.almanac){drawSkyEvents();skyEventScheduleRefresh();}});
+   drawSkyEvents();skyEventScheduleRefresh();
+  });
  }else{drawSkyEvents();skyEventScheduleRefresh();}
  restoreSkyEventReturn();
 }
-function openSkyEventsPage(){ensureSkyEventUI();if(!skyEventState.list)return;drawSkyEvents();showSheet(skyEventState.list.dialog);}
 function openSkyEventDetail(id){
- const s=skyEventState;if(!skyEventFind(id))return;s.selectedId=id;s.detailMessage='';s.detail.body.scrollTop=0;drawSkyEventDetail();if(!s.detail.dialog.open)showSheet(s.detail.dialog);
+ const s=skyEventState;if(!skyEventFind(id))return;
+ s.selectedId=id;s.detailMessage='';s.detail.body.scrollTop=0;drawSkyEventDetail();
+ if(!s.detail.dialog.open){
+  // A full-screen dialog can pin the document to the top in WebKit.
+  s.detail.listTop=document.scrollingElement.scrollTop;
+  showSheet(s.detail.dialog);
+ }
 }
 function drawSkyEventDetail(){
  const s=skyEventState,event=skyEventFind(s.selectedId),body=s.detail.body,top=body.scrollTop,focus=body.contains(document.activeElement)?document.activeElement.id:null;body.replaceChildren();
@@ -238,20 +339,32 @@ function drawSkyEventDetail(){
  if(typeof event.source==='string'&&/^https:\/\//.test(event.source)){const a=skyEventElement('a','sky-event-source','出典を確認');a.href=event.source;a.target='_blank';a.rel='noopener noreferrer';body.append(a);}
  body.scrollTop=top;if(focus){const next=document.getElementById(focus);if(body.contains(next))next.focus({preventScroll:true});}
 }
+function clearSkyEventReturn(intent){
+ const s=skyEventState;
+ if(s.returnIntent!==intent)return;
+ intent.button?.remove();s.returnIntent=null;s.action++;
+}
 async function openSkyEventMap(event){
- const s=skyEventState,point={...s.point},preview=event.preview,action=++s.action;
- const owner=auth?.loginId,generation=accessState.generation;
- const intent={action,owner,generation,key:s.key,selectedId:event.id,listOpen:s.list.dialog.open,listTop:s.list.body.scrollTop,detailTop:s.detail.body.scrollTop,route:preview.kind==='iss'?'#/iss':'#/explore',button:null,restoring:false,entered:false};
- const abandon=()=>{if(s.returnIntent===intent){intent.button?.remove();s.returnIntent=null;s.action++;}return false;};
- const current=()=>{if(s.action!==action||s.returnIntent!==intent||auth?.loginId!==owner||accessState.generation!==generation)return abandon();
-  const route=location.hash.split('?')[0];if(route===intent.route){intent.entered=true;return true;}return !intent.entered&&route==='#/almanac'?true:abandon();};
- s.returnIntent?.button?.remove();s.returnIntent=intent;
- s.detail.dialog.close();if(s.list.dialog.open)s.list.dialog.close();await new Promise(resolve=>afterPagePop(resolve));if(!current())return;
+ const s=skyEventState,point={...s.point},preview=event.preview;
+ if(s.returnIntent)clearSkyEventReturn(s.returnIntent);
+ const action=++s.action,owner=auth?.loginId,generation=accessState.generation;
+ const intent={action,owner,generation,key:s.key,selectedId:event.id,listTop:s.detail.listTop,
+  detailTop:s.detail.body.scrollTop,route:preview.kind==='iss'?'#/iss':'#/explore',button:null,restoring:false,entered:false};
+ const current=()=>{
+  if(s.action===action&&s.returnIntent===intent&&auth?.loginId===owner&&accessState.generation===generation){
+   if(location.hash===intent.route){intent.entered=true;return true;}
+   if(skyEventActive()&&s.key===intent.key)return !intent.entered;
+  }
+  clearSkyEventReturn(intent);return false;
+ };
+ s.returnIntent=intent;
+ s.detail.dialog.close();
+ await new Promise(resolve=>afterPagePop(resolve));
+ if(!current())return;
  try{
   if(preview.kind==='iss'){if(!await openSkyEventIss({point,at:preview.at,isCurrent:current}))throw Error('Unavailable');}
   else{
-   navigationHistory.pushRoute('#/explore');
-   intent.entered=true;
+   navigationHistory.pushRoute(intent.route);
    if(screenAllowed('skymap')){
     await SkyMapUI.open();if(!current())return;
     if(!SkyMapUI.workspaceHost())throw Error('Unavailable');
@@ -259,28 +372,43 @@ async function openSkyEventMap(event){
     const body=$('skyMapBody'),bodyId=preview.body||event.body;
     if(!bodyId||![...body.options].some(o=>o.value===bodyId))throw Error('Unavailable');
     body.value=bodyId;body.dispatchEvent(new Event('change',{bubbles:true}));SkyMapUI.setTime(preview.at);
-    const selection=SkyMapUI.selectionState();if(!selection||selection.body!==bodyId||selection.at!==preview.at||selection.observer?.latitude!==point.latitude||selection.observer?.longitude!==point.longitude)throw Error('Unavailable');
+    const selection=SkyMapUI.selectionState();
+    if(!selection||selection.body!==bodyId||selection.at!==preview.at||selection.observer?.latitude!==point.latitude||selection.observer?.longitude!==point.longitude)throw Error('Unavailable');
    }
   }
   if(!current())return;
-  const back=skyEventButton('天体ショーに戻る',()=>{if(current())navigationHistory.goBack();},'chip sky-events-return');back.id='skyEventMapReturn';intent.button=back;
-  $(preview.kind==='iss'?'issMapBox':'skyMapView').append(back);
+  const issMap=preview.kind==='iss',permitted=screenAllowed(issMap?'iss':'skymap');
+  const back=skyEventButton('天体ショーに戻る',()=>{if(current())navigationHistory.goBack();},permitted?'chip sky-events-return':'chip sky-events-access-return');
+  back.id='skyEventMapReturn';intent.button=back;
+  const host=issMap?(permitted?'issMapBox':'issAccess'):(permitted?'skyMapView':'skyMapAccess');
+  $(host).append(back);
  }catch{
-  if(!current())return;s.detailMessage='地図を開けませんでした。もう一度お試しください。';
-  if(location.hash!== '#/almanac')navigationHistory.goBack();else restoreSkyEventReturn();
+  if(!current())return;
+  s.detailMessage='地図を開けませんでした。もう一度お試しください。';
+  if(!skyEventActive())navigationHistory.goBack();
+  else{intent.entered=true;restoreSkyEventReturn();}
  }
 }
 function restoreSkyEventReturn(){
- const s=skyEventState,intent=s.returnIntent;if(!intent||intent.restoring||!viewState.almanac)return;
- if(intent.owner!==auth?.loginId||intent.generation!==accessState.generation||intent.key!==s.key){intent.button?.remove();s.returnIntent=null;return;}
+ const s=skyEventState,intent=s.returnIntent;
+ if(!intent?.entered||intent.restoring||!skyEventActive())return;
+ if(intent.owner!==auth?.loginId||intent.generation!==accessState.generation||intent.key!==s.key){
+  clearSkyEventReturn(intent);return;
+ }
  intent.restoring=true;intent.button?.remove();
  requestAnimationFrame(()=>{
-  if(s.returnIntent!==intent||!viewState.almanac)return;s.returnIntent=null;s.selectedId=intent.selectedId;
-  if(intent.listOpen){drawSkyEvents();showSheet(s.list.dialog);s.list.body.scrollTop=intent.listTop;}
+  if(s.returnIntent!==intent||!skyEventActive())return;
+  s.returnIntent=null;s.selectedId=intent.selectedId;
+  s.detail.listTop=intent.listTop;
+  document.scrollingElement.scrollTop=intent.listTop;
   drawSkyEventDetail();showSheet(s.detail.dialog);s.detail.body.scrollTop=intent.detailTop;
  });
 }
-if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(document.hidden)skyEventStopRefresh();else if(viewState.almanac){globalThis.AstroNotesAlmanacDashboard?.refresh();renderSkyEventsHome(almanacPoint||place,almanacDay);}});
+if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){skyEventStopRefresh();return;}
+ if(viewState.almanac)globalThis.AstroNotesAlmanacDashboard?.refresh();
+ if(skyEventActive())renderSkyEventsRoute();
+});
 function openSkyRating(){try{sessionStorage.setItem("astronotes.rating.return",location.pathname+location.hash.split("?")[0]);}catch{/* 保存できない端末では覚えないだけ */}location.href="sky-rating.html";}
 document.querySelector("#skyRatingInvite a").onclick=e=>{e.preventDefault();openSkyRating();};
-export {almanacPlayback,almanacTimeline,renderAlmanac};
+export {almanacPlayback,almanacTimeline,prepareSkyEventsEntry,renderAlmanac,renderSkyEventsRoute};

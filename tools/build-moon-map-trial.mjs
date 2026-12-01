@@ -13,8 +13,9 @@ import {versionAssets,hashCsp} from './release-html.mjs';
 
 const experiment='experiments/moon-map/';
 const allowed=new Map([
- // 2026-12-01 Home summary and celestial events use the existing home/dashboard owners.
+ // 2026-12-01 Celestial events have a dedicated route alongside Home.
  ['src/features/home/controller.js',false],['astronotes-almanac-dashboard.js',false],['astronotes-almanac-home.css',false],['src/app/overlays.js',false],
+ ['src/domain/navigation/routes.js',false],['src/features/forecast/view.js',false],
  ['src/index.html',true],['src/features/aircraft/controller.js',true],['astronotes-plane.js',true],
  ['astronotes-routes.js',true],['astronotes-datetime-ui.css',true],['src/source-manifest.json',false],
  // 2026-11-25 重なる日の一覧の詰め方と、見え方の「対象に合わせる」釦（trialで試す）
