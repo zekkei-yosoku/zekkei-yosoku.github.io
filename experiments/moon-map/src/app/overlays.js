@@ -1,6 +1,7 @@
 import {$} from '../ui/presentation-helpers.js';
 import {SkyMapUI,setAlmanacDay,viewState} from './browser-state.js';
 import {navigationHistory} from './navigation.js';
+import {prepareSkyEventsEntry} from '../features/home/controller.js';
 import {closeTools,openTools} from '../features/account/session-and-access.js';
 // ---------------------------------------------------------------- ページとして開く選択画面（2026-10-21）
 //
@@ -11,7 +12,7 @@ import {closeTools,openTools} from '../features/account/session-and-access.js';
 // 中身と処理は各 dialog のまま、開き方だけ変える。下の画面は残るので、戻ると入力と位置が残る。
 // 入力のページ（input）は、検索欄以外を書き換えたあとに戻ると「破棄しますか？」を出す。保存の釦で閉じるときは聞かない
 const PAGE_DIALOGS = {
-  skyEventsPage: {}, skyEventDetailPage: {},
+  skyEventDetailPage: {},
   placeSheet: {}, mapSheet: {}, aimLineSheet: {}, planSheet: {}, issPickSheet: {},
   previewBodyDialog: {}, skyMapBodyDialog: {},
   previewTargetDialog: { input: true }, photoSheet: { input: true }, skyMapTargetSheet: { input: true },
@@ -160,6 +161,7 @@ $("toolsClose").onclick = () => closeTools({ restoreFocus: true });
 $("toolsScrim").onclick = () => closeTools({ restoreFocus: true });
 for (const el of $("toolsMenu").querySelectorAll("[data-tool]")) {
   el.onclick = () => {
+    if (el.dataset.tool === "#/sky-events" && location.hash !== "#/sky-events") prepareSkyEventsEntry();
     if (el.dataset.tool === "#/skymap") { closeTools(); if (!viewState.skyMap) SkyMapUI?.enter(viewState.aim); return; }
     if (el.dataset.tool === "#/aim/tower" && viewState.skyMap && SkyMapUI?.prepareFraming()) { navigationHistory.pushRoute("#/aim"); return; }
     if (el.dataset.tool === "#/aim/tower" && viewState.aim) { closeTools(); return; }

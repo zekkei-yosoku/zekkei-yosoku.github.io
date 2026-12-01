@@ -537,7 +537,6 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
 
     <p id="almanacRangeNote" class="tiny" role="status" hidden></p>
     <div id="almanacOutput" aria-live="polite"></div>
-    <div id="skyEventsHome"></div>
     <div id="almanacDashboard"></div>
     <footer id="almanacFooter" aria-label="観測の日付">
       <div id="almanacDateRow">
@@ -548,6 +547,9 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
       <div class="sky-map-scrub"><div class="sky-map-scrub-modes" role="group" aria-label="バーで動かす対象"><button type="button" class="chip" id="almanacScrubMode" aria-label="日付、時刻に切り替え" data-mode="date">日付</button></div><div id="almanacTrack" class="preview-footer-track"><div id="almanacTimeline" class="sky-map-timeline" tabindex="0" role="slider" aria-label="日付を横スクロールして調整"></div><span class="sky-map-timeline-center" aria-hidden="true"></span></div></div>
     </footer>
     <p class="alm-basis">時刻は端末のタイムゾーン。方位は北0°から時計回り。対応期間：2020〜2030年。出入りは標準大気差を含む上端と水平な地平線が基準です。山・建物・標高・雲の影響は含みません。</p>
+  </section>
+  <section id="skyEventsPage" aria-labelledby="skyEventsPageTitle" hidden>
+    <h1 id="skyEventsPageTitle">天体ショー</h1>
   </section>
   <div id="recordsView" hidden>
     <div id="recordsAccess" hidden><div class="sky-map-head"><h2>記録</h2></div><div class="card"><p id="recordsAccessMessage"></p><button id="recordsAccessLogin" class="fav-btn primary">ログイン</button></div></div>
@@ -638,6 +640,7 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
     <!-- 一覧へ（2026-10-02 ユーザー「メニューの中に絶景予測の一覧に戻るボタンがほしい」）。道具ではないので data-tool・data-id を持たない
          （許可・管理画面の名前に混ぜない）。いちばん上に置き、道具と線で分ける。一覧にいるときは帯を付ける -->
     <button id="almanacMenu"><b><svg class="menu-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/></svg>ホーム</b><span>この場所の太陽と月を眺める</span></button>
+    <button id="skyEventsMenu" data-tool="#/sky-events"><b><svg class="menu-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9Z"/></svg>天体ショー</b><span>ISS・月・惑星・流星群の予定</span></button>
     <button id="toolsHome"><b><svg class="menu-feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3"/><path d="M9 2v1m-6 5H2m3-4-1-1m9 1 1-1M5 19h12a4 4 0 0 0 .4-8 5 5 0 0 0-9.5-1.2A4.6 4.6 0 0 0 5 19Z"/></svg>予測</b><span>夕焼け・星空・雲海などが見られそうか</span></button>
 
     <!-- 天体を重ねる（2026-10-01）。もとは「富士山に重ねる」（ダイヤモンド富士・パール富士）と「塔に重ねる」の2つ。
