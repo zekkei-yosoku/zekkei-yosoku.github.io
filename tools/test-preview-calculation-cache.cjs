@@ -233,6 +233,62 @@ async function checkFastTwilight(page){
  return {visibleShades:shown.size,sameFrame:result.rows.length};
 }
 
+async function checkCandidateDateSteps(page){
+ const day=86400000;
+ const today=await page.evaluate(()=>AstroNotesSkyMap.dayStart(Date.now()));
+ const start=today+2*day+17*3600000+20*60000;
+ const match=today+3*day+8*3600000+17*60000+42000;
+ const late=today+6*day+6*3600000;
+ const rows=at=>({at,side:'rise',illuminated:.25});
+ const camera=()=>page.evaluate(()=>TrialExplore.camera());
+ const saveFrame=()=>page.evaluate(()=>{
+  const look=document.getElementById('aimLook');
+  previewCacheFixture.stepFrame=look._lookLayers;
+ });
+ async function step(id,at){
+  const previous=await page.evaluate(()=>previewCacheFixture.renders);
+  await page.locator('#'+id).click();
+  await ready(page,previous,at);
+  await page.waitForFunction(ms=>document.getElementById('aimLook')._uiTime.day===AstroNotesSkyMap.dayStart(ms),at);
+  assert(await page.evaluate(()=>document.getElementById('aimLook')._lookLayers===previewCacheFixture.stepFrame),'date arrows reuse the static projection');
+ }
+ const current=await page.evaluate(()=>SkyMapUI.selectionState().at);
+ await action(page,events=>{aimBuildingDays=async()=>events;SkyMapUI.setEyeHeight(15);},[rows(match)],current);
+ await page.locator(`#skyMapDates [data-from-at="${match}"]`).waitFor({state:'attached'});
+ await action(page,at=>SkyMapUI.setTime(at),start,start);
+ await lens(page,275,start);
+ const scene=page.locator('#aimLook [data-look-canvas]');
+ for(const key of ['ArrowRight','ArrowRight','ArrowUp','ArrowUp'])await scene.press(key);
+ const frame=await camera();
+ assert.equal(frame.l.focal,275);assert(frame.pan.every(v=>v!==0),'fixture shifts both axes');
+ await saveFrame();
+
+ await step('skyMapNext',match);
+ assert.deepEqual(await camera(),frame,'crossing a confirmed day holds the manual composition');
+ await step('skyMapNext',match+day);
+ assert.deepEqual(await camera(),frame,'a day without a candidate holds the manual composition');
+ const manual=match+day+2*3600000;
+ await action(page,at=>SkyMapUI.setTime(at),manual,manual);
+ await step('skyMapPrev',match);
+ assert.deepEqual(await camera(),frame,'the previous-day button uses the same candidate time and composition');
+
+ const laterStart=start+3*day;
+ await action(page,({event,at})=>{
+  aimBuildingDays=()=>new Promise(resolve=>{previewCacheFixture.finishDateRows=()=>resolve([event]);});
+  SkyMapUI.setEyeHeight(16);
+  SkyMapUI.setTime(at);
+ },{event:rows(late),at:laterStart},laterStart);
+ await page.waitForFunction(()=>typeof previewCacheFixture.finishDateRows==='function');
+ await saveFrame();
+ await step('skyMapNext',laterStart+day);
+ const manualTime=laterStart+day+60000;
+ await action(page,at=>SkyMapUI.setTime(at),manualTime,manualTime);
+ await page.evaluate(()=>previewCacheFixture.finishDateRows());
+ await page.locator(`#skyMapDates [data-from-at="${late}"]`).waitFor({state:'attached'});
+ assert.equal(await page.evaluate(()=>SkyMapUI.selectionState().at),manualTime,'a late result cannot change the time after manual adjustment');
+ return {forward:match,noCandidate:match+day,backward:match,manualAfterLateResult:manualTime,pan:frame.pan,focal:frame.l.focal};
+}
+
 function reused(before,after,kinds=['dayPath','framePath','scene']){
  for(const kind of kinds)assert.equal(after.counts[kind],before.counts[kind],after.label+': no repeated '+kind+' calculation');
 }
@@ -301,8 +357,9 @@ function invalidated(before,after,kinds){
    const models=await record('registry-entry-replaced',midnight);invalidated(table,models,['scene']);assert.deepEqual(models.canvas,table.canvas,'equivalent replacement model renders the same picture');
    await lens(page,200,midnight);const modelsRepeat=await record('registry-repeat',midnight);reused(models,modelsRepeat);assert.deepEqual(modelsRepeat.canvas,models.canvas);
    const fastTwilight=await checkFastTwilight(page);
+   const dateSteps=await checkCandidateDateSteps(page);
    assert.deepEqual(errors,[]);assert.equal(writes,0,'preview work never writes user data');
-   results.push({engine,passed:true,writes,externalBlocked,rows,fastTwilight});fs.writeFileSync(out+'/results.json',JSON.stringify(results,null,2));console.log('PASS',engine,'preview calculation reuse',JSON.stringify(modelsRepeat.counts));
+   results.push({engine,passed:true,writes,externalBlocked,rows,fastTwilight,dateSteps});fs.writeFileSync(out+'/results.json',JSON.stringify(results,null,2));console.log('PASS',engine,'preview calculation reuse',JSON.stringify(modelsRepeat.counts));
   }catch(e){const current=await page.evaluate(()=>({counts:previewCacheFixture?.counts,renders:previewCacheFixture?.renders,aria:document.querySelector('#aimLook [data-look-canvas]')?.getAttribute('aria-label'),shownTime:document.querySelector('#aimLook [data-look-at]')?.textContent,selectedAt:SkyMapUI.selectionState().at,recentCalls:previewCacheFixture?.calls.slice(-6)})).catch(()=>null);fs.writeFileSync(`${out}/${engine}-failure.json`,JSON.stringify({error:String(e),errors,writes,rows,current},null,2));await page.screenshot({path:`${out}/${engine}-failure.png`,fullPage:true}).catch(()=>{});throw e;}
   finally{await context.close();await browser.close();}
  }
