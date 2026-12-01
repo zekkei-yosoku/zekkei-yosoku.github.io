@@ -57,3 +57,40 @@ main:has(#almanacView:not([hidden])){max-width:1000px}
 .alm-metrics:has(>.alm-metric:only-child){grid-template-columns:1fr;justify-items:center;text-align:center}.alm-metrics>.alm-metric:only-child{flex-direction:row;align-items:baseline;gap:10px}
 .alm-sky .alm-dome-box .alm-compass{width:min(100%,250px)}
 @media(max-width:600px){.alm-sky .alm-dome-box{margin-top:6px}.alm-sky .alm-dome-box .alm-compass{width:min(100%,230px)}}
+
+/* Trial sky events: a compact entry on Home, full information in shared pages. */
+#skyEventsHome{margin:4px 0 24px;padding:0 2px}
+.sky-events-section{border-top:1px solid var(--line);padding:20px 0 4px}
+.sky-events-section h2{font-size:17px;line-height:1.4;margin:0 0 14px;font-weight:600}
+.sky-events-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.sky-events-heading h2{margin:0}.sky-events-heading button{min-height:44px;white-space:nowrap}
+.sky-tonight-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin-bottom:20px}
+.sky-tonight-item{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;line-height:1.7}
+.sky-tonight-item strong{font-size:13px;font-weight:600}.sky-tonight-item span{color:var(--secondary)}
+.sky-event-rows{display:flex;flex-direction:column}
+button.sky-event-row{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;min-height:88px;padding:16px 2px;background:transparent;color:var(--text);border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;cursor:pointer;white-space:normal;line-height:1.6}
+button.sky-event-row:first-child{border-top:0}.sky-event-row strong{font-size:15px;font-weight:600}.sky-event-row:hover{background:color-mix(in srgb,var(--text) 3%,transparent)}
+.sky-event-meta{font-size:11px;color:var(--secondary);font-variant-numeric:tabular-nums;line-height:1.7;overflow-wrap:anywhere}
+.sky-event-summary{font-size:12px;color:var(--secondary)}
+.sky-events-status,.sky-events-empty,.sky-events-context{font-size:12px;line-height:1.8;color:var(--secondary);margin:12px 0;overflow-wrap:anywhere}
+.sky-events-status:empty{display:none}.sky-events-status button{display:block;margin:8px 0 0}
+.sky-events-empty{padding:12px 0}.sky-events-context{margin:4px 0 18px}
+.sky-events-page .sheet-body{box-sizing:border-box;padding:16px 20px 36px;overflow-y:auto}
+.sky-events-filters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.sky-events-filters label{display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--secondary)}
+.sky-events-filters select{min-height:44px;width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font-size:14px}
+.sky-event-title{font-size:26px;line-height:1.4;margin:10px 0 14px;font-weight:600;overflow-wrap:anywhere}
+.sky-event-lead{font-size:15px;line-height:1.8;margin:0 0 24px}
+.sky-event-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 16px;font-size:13px;line-height:1.7;padding:18px 0;margin:0 0 24px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sky-event-facts dt{color:var(--secondary)}.sky-event-facts dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sky-event-detail-section{margin:24px 0}.sky-event-detail-section h2{font-size:15px;margin:0 0 12px}.sky-event-detail-section p{font-size:13px;line-height:1.9;margin:10px 0;color:var(--secondary)}
+.sky-event-open{display:block;width:100%;min-height:48px;box-sizing:border-box;margin:24px 0 12px;white-space:normal}
+.sky-event-source{display:inline-block;min-height:44px;font-size:12px;padding:10px 0;box-sizing:border-box}
+.sky-events-return{position:fixed;top:calc(env(safe-area-inset-top,0px) + 112px);left:12px;right:auto;z-index:45;max-width:calc(100vw - 24px);min-height:44px;padding:8px 14px;background:var(--card);box-shadow:0 3px 18px #0003;font-size:12px}
+@media(max-width:600px){.sky-tonight-items{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}.sky-events-section{padding-top:17px}.sky-events-page .sheet-body{padding:14px 18px 30px}.sky-event-title{font-size:23px}.sky-event-facts{grid-template-columns:1fr;gap:4px}.sky-event-facts dd{margin-bottom:10px}}
+@media(prefers-reduced-motion:reduce){.sky-events-page{scroll-behavior:auto}}
+button.sky-tonight-item{align-items:flex-start;text-align:left;background:transparent;border:0;border-radius:0;padding:0;box-shadow:none;color:var(--text);white-space:normal;cursor:pointer}
+.sky-tonight-item .sky-tonight-time{font-variant-numeric:tabular-nums;color:var(--text)}
+/* ISS retains the masthead, so its return action is anchored below the local
+   satellite controls/status, rather than using the full-screen Explore origin. */
+#issMapBox .sky-events-return{position:absolute;top:112px;left:12px;right:auto}

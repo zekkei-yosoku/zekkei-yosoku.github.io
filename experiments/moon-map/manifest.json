@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "20261124-moon-route-map",
-  "revision": 52,
+  "revision": 53,
   "baselineCommit": "f4f35b61359ba5ec8f9da057cf3026902a0402a4",
   "baselineSha256": {
     "src/features/candidates/composition-ui.js": "9e128ff7999d706cbcb4100139938372e255edfc05f4e0bf34864725444fd83c",
@@ -47,7 +47,11 @@
     "src/ui/map/picker.js": "c2adcc13bf9db094c0248a1e80d9c0f8afc575e106349e44f8ea87c2fdfdc747",
     "src/app/gestures.js": "e5aa1dac5b04c4c81d8ee00845b2ebc17b6dac6e8be2ba1a84181148fb5c6d31",
     "src/ui/panel-controls.js": "661c5b0cae002d4311b321bb9854670f34ec4fe6cde60d7f565e81f2a82cdc83",
-    "src/features/plans/controller.js": "c19310c109a4b8b0612a8fc6b93693c45176f6b641a411b20d56ac50a43c70be"
+    "src/features/plans/controller.js": "c19310c109a4b8b0612a8fc6b93693c45176f6b641a411b20d56ac50a43c70be",
+    "src/features/home/controller.js": "aff0b75313497eac74b4c9ab9bba13fe436f8b3314a26fbf792eb6caf3280293",
+    "astronotes-almanac-dashboard.js": "d0fed4a6db4032c2d7d9956ae03ca2f49dc732a07a6dd48da979cab8c6cbc833",
+    "astronotes-almanac-home.css": "cbf50ad211c595e74f41d6ebefc8fff5303c3bbde2df3ee52e2526d4908f0135",
+    "src/app/overlays.js": "c9ebdef8a35b6d613f4bc1b0d9fefcba9af049550f6a8e1f0d12f3c5bd977fef"
   },
   "overlays": [
     {
@@ -216,6 +220,22 @@
     },
     {
       "path": "src/features/plans/controller.js",
+      "required": false
+    },
+    {
+      "path": "src/features/home/controller.js",
+      "required": false
+    },
+    {
+      "path": "astronotes-almanac-dashboard.js",
+      "required": false
+    },
+    {
+      "path": "astronotes-almanac-home.css",
+      "required": false
+    },
+    {
+      "path": "src/app/overlays.js",
       "required": false
     }
   ]

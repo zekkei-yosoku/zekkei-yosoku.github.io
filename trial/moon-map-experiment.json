@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "20261124-moon-route-map",
-  "revision": 52,
+  "revision": 53,
   "baselineCommit": "f4f35b61359ba5ec8f9da057cf3026902a0402a4",
   "productionSha256": {
     "src/features/candidates/composition-ui.js": "9e128ff7999d706cbcb4100139938372e255edfc05f4e0bf34864725444fd83c",
@@ -47,7 +47,11 @@
     "src/ui/map/picker.js": "c2adcc13bf9db094c0248a1e80d9c0f8afc575e106349e44f8ea87c2fdfdc747",
     "src/app/gestures.js": "e5aa1dac5b04c4c81d8ee00845b2ebc17b6dac6e8be2ba1a84181148fb5c6d31",
     "src/ui/panel-controls.js": "661c5b0cae002d4311b321bb9854670f34ec4fe6cde60d7f565e81f2a82cdc83",
-    "src/features/plans/controller.js": "c19310c109a4b8b0612a8fc6b93693c45176f6b641a411b20d56ac50a43c70be"
+    "src/features/plans/controller.js": "c19310c109a4b8b0612a8fc6b93693c45176f6b641a411b20d56ac50a43c70be",
+    "src/features/home/controller.js": "aff0b75313497eac74b4c9ab9bba13fe436f8b3314a26fbf792eb6caf3280293",
+    "astronotes-almanac-dashboard.js": "d0fed4a6db4032c2d7d9956ae03ca2f49dc732a07a6dd48da979cab8c6cbc833",
+    "astronotes-almanac-home.css": "cbf50ad211c595e74f41d6ebefc8fff5303c3bbde2df3ee52e2526d4908f0135",
+    "src/app/overlays.js": "c9ebdef8a35b6d613f4bc1b0d9fefcba9af049550f6a8e1f0d12f3c5bd977fef"
   },
   "overlaySha256": {
     "src/features/candidates/composition-ui.js": "7de3a734d9c003dc3b4a1023f6b709d96fd8d28203708cd3cd69aff8b8080920",
@@ -55,7 +59,7 @@
     "src/features/candidates/generic-evaluator.js": "9e36a2cd0a6f087779395e68fc4f6ec19e5800d3c3efcaaa957a7a0cac2d80b9",
     "src/features/candidates/place-provider.js": "4f65560088f652723f2dafcc2726daab4343525054a77ad9568a2e7da9f4c29e",
     "astronotes-align.js": "734c6366ad0a325c857b480561bdcd0458e310eac8c5bc280e0db8520d176a91",
-    "src/index.html": "06ed0a6971a628cd2b8caa1dce367e238a66674a4a7bab7a6bf45deb12d9b3e0",
+    "src/index.html": "1f4324fe607e9951bec8495d50ed0b0f56caf6ddf9f7c0f34d1c506f8e78ea4f",
     "src/features/aircraft/controller.js": "7e6bf3622f1e12c535f3a8301bf4236f922e472605d103e095305aa6b04d9d25",
     "astronotes-plane.js": "20ca336df57c9b0fc6411176c7393c9db4cee7dcf587be4a0a26608c54e59916",
     "astronotes-routes.js": "fc099255874d597c8ee2146d8ac611cb5f3613c20c6621d223be6422365bb000",
@@ -84,14 +88,18 @@
     "src/features/candidates/plateau-buildings.js": "a287355504d89a4e63c457f5428c4452e5bda0f8671cb167260854f740f32471",
     "src/features/candidates/osm-places.js": "bb0baf2a71b1d9b13ccf24ea6acb3cb806c7b0a5aba1e2b786b956d6f43937e4",
     "src/features/candidates/tree-heights.js": "d32ce665a8305f7f2aa2d1b1a2ce785ee381db9f09cba168a27aa78b3246e11d",
-    "src/features/satellites/controller.js": "8729ff810c41e0d768946096be644a8e70d4f263fb8ee09f61f4216db60ef58d",
-    "astronotes-iss.js": "7c864a204182a42de1a248d3a965dfc157e6a76e737c2745ce573a48fbc6f3a7",
+    "src/features/satellites/controller.js": "dbdbf75c683cf34a9519cc57f37506f886ea7b6e9801f7f8b620c846edb6bd05",
+    "astronotes-iss.js": "0e03ed771575009046df17c850b211daa357a698478862368227c0f82859b341",
     "src/features/satellites/state.js": "1d4b5d86a47b88c8466b6a7316135429bb22b7f5b0f268df529517854a722f99",
     "src/features/places/search.js": "aa35d14cfb23ed1124979ba5462dc6d9be675e8c554d1f1bf61e1d78cbe15e94",
     "src/ui/map/picker.js": "7bd25568f66d6c00b3cb745b05af16ff0e8ea413eb170cc2b23197000eff52e0",
     "src/app/gestures.js": "afaab19b8b24611354a5695a1046c03e9fea49c434aed47f9cb86e2aee76c110",
     "src/ui/panel-controls.js": "847d43f20f659beeabe2cc7d0e214388581e95a796f41a588c1dd1b6dd8c4c9c",
-    "src/features/plans/controller.js": "8197db7b7fd4d24c1fb709b4a135fc4975b3298852869d647b9bfabc4d544456"
+    "src/features/plans/controller.js": "8197db7b7fd4d24c1fb709b4a135fc4975b3298852869d647b9bfabc4d544456",
+    "src/features/home/controller.js": "0eb2ec9af26ef6f015dd4660a437a31028f0b162014eb9a2d8a38dbd3a45c2f1",
+    "astronotes-almanac-dashboard.js": "3e9816c5df6d0d69fdbe4365bb8bd70ebebe1c2d8d1e4a1a659c9817125492d7",
+    "astronotes-almanac-home.css": "7ad3aa0771d5eddca14473bf2e8f759c4bb4227c61d0888a97b930115fcdd7b1",
+    "src/app/overlays.js": "4edae7710a1607ae5438ef6339c91a3bb928d87a1aafeb8ef1714f92db6dfe9d"
   },
   "files": {
     "astronotes-terrain.js": "f3f616a292d24fd7e3b783fe3c9377496a3695386ff59964f6ed9344ed0b5d14",
@@ -106,10 +114,12 @@
     "astronotes-shooting.js": "69ed04693c74005445a7755f4beb7d3f181efd81db3baad9ab9b5a4505572509",
     "astronotes-target-ui.js": "02f8516f9802b4ffa2e8b5f4ae9eb2e9d23c24fed0ad21158011b25a7e9519a8",
     "astronotes-scroll-timeline.js": "c4b77c5971dce20f255d190a1693acf4d8615eb0ca6b856736f4fb89c76ce4e6",
-    "astronotes-iss.js": "7c864a204182a42de1a248d3a965dfc157e6a76e737c2745ce573a48fbc6f3a7",
+    "astronotes-iss.js": "0e03ed771575009046df17c850b211daa357a698478862368227c0f82859b341",
+    "astronotes-almanac-dashboard.js": "3e9816c5df6d0d69fdbe4365bb8bd70ebebe1c2d8d1e4a1a659c9817125492d7",
+    "astronotes-almanac-home.css": "7ad3aa0771d5eddca14473bf2e8f759c4bb4227c61d0888a97b930115fcdd7b1",
     "astronotes-explore-simple.js": "7b25df0f86023880ff4cd29b1d2f0d9ba4064a502ab0c792e52cd8b5691cfc26",
     "astronotes-candidate-search.js": "fba70a22508867f4214165d8ae3a6466e36e8cf74f12124c6e486b15781c551c",
-    "index.html": "d6362103d552ba85b2a6c7cd718d7e1efdb262e7ea47c2e00be3eb5b2594e60f",
-    "app-version.txt": "5db394f6a3d8727cc8db9a6a2de24e7ee27bb1ea868fc7175091c9278d32e76b"
+    "index.html": "43581c53ba49bccf0b1049bf1d3240757ed7799ff1beb486465587bf4253b507",
+    "app-version.txt": "9c7084c79dab09f3c9a6467daee5147353740842eb9af298bc692399de0d1a93"
   }
 }

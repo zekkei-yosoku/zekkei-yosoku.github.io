@@ -1,0 +1,96 @@
+/* Almanac home: one celestial body at a time, shared date footer unchanged. */
+main:has(#almanacView:not([hidden])){max-width:1000px}
+#almanacView{--alm-grid:color-mix(in srgb,var(--text) 13%,transparent);--alm-active:#7a8b9e;--alm-day:color-mix(in srgb,var(--alm-active) 5%,transparent);max-width:1000px;padding:14px 0 16px}
+#almanacView #almanacTitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#almanacDayLabel{font-size:11px;letter-spacing:.14em;color:var(--secondary);margin:0 0 7px;text-align:center}
+#almanacView #almanacPlace{display:block;width:100%;text-align:center;border:0;border-radius:0;padding:3px 0 14px;margin:0;background:transparent;box-shadow:none;font-size:17px;font-weight:600;min-height:44px}
+#almanacDashboard[data-body=moon]{--alm-active:#819abb}#almanacDashboard[data-body=sun]{--alm-active:#bf843d}#almanacDashboard[data-body=venus]{--alm-active:#8d80b5}
+[data-theme=dark] #almanacDashboard[data-body=moon]{--alm-active:#bacce4}[data-theme=dark] #almanacDashboard[data-body=sun]{--alm-active:#e9b86e}[data-theme=dark] #almanacDashboard[data-body=venus]{--alm-active:#cdc2ee}
+.alm-switch{display:flex;gap:4px;padding:4px;max-width:240px;margin:10px auto 12px;border:1px solid var(--alm-grid);border-radius:30px;background:var(--sunk)}
+.alm-switch button{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;border:0;border-radius:25px;min-height:44px;padding:0 18px;background:transparent;font-size:14px;color:var(--secondary)}
+.alm-switch:has(>:nth-child(3)){width:min(100%,320px);max-width:320px;box-sizing:border-box}.alm-switch:has(>:nth-child(3)) button{padding:0 6px;white-space:nowrap}
+.alm-switch button span{font-size:19px;line-height:1}.alm-switch button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:0 1px 6px #00000012}
+.alm-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;gap:24px;padding:18px 0 32px;min-height:330px}
+.alm-orb-stage{position:relative;display:grid;place-items:center;width:min(100%,320px);aspect-ratio:1;margin:auto;isolation:isolate}
+.alm-orb-stage:before{content:"";position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--alm-active) 6%,transparent),transparent 72%);z-index:-1}
+.alm-portrait{display:block;width:83%;height:83%;filter:drop-shadow(0 4px 22px #00000020)}
+#almanacDashboard[data-body=venus] .alm-portrait{border-radius:50%;background:radial-gradient(circle,#0c0f18 62%,#05070c)}
+.alm-orbit-rim{position:absolute;inset:2%;border:1px solid var(--alm-grid);border-radius:50%;pointer-events:none}
+.alm-orbit-rim:before,.alm-orbit-rim:after{content:"";position:absolute;background:var(--alm-active);opacity:.55;width:3px;height:3px;border-radius:50%;left:calc(50% - 1.5px)}.alm-orbit-rim:before{top:-2px}.alm-orbit-rim:after{bottom:-2px}
+.alm-solar-orb{width:68%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 42% 40%,#fff4c4 0%,#ffdd76 38%,#efad3f 75%,#dc7d26 100%);box-shadow:0 0 25px #ffb95130,0 0 65px #ffab2415}
+.alm-hero-copy{min-width:0}.alm-eyebrow{font-size:10px;letter-spacing:.24em;color:var(--secondary);margin:0 0 12px}
+#almanacView .alm-hero-title{font-size:clamp(22px,3vw,34px);font-weight:500;letter-spacing:.03em;line-height:1.4;margin:0 0 10px}.alm-moment{font-size:12px;color:var(--secondary);margin:0 0 24px}
+.alm-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}.alm-metric{display:flex;flex-direction:column;gap:8px}.alm-metric>span{font-size:10px;color:var(--secondary)}.alm-metric strong{font-size:clamp(15px,2vw,23px);font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.04em}
+.alm-name-row{display:flex;flex-direction:column;align-items:center;gap:5px;margin:0 0 10px;text-align:center}#almanacView .alm-name-row .alm-hero-title{font-size:clamp(21px,2.6vw,28px);margin:0;line-height:1.4}.alm-phase-english{font-size:12px;letter-spacing:.06em;line-height:1.5;color:var(--secondary);margin:0}.alm-phase-english:empty,.alm-moon-names:empty{display:none}.alm-moon-tags{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 16px;margin:0 0 14px;color:var(--secondary)}.alm-moon-tags>span{font-size:11px;letter-spacing:.05em;line-height:1.6}.alm-phase-event{font-size:10px;color:var(--secondary);margin:0 0 6px}@media(max-width:600px){.alm-name-row,.alm-moon-tags{max-width:360px;margin-left:auto;margin-right:auto}#almanacView .alm-name-row .alm-hero-title{font-size:20px}.alm-moment{margin-bottom:18px}}
+
+.alm-event-pair{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--alm-grid);border-bottom:1px solid var(--alm-grid);padding:22px 0;margin:0 0 22px}
+.alm-event{display:flex;flex-direction:column;gap:9px;align-items:center;min-width:0}.alm-event+.alm-event{border-left:1px solid var(--alm-grid)}.alm-event-label{font-size:12px;color:var(--secondary)}.alm-event-time{font-size:clamp(29px,4.8vw,44px);font-weight:300;line-height:1.2;letter-spacing:-.04em;font-variant-numeric:tabular-nums}.alm-event-direction{font-size:11px;color:var(--secondary)}
+.alm-sky{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:32px;align-items:center}.alm-panel{margin:0;padding:22px 0 26px;border-top:1px solid var(--alm-grid)}
+#almanacView .alm-panel h2{font-size:15px;font-weight:600;letter-spacing:.02em;margin:0 0 8px}.alm-caption{font-size:11px;line-height:1.8;color:var(--secondary)}.alm-chart{width:100%;display:block;margin-top:12px}.alm-compass{width:min(100%,260px);display:block;margin:10px auto 0}
+.alm-table{font-size:13px;table-layout:fixed;width:100%;border-collapse:collapse}.alm-table tbody tr{border-top:1px solid var(--alm-grid)}.alm-table th,.alm-table td{text-align:center;padding:12px 4px;font-weight:400;border-color:var(--alm-grid)}.alm-table thead th{font-size:11px;color:var(--secondary)}.alm-week-note{margin:14px 0 0}.alm-about{font-size:11px;margin:12px 0 24px}.alm-about summary{color:var(--secondary);min-height:32px;cursor:pointer}.alm-texture-status{font-size:11px;color:var(--secondary)}.alm-texture-status:empty{display:none}.alm-texture-status button{font-size:11px;margin:4px}
+#almanacView>.alm-basis{font-size:10px;line-height:1.8;color:var(--secondary);margin-top:16px}#almanacView #almanacOutput[hidden]{display:none!important}
+@media(max-width:600px){#almanacView{padding-top:10px}.alm-hero{display:flex;flex-direction:column;gap:8px;padding:10px 0 24px;min-height:0}.alm-orb-stage{width:230px}.alm-hero-copy{width:100%;text-align:center}.alm-eyebrow{font-size:9px;margin-bottom:7px;letter-spacing:.22em}#almanacView .alm-hero-title{font-size:24px;margin-bottom:6px}.alm-moment{font-size:11px;margin-bottom:21px}.alm-metrics{max-width:360px;margin:auto;gap:8px}.alm-metric{gap:6px}.alm-metric strong{font-size:20px}.alm-metric>span{font-size:10px}.alm-event-pair{padding:20px 0;margin-bottom:18px}.alm-event-time{font-size:34px}.alm-sky{display:block}.alm-panel{padding:22px 0}.alm-compass{max-width:260px}.alm-table{font-size:12px}.alm-table th,.alm-table td{padding:11px 2px}.alm-switch{margin-top:4px;margin-bottom:6px;max-width:224px}}
+@media(max-width:350px){.alm-orb-stage{width:205px}.alm-metric strong{font-size:17px}.alm-event-time{font-size:31px}.alm-table{font-size:11px}}
+/* 2026-10-19 太陽の絵（canvas。光の分だけ月の絵より大きく取る）と七十二候の行 */
+.alm-sun-portrait{width:100%;height:100%;filter:none}
+.alm-solar-kou{margin:0;font-size:15px;letter-spacing:.04em;text-align:center}
+.alm-solar-kou-sub{margin:2px 0 12px;font-size:12px;color:var(--secondary);text-align:center}
+/* 2026-10-20 NOTES の見出しと各欄の英字ラベル、空の帯、出入りの強調 */
+
+.alm-eyebrow{display:flex;align-items:center;justify-content:center;gap:14px;font-size:13px;font-weight:700;letter-spacing:.46em;margin:6px 0 14px;padding-left:.46em;color:var(--alm-active);text-shadow:0 0 18px color-mix(in srgb,var(--alm-active) 45%,transparent)}
+.alm-eyebrow:before,.alm-eyebrow:after{content:"";height:1px;width:clamp(28px,8vw,56px);background:linear-gradient(90deg,transparent,var(--alm-active))}.alm-eyebrow:after{transform:scaleX(-1)}
+.alm-panel-kicker{margin:0 0 6px;font-size:10px;font-weight:700;letter-spacing:.32em;color:var(--alm-active)}
+.alm-event-label{font-size:12px;letter-spacing:.08em;color:var(--alm-active);font-weight:600}
+.alm-event-time{text-shadow:0 0 24px color-mix(in srgb,var(--alm-active) 35%,transparent)}
+.alm-chart{overflow:visible}.alm-compass{width:min(100%,360px);overflow:visible}
+@media(max-width:600px){.alm-eyebrow{font-size:12px;letter-spacing:.4em;padding-left:.4em;margin:2px 0 12px}}
+/* 2026-10-20 道具ボタンを外したので、出入りの欄の下の線と「空をたどる」の上の線が重ならないよう出入りの下の線を外す */
+.alm-event-pair{border-bottom:0;margin-bottom:0}
+
+/* 光の時間：空をたどるのグラフのすぐ下に、ゴールデンアワー・ブルーアワーの2行 */
+
+.alm-tw-legend{margin-top:4px;display:grid;gap:4px}.alm-tw-row{margin:0;font-size:12px;color:var(--secondary);font-variant-numeric:tabular-nums}.alm-tw-row b{color:var(--text);font-weight:600;margin-right:8px}
+
+
+/* 空をたどる：高さ（グラフ）と方向（天球図）。時刻は下のバーで動かし、数字は図の中に書く（2026-10-20） */
+.alm-dome-box{display:flex;flex-direction:column;align-items:center;gap:4px}
+.alm-metrics:has(>.alm-metric:only-child){grid-template-columns:1fr;justify-items:center;text-align:center}.alm-metrics>.alm-metric:only-child{flex-direction:row;align-items:baseline;gap:10px}
+.alm-sky .alm-dome-box .alm-compass{width:min(100%,250px)}
+@media(max-width:600px){.alm-sky .alm-dome-box{margin-top:6px}.alm-sky .alm-dome-box .alm-compass{width:min(100%,230px)}}
+
+/* Trial sky events: a compact entry on Home, full information in shared pages. */
+#skyEventsHome{margin:4px 0 24px;padding:0 2px}
+.sky-events-section{border-top:1px solid var(--line);padding:20px 0 4px}
+.sky-events-section h2{font-size:17px;line-height:1.4;margin:0 0 14px;font-weight:600}
+.sky-events-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.sky-events-heading h2{margin:0}.sky-events-heading button{min-height:44px;white-space:nowrap}
+.sky-tonight-items{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin-bottom:20px}
+.sky-tonight-item{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;line-height:1.7}
+.sky-tonight-item strong{font-size:13px;font-weight:600}.sky-tonight-item span{color:var(--secondary)}
+.sky-event-rows{display:flex;flex-direction:column}
+button.sky-event-row{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;min-height:88px;padding:16px 2px;background:transparent;color:var(--text);border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;cursor:pointer;white-space:normal;line-height:1.6}
+button.sky-event-row:first-child{border-top:0}.sky-event-row strong{font-size:15px;font-weight:600}.sky-event-row:hover{background:color-mix(in srgb,var(--text) 3%,transparent)}
+.sky-event-meta{font-size:11px;color:var(--secondary);font-variant-numeric:tabular-nums;line-height:1.7;overflow-wrap:anywhere}
+.sky-event-summary{font-size:12px;color:var(--secondary)}
+.sky-events-status,.sky-events-empty,.sky-events-context{font-size:12px;line-height:1.8;color:var(--secondary);margin:12px 0;overflow-wrap:anywhere}
+.sky-events-status:empty{display:none}.sky-events-status button{display:block;margin:8px 0 0}
+.sky-events-empty{padding:12px 0}.sky-events-context{margin:4px 0 18px}
+.sky-events-page .sheet-body{box-sizing:border-box;padding:16px 20px 36px;overflow-y:auto}
+.sky-events-filters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.sky-events-filters label{display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--secondary)}
+.sky-events-filters select{min-height:44px;width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font-size:14px}
+.sky-event-title{font-size:26px;line-height:1.4;margin:10px 0 14px;font-weight:600;overflow-wrap:anywhere}
+.sky-event-lead{font-size:15px;line-height:1.8;margin:0 0 24px}
+.sky-event-facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 16px;font-size:13px;line-height:1.7;padding:18px 0;margin:0 0 24px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.sky-event-facts dt{color:var(--secondary)}.sky-event-facts dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.sky-event-detail-section{margin:24px 0}.sky-event-detail-section h2{font-size:15px;margin:0 0 12px}.sky-event-detail-section p{font-size:13px;line-height:1.9;margin:10px 0;color:var(--secondary)}
+.sky-event-open{display:block;width:100%;min-height:48px;box-sizing:border-box;margin:24px 0 12px;white-space:normal}
+.sky-event-source{display:inline-block;min-height:44px;font-size:12px;padding:10px 0;box-sizing:border-box}
+.sky-events-return{position:fixed;top:calc(env(safe-area-inset-top,0px) + 112px);left:12px;right:auto;z-index:45;max-width:calc(100vw - 24px);min-height:44px;padding:8px 14px;background:var(--card);box-shadow:0 3px 18px #0003;font-size:12px}
+@media(max-width:600px){.sky-tonight-items{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}.sky-events-section{padding-top:17px}.sky-events-page .sheet-body{padding:14px 18px 30px}.sky-event-title{font-size:23px}.sky-event-facts{grid-template-columns:1fr;gap:4px}.sky-event-facts dd{margin-bottom:10px}}
+@media(prefers-reduced-motion:reduce){.sky-events-page{scroll-behavior:auto}}
+button.sky-tonight-item{align-items:flex-start;text-align:left;background:transparent;border:0;border-radius:0;padding:0;box-shadow:none;color:var(--text);white-space:normal;cursor:pointer}
+.sky-tonight-item .sky-tonight-time{font-variant-numeric:tabular-nums;color:var(--text)}
+/* ISS retains the masthead, so its return action is anchored below the local
+   satellite controls/status, rather than using the full-screen Explore origin. */
+#issMapBox .sky-events-return{position:absolute;top:112px;left:12px;right:auto}

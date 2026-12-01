@@ -1,7 +1,7 @@
 import {bindToolMapLayout,$,S,esc} from '../../ui/presentation-helpers.js';
 import {store,viewState} from '../../app/browser-state.js';
 import {lightTimingText,moonGlyphAt} from '../forecast/view.js';
-import {routeFromHash} from '../../app/navigation.js';
+import {navigationHistory,routeFromHash} from '../../app/navigation.js';
 import {aimMapLabel} from '../framing/controller.js';
 import {ISS_PRESETS,IssMap,iss,issFromPoint,issRenderSatCard,issSatName,issSetFrom} from './state.js';
 import {coordText} from '../places/map-apps.js';
@@ -61,6 +61,81 @@ async function issLoadTle(catnr = iss.catnr) {
     // 取れなければ、古くても手元のものを使う（古さは画面に出す）
     return cached && cached.text ? AstroNotesISS.parseTle(cached.text) : null;
   }
+}
+
+// Home's event list shares the satellite loader and geometric pass solver.
+// This provider never changes the selected satellite, route, or observing controls.
+let skyEventIssTleFlight = null;
+async function loadSkyEventIss({ point, fromMs, toMs, isCurrent = () => true }) {
+  const check = () => { if (!isCurrent()) { const error = new Error('Cancelled'); error.name = 'AbortError'; throw error; } };
+  check();
+  if (!point || !Number.isFinite(point.latitude) || Math.abs(point.latitude) > 90 ||
+      !Number.isFinite(point.longitude) || Math.abs(point.longitude) > 180 ||
+      !Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) throw new Error('観測地点と期間を確認してください。');
+  const now = Date.now(), horizon = now + 7 * 86400000;
+  if (fromMs >= horizon || toMs <= now) return { passes: [], tleEpochMs: null, validUntilMs: horizon,
+    issues: ['ISSの予報は現在から7日先までです。'] };
+  if (!skyEventIssTleFlight) skyEventIssTleFlight = issLoadTle(25544).finally(() => { skyEventIssTleFlight = null; });
+  const [sat, tle] = await Promise.all([issLoadSat(), skyEventIssTleFlight]);
+  check();
+  if (!tle || !Number.isFinite(tle.epochMs)) throw new Error('ISSの軌道データを取得できませんでした。');
+  if (tle.catnr !== 25544 || now - tle.epochMs > 7 * 86400000 || tle.epochMs - now > 86400000)
+    throw new Error('ISSの軌道データが古いため、通過予報を更新できません。');
+  const start = Math.max(fromMs, now), end = Math.min(toMs, horizon, tle.epochMs + 7 * 86400000);
+  const issues = [];
+  if (now - tle.epochMs > 86400000) issues.push('ISSの軌道データは1日以上前のため、時刻は目安です。');
+  if (toMs > end) issues.push('ISSは軌道データが有効な7日以内だけを表示しています。');
+  if (end <= start) return { passes: [], tleEpochMs: tle.epochMs, validUntilMs: end,
+    issues: ['選んだ期間のISS予報は軌道データの更新待ちです。'] };
+  const passes = await AstroNotesISS.passesAsync(sat, tle, { observer: {
+    latitude: point.latitude, longitude: point.longitude, elevation: Number(point.elevation) || 0
+  }, fromMs: start, hours: (end - start) / 3600000, minEl: 10 }, { isCurrent });
+  check();
+  // Keep an ongoing visible pass with its original start/maximum, even when those
+  // already passed. At the upper boundary require the entire visible interval:
+  // passesAsync scans beyond the requested window to finish a pass, and clipping
+  // it here without recomputing its maximum would publish an invalid peak time.
+  return { passes: passes.filter(pass => {
+    const v = pass.visible;
+    return v && [v.start?.at, v.max?.at, v.end?.at].every(Number.isFinite) &&
+      v.start.at <= v.max.at && v.max.at <= v.end.at &&
+      v.end.at > start && v.start.at < end && v.end.at <= end;
+  }),
+    tleEpochMs: tle.epochMs, validUntilMs: end, issues };
+}
+
+// Navigation owns the route; the existing ISS page keeps its normal access gate.
+let issOpenFlight = null;
+let skyEventIssOpenGeneration = 0;
+async function openSkyEventIss({ point, at, isCurrent = () => true }) {
+  if (!point || !Number.isFinite(point.latitude) || !Number.isFinite(point.longitude) ||
+      Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180 || !Number.isFinite(at)) return false;
+  const generation = ++skyEventIssOpenGeneration, before = iss.seq.ticket();
+  const current = () => generation === skyEventIssOpenGeneration && isCurrent();
+  if (!current()) return false;
+  if (!toolAllowed('iss')) { navigationHistory.pushRoute('#/iss'); return true; }
+  const [sat, tle] = await Promise.all([issLoadSat(), issLoadTle(25544)]);
+  if (!current() || !toolAllowed('iss') || !iss.seq.current(before)) return false;
+  if (!sat || !tle || tle.catnr !== 25544 || !Number.isFinite(tle.epochMs) || Math.abs(at - tle.epochMs) > 7 * 86400000)
+    throw new Error('この日時のISS軌道を取得できませんでした。');
+  iss.seq.cancel();
+  iss.catnr = 25544; iss.body = null; iss.result = []; iss.pick = -1;
+  const from = { latitude: point.latitude, longitude: point.longitude, name: point.name || '観測地点' };
+  iss.from = from;
+  issUi.at = at; issUi.tle = tle; issUi.orbit = []; issUi.site = null;
+  navigationHistory.pushRoute('#/iss');
+  const seq = iss.seq.ticket();
+  // Route entry starts issApply. A later satellite/body/location operation has a
+  // different sequence; scrubbing only changes at, so check both before applying
+  // this older entry's map center (including the deferred animation frame).
+  const selectionCurrent = () => current() && viewState.iss && toolAllowed('iss') &&
+    iss.seq.current(seq) && iss.catnr === 25544 && iss.body === null && iss.from === from && issUi.at === at;
+  await issOpenFlight;
+  if (!selectionCurrent()) return false;
+  issSyncTime();
+  if (issUi.state !== 'orbit' || !issUi.orbit.length) return false;
+  requestAnimationFrame(() => { if (selectionCurrent()) { IssMap.open(from, 4); IssMap.redraw(); } });
+  return true;
 }
 
 function issCenterSearch() {
@@ -861,8 +936,9 @@ function openIss() {
     if (iss.body) issCenterSearch(); else issOpenWorld();
     requestAnimationFrame(() => IssMap.redraw());
   });
-  issApply();
+  issOpenFlight = issApply();
   if (picking) issPickOpen();
+  return issOpenFlight;
 }
 
-export {issApply,issPick,issStandPoint,openIss};
+export {issApply,issPick,issStandPoint,loadSkyEventIss,openIss,openSkyEventIss};
