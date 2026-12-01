@@ -386,8 +386,9 @@
       path.push(set);
       for (const q of path) { if (++step % 32 === 0) yield; q.lit = sunlit(q.S, A.bodyEcef("sun", q.at)); }
       const sunAlt = (t) => A.sun(t, obs).apparentAltitude;
-      const dark = sunAlt(max.at) <= DARK_SUN_ALT;
-      const seen = path.filter((q) => q.lit && q.elevation >= VISIBLE_MIN_EL && (dark || sunAlt(q.at) <= DARK_SUN_ALT));
+      // A pass can cross twilight. Darkness at its highest point does not make
+      // the earlier/later samples dark, so each visible sample needs this check.
+      const seen = path.filter((q) => q.lit && q.elevation >= VISIBLE_MIN_EL && sunAlt(q.at) <= DARK_SUN_ALT);
       const trim = ({ at, azimuth, elevation, rangeKm, lit }) => ({ at, azimuth, elevation, rangeKm, lit });
       let visible = null;
       if (seen.length) {

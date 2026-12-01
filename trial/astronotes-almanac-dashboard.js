@@ -231,7 +231,173 @@ function twilightLines(day,d,astro){
  legend.append(row);}
  return legend;
 }
-const api={data,render,phaseLabel,bodyTabs,venusState,venusSeason,getAuto,setAuto,preferredBody,stop,enter,today,refresh:()=>active?.refresh(),at:()=>active?.at?.()??null,setAt:(t,smooth=false)=>active?.setAt?.(t,smooth)};g.AstroNotesAlmanacDashboard=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+// Trial event model. The controller owns fetching, generations, DOM and weather.
+// Absolute instants cross this boundary; HomeTime owns civil days (including DST).
+const SKY_DAY=86400000,SKY_HOUR=3600000,SKY_MIN=60000,SKY_PLANETS=['mercury','venus','mars','jupiter','saturn'];
+const SKY_NAMES={moon:'月',mercury:'水星',venus:'金星',mars:'火星',jupiter:'木星',saturn:'土星'};
+const SKY_CONDITIONS=['天気は未取得','山・建物・街明かりによる遮りは含みません'];
+// These are year-specific published predictions, never annual recurrences.
+// Coverage is deliberately reported, rather than implying other showers do not occur.
+const SKY_METEORS=[
+ {id:'geminids-2026',title:'ふたご座流星群が極大',at:Date.parse('2026-12-14T23:00:00+09:00'),watch:Date.parse('2026-12-15T01:00:00+09:00'),
+  source:'https://www.nao.ac.jp/astro/sky/2026/12-topics02.html',reference:'東京付近では12/15の00:00〜02:00頃が観察の目安（日本時間）。'},
+ {id:'quadrantids-2027',title:'しぶんぎ座流星群が極大',at:Date.parse('2027-01-04T12:00:00+09:00'),watch:Date.parse('2027-01-04T05:00:00+09:00'),
+  source:'https://www.nao.ac.jp/astro/sky/2027/01-topics03.html',reference:'東京付近では01/04の05:00頃が観察の目安（日本時間）。極大予想は日本の昼間です。'}
+];
+function skyAbort(){const e=new Error('天体ショーの計算を取り消しました');e.name='AbortError';return e;}
+function skyCheckpoint(options){
+ const clock=()=>g.performance?.now?.()??Date.now();let tick=clock();
+ return async(force=false)=>{if(options.isCurrent?.()===false)throw skyAbort();if(force||clock()-tick>=8){await(options.yieldTask?options.yieldTask():new Promise(resolve=>setTimeout(resolve,0)));tick=clock();if(options.isCurrent?.()===false)throw skyAbort();}};
+}
+function skyObserver(point){
+ if(!point||!Number.isFinite(point.latitude)||Math.abs(point.latitude)>90||!Number.isFinite(point.longitude)||Math.abs(point.longitude)>180)throw Error('観測地点を確認してください');
+ return {latitude:point.latitude,longitude:point.longitude,elevation:Number.isFinite(point.elevation)?point.elevation:0};
+}
+function skyAltitude(state){const a=state.geometricAltitude??state.altitude;if(!Number.isFinite(a))throw Error('高度を計算できません');return a;}
+function skyState(B,body,at,observer){const s=B.state(body,at,observer,{refraction:false});if(!Number.isFinite(s.azimuth))throw Error('方位を計算できません');return {...s,altitude:skyAltitude(s)};}
+function skySeparation(a,b){const r=Math.PI/180,x=a.altitude*r,y=b.altitude*r;return Math.acos(Math.max(-1,Math.min(1,Math.sin(x)*Math.sin(y)+Math.cos(x)*Math.cos(y)*Math.cos((a.azimuth-b.azimuth)*r))))/r;}
+function skyIssue(kind,message,retryable=false,severity='warning'){return {kind,message,retryable,severity};}
+function skyPreview(body,at){return {kind:'skymap',body,at};}
+function skyLocalSummary(astro,at,observer){
+ const sun=skyAltitude(astro.sun(at,observer)),moon=astro.moon(at,observer),up=skyAltitude(moon)>=0;
+ return `参考時刻の選択地点：太陽高度 ${num(sun)}°、月は${up?'地平線の上':'地平線の下'}${Number.isFinite(moon.illuminatedFraction)?`（輝面 ${Math.round(moon.illuminatedFraction*100)}%）`:''}。放射点の高さや最適な時間は未計算です。`;
+}
+// Every tested interval has explicit observing predicates. Unknown values throw;
+// they never become a successful zero-event forecast.
+async function skyWindows(from,to,predicate,checkpoint,step=10*SKY_MIN){
+ const out=[];let previous=from,inside=predicate(from),start=inside?from:null;
+ const edge=(a,b,left)=>{for(let n=0;n<18&&b-a>1000;n++){const m=(a+b)/2;if(predicate(m)===left)a=m;else b=m;}return(a+b)/2;};
+ for(let at=Math.min(to,from+step);previous<to;at=Math.min(to,at+step)){
+  const next=predicate(at);if(next!==inside){const cross=edge(previous,at,inside);if(next)start=cross;else {out.push({start,end:cross});start=null;}}
+  previous=at;inside=next;await checkpoint();
+ }if(inside)out.push({start,end:to});return out;
+}
+async function skyTonightModel(dayMs,observer,A,B,checkpoint,issues){
+ const day=T.start(dayMs),fromMs=T.atHour(day,12),toMs=T.atHour(T.addDays(day,1),12),items=[];
+ for(const body of ['moon',...SKY_PLANETS]){
+  try{
+   const state=at=>skyState(B,body,at,observer),good=at=>state(at).altitude>=10&&skyAltitude(A.sun(at,observer))<=-6;
+   const windows=await skyWindows(fromMs,toMs,good,checkpoint);
+   if(!windows.length)continue;
+   let best=null,bestWindow=null;for(const w of windows)for(let at=w.start+1000;at<w.end;at+=10*SKY_MIN){const s=state(at);if(!best||s.altitude>best.altitude){best={at,...s};bestWindow=w;}await checkpoint();}
+   if(!best)continue;
+   const detail=body==='moon'?phaseLabel(A.moon(best.at,observer)):null;
+   items.push({id:`tonight-${body}-${T.date(day)}`,kind:body==='moon'?'moon':'planet',title:SKY_NAMES[body],body,
+    at:bestWindow.start,endAt:bestWindow.end,atLabel:'観察できる時間の目安',windows,peakAt:best.at,
+    summary:`${detail?detail+'・':''}${dir16(best.azimuth)}の空、最も高い頃 ${Math.round(best.altitude)}°`,
+    details:['太陽が地平線下6°以下、天体の高度が10°以上になる時間です。','雲や大気、街明かりによる見えやすさは判定していません。',...(windows.length>1?['表示期間に複数の観察時間があるため、最も高くなる時間帯を表示しています。']:[])],
+    conditions:[...SKY_CONDITIONS],preview:skyPreview(body,best.at)});
+  }catch(e){if(e.name==='AbortError')throw e;issues.push(skyIssue('tonight',`${SKY_NAMES[body]}の今夜の位置を計算できませんでした`,true));}
+ }
+ return {items:items.sort((a,b)=>a.at-b.at),fromMs,toMs};
+}
+async function skyMoonEvents(from,to,A,N,checkpoint){
+ const events=[];
+ // Reuse the exact elongation used by LunarNames.calendar, but only scan the
+ // requested interval so a new year cannot block the UI with an annual scan.
+ const norm=a=>(a%360+360)%360,begin=Math.floor(from/(6*SKY_HOUR))*6*SKY_HOUR-6*SKY_HOUR;
+ let previous=begin,angle=N.elong(begin,A);if(!Number.isFinite(angle))throw Error('月相を計算できません');
+ for(let at=begin+6*SKY_HOUR;at<=to+6*SKY_HOUR;at+=6*SKY_HOUR){
+  const next=N.elong(at,A),advance=norm(next-angle);if(!Number.isFinite(next))throw Error('月相を計算できません');
+  for(let target=(Math.floor(angle/90)+1)*90;target<=angle+advance;target+=90){
+   let a=previous,b=at;for(let n=0;n<27;n++){const m=(a+b)/2;if(angle+norm(N.elong(m,A)-angle)<target)a=m;else b=m;}
+   const moment=(a+b)/2,kind=Math.round(target/90)%4;if(moment<from||moment>=to)continue;
+   const title=['新月','上弦の月','満月','下弦の月'][kind];
+   events.push({id:`phase-${kind}-${Math.round(moment/SKY_MIN)}`,kind:'moon',title,body:'moon',at:moment,atLabel:'満ち欠けの瞬間',
+    summary:kind===0?'太陽とほぼ同じ方向にあり、月を見る目安にはなりません。':'満ち欠けがこの形になる瞬間。観察しやすい時刻とは異なります。',
+    details:['既存の月・太陽の地心黄経から計算しています。','月が地平線の下にある場合もあります。選択地点の空と時刻を確認してください。'],
+    conditions:[...SKY_CONDITIONS],...(kind===0?{}:{preview:skyPreview('moon',moment)})});
+  }previous=at;angle=next;await checkpoint();
+ }return events;
+}
+async function skyApproaches(from,to,observer,A,B,checkpoint){
+ const events=[],step=3*SKY_HOUR,begin=Math.floor((from-2*SKY_DAY)/step)*step,end=to+2*SKY_DAY;
+ for(const body of SKY_PLANETS){
+  const pair=at=>{const moon=skyState(B,'moon',at,observer),planet=skyState(B,body,at,observer);return {moon,planet,separation:skySeparation(moon,planet)};};
+  const candidates=[];let x=begin,y=x+step,sx=pair(x).separation,sy=pair(y).separation;
+  for(let z=y+step;z<=end;z+=step){
+   const sz=pair(z).separation;
+   if(sy<=sx&&sy<sz&&sy<12){
+    let lo=x,hi=z;for(let n=0;n<22;n++){const a=lo+(hi-lo)/3,b=hi-(hi-lo)/3;if(pair(a).separation<pair(b).separation)hi=b;else lo=a;}
+    const closest=(lo+hi)/2,windowFrom=closest-18*SKY_HOUR,windowTo=closest+18*SKY_HOUR;
+    const good=at=>{const q=pair(at);return q.moon.altitude>=10&&q.planet.altitude>=10&&q.separation<=8&&skyAltitude(A.sun(at,observer))<=-6;};
+    const windows=await skyWindows(windowFrom,windowTo,good,checkpoint);
+    let best=null,bestWindow=null;for(const w of windows)for(let at=w.start+1000;at<w.end;at+=10*SKY_MIN){const q=pair(at);if(!best||q.separation<best.separation){best={at,...q};bestWindow=w;}await checkpoint();}
+    if(best)candidates.push({closest,best,window:bestWindow});
+   }x=y;y=z;sx=sy;sy=sz;await checkpoint();
+  }
+  // Topocentric lunar parallax can create two minima for one encounter.
+  const chosen=[];for(const c of candidates){const old=chosen.at(-1);if(old&&c.closest-old.closest<2*SKY_DAY){if(c.best.separation<old.best.separation)chosen[chosen.length-1]=c;}else chosen.push(c);}
+  for(const c of chosen){const {best:q,window:w}=c;if(w.end<=from||w.start>=to)continue;
+   events.push({id:`approach-${body}-${Math.round(c.closest/(12*SKY_HOUR))}`,kind:'planet',title:`月と${SKY_NAMES[body]}が近づく`,body,at:w.start,endAt:w.end,peakAt:q.at,atLabel:'観察の目安',
+    summary:`見かけの間隔 約${q.separation.toFixed(1)}°・${dir16(q.planet.azimuth)}の空`,
+    details:['選択地点で月と惑星がともに高度10°以上、太陽が地平線下6°以下、間隔8°以内になる時間の目安です。',
+     '表示時刻は観察の目安です。天文学上の黄経が一致する「合」や、地心から見た最接近時刻ではありません。'],
+    conditions:[...SKY_CONDITIONS],preview:skyPreview(body,q.at)});
+  }
+ }return events;
+}
+async function skyIssEvents(options,observer,checkpoint,issues){
+ if(typeof options.issProvider!=='function'){issues.push(skyIssue('iss','ISSの軌道情報は未取得です',true));return [];}
+ const result=await options.issProvider({point:observer,fromMs:options.fromMs,toMs:options.toMs,isCurrent:options.isCurrent});await checkpoint();
+ if(!result||!Array.isArray(result.passes))throw Error('ISSの軌道情報がありません');
+ const providerIssues=(result.issues||[]).filter(i=>typeof i==='string'?i.trim():i?.message).map(i=>typeof i==='string'?skyIssue('iss',i):i);
+ // The provider can decline a historical/distant interval without fetching a
+ // TLE. Its explicit coverage reason is not a network failure or a zero-pass claim.
+ if(!Number.isFinite(result.tleEpochMs)){
+  if(result.passes.length===0&&Number.isFinite(result.validUntilMs)&&providerIssues.length){issues.push(...providerIssues);return [];}
+  throw Error('ISSの軌道情報がありません');
+ }
+ issues.push(...providerIssues);const events=[];
+ const validUntil=Math.min(result.tleEpochMs+7*SKY_DAY,Number.isFinite(result.validUntilMs)?result.validUntilMs:Infinity);
+ for(const pass of result.passes){
+  const v=pass.visible;if(!v)continue;
+  if(![v.start?.at,v.end?.at,v.max?.at,v.max?.elevation,v.start?.azimuth,v.end?.azimuth].every(Number.isFinite)){issues.push(skyIssue('iss','ISSの通過データが不完全です',true));continue;}
+  if(v.end.at<=options.fromMs||v.start.at>=options.toMs)continue;
+  if(v.end.at>validUntil||v.start.at<result.tleEpochMs-7*SKY_DAY){issues.push(skyIssue('iss','軌道情報の有効期間外のISS予報を表示していません',true));continue;}
+  const age=Math.abs(v.max.at-result.tleEpochMs)/SKY_DAY;
+  events.push({id:`iss-${Math.round(pass.max?.at/SKY_MIN||v.max.at/SKY_MIN)}`,kind:'iss',title:'ISSが空を通過',body:'iss',at:v.start.at,endAt:v.end.at,peakAt:v.max.at,atLabel:'観察の目安',
+   summary:`${dir16(v.start.azimuth)}から${dir16(v.end.azimuth)}へ・最大高度 約${Math.round(v.max.elevation)}°`,
+   details:['ISSに日が当たり、太陽が地平線下6°以下、ISSの高度が10°以上になる時間です。',
+    v.entersShadow?'終わり頃に地球の影へ入り、見えなくなります。':'見える時間は空の明るさや遮る物でも変わります。',
+    `軌道情報の基準日時：${new Date(result.tleEpochMs).toISOString()}。直前に再計算してください。`,...(age>3?['軌道情報の基準から3日を超えるため、時刻・経路は特に目安です。']:[])],
+   source:'https://celestrak.org/NORAD/elements/',tleEpochMs:result.tleEpochMs,validUntilMs:validUntil,conditions:[...SKY_CONDITIONS],
+   preview:{kind:'iss',body:'iss',at:v.max.at}});
+ }return events;
+}
+async function skyEvents(options={}){
+ const {point,fromMs,toMs,dayMs=fromMs}=options,checkpoint=skyCheckpoint(options),issues=[],events=[];
+ await checkpoint();let observer;
+ try{observer=skyObserver(point);if(!Number.isFinite(fromMs)||!Number.isFinite(toMs)||toMs<=fromMs||toMs-fromMs>93*SKY_DAY||!Number.isFinite(dayMs)||new Date(fromMs).getUTCFullYear()<2020||new Date(toMs-1).getUTCFullYear()>2030)throw Error('2020〜2030年の93日以内の期間を指定してください');}
+ catch(e){return {status:'error',events,tonight:{items:[],fromMs:null,toMs:null},issues:[skyIssue('input',e.message)]};}
+ const A=g.AstroNotesAstro,B=g.AstroNotesBodies,N=g.AstroNotesLunarNames,wants=kind=>!options.kinds||options.kinds.includes(kind);
+ let tonight={items:[],fromMs:T.atHour(T.start(dayMs),12),toMs:T.atHour(T.addDays(T.start(dayMs),1),12)},success=0;
+ // Handle the promise immediately: a rejected fetch cannot become unhandled
+ // while local calculations cooperatively yield.
+ const issWork=wants('iss')?skyIssEvents(options,observer,checkpoint,issues).then(value=>({value}),error=>({error})):null;
+ if(wants('moon'))try{if(!A||!N?.elong)throw Error('Unavailable');events.push(...await skyMoonEvents(fromMs,toMs,A,N,checkpoint));success++;}catch(e){if(e.name==='AbortError')throw e;issues.push(skyIssue('moon','月相を計算できませんでした',true));}
+ try{
+  if(!A||!B?.ensure)throw Error('Unavailable');await B.ensure('venus');await checkpoint(true);
+  tonight=await skyTonightModel(dayMs,observer,A,B,checkpoint,issues);success++;
+  if(wants('planet')){events.push(...await skyApproaches(fromMs,toMs,observer,A,B,checkpoint));success++;}
+ }catch(e){if(e.name==='AbortError')throw e;issues.push(skyIssue('planet','惑星の計算を読み込めませんでした',true));}
+ if(wants('meteor')){
+  for(const m of SKY_METEORS){if(m.at<fromMs||m.at>=toMs)continue;let local='選択地点の空の明るさと月の位置は未計算です。';try{local=skyLocalSummary(A,m.watch,observer);}catch{/* retain explicit missing */}
+   events.push({id:m.id,kind:'meteor',title:m.title,at:m.at,atLabel:'活動の極大予想',summary:'活動が最も活発になる予想時刻。選択地点の見頃とは異なります。',
+    details:[m.reference,local,'国立天文台が対象年に公表した予想です。雲・街明かり・月・放射点の高さで見える数が変わります。'],source:m.source,
+    referenceAt:m.watch,conditions:[...SKY_CONDITIONS,'観察時間の参考地域は東京付近。選択地点の見頃は未計算']});
+  }
+  issues.push(skyIssue('meteor','流星群は2026年ふたご座・2027年しぶんぎ座のみ収録しています。他の流星群は未収録です',false,'info'));success++;
+ }
+ if(issWork){
+  await checkpoint();options.onUpdate?.({status:'partial',events:[...events].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id)),tonight,
+   issues:[...issues,skyIssue('iss','ISSの軌道情報を確認しています',false,'info')],loading:true});
+  const r=await issWork;if(r.error){if(r.error.name==='AbortError')throw r.error;issues.push(skyIssue('iss','ISSの軌道情報を取得できませんでした',true));}else{events.push(...r.value);success++;}
+ }
+ await checkpoint();events.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+ return {status:!success?'error':issues.some(i=>i.severity!=='info')?'partial':'ready',events,tonight,issues};
+}
+const api={data,render,phaseLabel,bodyTabs,venusState,venusSeason,getAuto,setAuto,preferredBody,stop,enter,today,skyEvents,refresh:()=>active?.refresh(),at:()=>active?.at?.()??null,setAt:(t,smooth=false)=>active?.setAt?.(t,smooth)};g.AstroNotesAlmanacDashboard=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:window);
 
 /* Legacy global names remain aliases for cached integrations. */

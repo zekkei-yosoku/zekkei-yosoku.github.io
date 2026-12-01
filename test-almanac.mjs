@@ -21,7 +21,9 @@ assert.throws(()=>c.almanacEvents('sun',day,{latitude:NaN,longitude:0}));
 class Element{
   children=[];textContent='';append(...nodes){this.children.push(...nodes);}replaceChildren(){this.children=[];}setAttribute(){}style={};
 }
-const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
+// This fixture exercises the legacy rise/set fallback without optional Home sections.
+// The sky-events model and real dialogs have their own unit/browser coverage.
+const elements=new Map(),get=id=>{if(id==='skyEventsHome')return null;if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
 Object.assign(c,{$:get,place:point,almanacPoint:null,almanacDay:day,document:{createElement:()=>new Element()},openPlaceSheet:()=>{}});
 c.renderAlmanac();assert.equal(get('almanacOutput').children.length,2);
 get('almanacNext').onclick();assert.equal(get('almanacDate').value,'2026-10-20');
