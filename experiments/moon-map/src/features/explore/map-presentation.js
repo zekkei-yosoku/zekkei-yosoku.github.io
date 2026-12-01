@@ -161,6 +161,22 @@ ctx.lineWidth=1;
   }
  }
  let dateEntry=null;
+ // Keep this key independent of the selected date and of weather arriving during preview.
+ function candidateDatesKey(plan,now){
+  const air=JSON.stringify([typeof aimAirSettings==='undefined'?'standard':aimAirSettings]);
+  return JSON.stringify([aimDaysInputKey(plan.observer,now,plan,air),plan.ground,globalThis.AstroNotesTrialOverlap?.key?.(plan)??null]);
+ }
+ function stepDate(direction){
+  if(!session)return;
+  const shifted=session.at+direction*86400000;
+  const inScene=view.dataset.exploreStage==='preview'&&view.dataset.exploreMode==='scene';
+  const entry=dateEntry;
+  const candidate=inScene&&entry?.rows&&!entry.error&&entry.current()
+   ?entry.rows.find(row=>Number.isFinite(row.at)&&S.JstCal.sameDay(row.at,shifted))
+   :null;
+  // Only use a result available now. A later calculation must not move the chosen time.
+  setTime(candidate?.at??shifted);
+ }
  function renderCandidateDates(){
   if(globalThis.TrialExplore?.candidateWorkspace?.()?.active()){dateEntry=null;return;}
   const box=el('skyMapDates'),plan=session;
@@ -168,16 +184,13 @@ ctx.lineWidth=1;
   const f=plan.observer;
   const ready=validPoint(f)&&!!(plan.target?.parts||[]).length;box.closest('.sky-map-candidates').hidden=!ready;
   if(!ready){dateEntry=null;box.replaceChildren();return;}
-  // 大気差は設定だけを鍵にする。見え方が気象予報を読み込むたびに鍵が変わると、候補の日付を押しても効かなくなっていた
-  // （2026-11-25 ユーザー「重なる日時の候補を押してもボタンが効いてない」）。一覧の鍵（candidates/ui.js の air）と同じ考え方
-  const air=()=>JSON.stringify([typeof aimAirSettings==='undefined'?'standard':aimAirSettings]);
-  const inputKey=aimDaysInputKey(f,Date.now(),plan,air()),key=JSON.stringify([inputKey,plan.ground,globalThis.AstroNotesTrialOverlap?.key?.(plan)??null]);
-  if(!dateEntry||dateEntry.key!==key||Date.now()>=dateEntry.until){
+  const now=Date.now(),key=candidateDatesKey(plan,now);
+  if(!dateEntry||dateEntry.key!==key||now>=dateEntry.until){
    dateEntry=null;box.innerHTML=candidateWaitMarkup();
    if(!plan.dailies?.[plan.body]||!plan.eye){if(plan.passError)box.innerHTML='<p class="tiny" role="status">候補日時を計算できません。下の再試行からやり直してください。</p>';return;}
-   const now=Date.now(),obs=aimObserverAt(f,plan.ground),snapshot={target:plan.target,body:plan.body,partId:plan.partId,limb:plan.limb,matchMode:plan.matchMode};
-   const entry={key,inputKey,weather:AstroNotesAtmosphere.dataKey(),origin:now,until:Infinity,searchedUntil:S.Cal.startOfDay(now),rows:null,morePromise:null,error:false,obs,snapshot};dateEntry=entry;
-   const current=()=>session===plan&&hasAccess()&&active()&&dateEntry===entry&&Date.now()<entry.until&&entry.inputKey===aimDaysInputKey(session.observer,Date.now(),session,air());
+   const obs=aimObserverAt(f,plan.ground),snapshot={target:plan.target,body:plan.body,partId:plan.partId,limb:plan.limb,matchMode:plan.matchMode};
+   const entry={key,weather:AstroNotesAtmosphere.dataKey(),origin:now,until:Infinity,searchedUntil:S.Cal.startOfDay(now),rows:null,morePromise:null,error:false,obs,snapshot};dateEntry=entry;
+   const current=()=>session===plan&&hasAccess()&&active()&&dateEntry===entry&&Date.now()<entry.until&&entry.key===candidateDatesKey(session,Date.now());
    entry.current=current;
    entry.promise=(globalThis.AstroNotesTrialOverlap?.buildingDays?.(aimBuildingDays,plan)||aimBuildingDays)(obs,snapshot.target,snapshot.body,snapshot.partId,null,{from:now,limb:snapshot.limb,matchMode:snapshot.matchMode,isCurrent:current,onScanned:end=>{entry.searchedUntil=end;}}).then(rows=>{
     if(!current()){if(dateEntry===entry)dateEntry=null;return;}
@@ -563,7 +576,8 @@ ctx.lineWidth=1;
  setTime(session.scrubMode==='date'?next:Math.max(day,Math.min(day+86399000,next)));};
  el('skyMapRange').oninput=()=>{if(frame)return;frame=requestAnimationFrame(()=>{frame=0;applySkyScrub();});};
  el('skyMapRange').onchange=()=>{cancelAnimationFrame(frame);frame=0;applySkyScrub();};
- el('skyMapPrev').onclick=()=>{if(session)setTime(session.at-86400000);};el('skyMapNext').onclick=()=>{if(session)setTime(session.at+86400000);};
+ el('skyMapPrev').onclick=()=>stepDate(-1);
+ el('skyMapNext').onclick=()=>stepDate(1);
  for(const [id,key] of [['skyMapShowSun','showSun'],['skyMapShowMoon','showMoon']])el(id).onclick=()=>{if(!hasAccess()||!session)return;session[key]=!session[key];refresh();};
  function selectExtra(body){if(!hasAccess()||!session||!active()||(body!==null&&!extraIds.includes(body)))return;if(body&&['sun','moon'].includes(session.body))session.primaryBody=session.body;session.extraBody=body;if(body)session.body=body;
  else if(extraIds.includes(session.body))session.body=shownBodies().includes(session.primaryBody)?session.primaryBody:session.showSun?'sun':session.showMoon?'moon':session.primaryBody;el('skyMapBody').value=session.body;if(bodiesSheet.open)bodiesSheet.close();refresh();}
