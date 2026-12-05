@@ -1,3 +1,17 @@
+// Pass candidate data as bytes so reloads do not leave WebKit reading a document-owned Blob.
+function decompressCandidateBytes(bytes, format = 'gzip') {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let offset = 0;
+  const source = new ReadableStream({
+    pull(controller) {
+      const end = Math.min(offset + 65536, data.byteLength);
+      if (end > offset) controller.enqueue(data.subarray(offset, end));
+      offset = end;
+      if (offset === data.byteLength) controller.close();
+    }
+  });
+  return new Response(source.pipeThrough(new DecompressionStream(format)));
+}
 @@include:src/features/candidates/building-model.js@@
 @@include:src/features/candidates/height-grid.js@@
 @@include:src/features/candidates/tree-heights.js@@

@@ -1,5 +1,5 @@
 // src is the editing source. Delivery products retain classic scope/order and old asset URLs.
-import {readFileSync,writeFileSync,renameSync} from 'node:fs';
+import {readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve,relative,sep} from 'node:path';
 import {versionAssets,hashCsp,versionRating} from './release-html.mjs';
@@ -62,6 +62,18 @@ export function renderGeneratedAsset(asset,{directory=root,read=path=>readFileSy
  new vm.Script(result.html,{filename:asset.output});
  return {html:result.html,sources:result.sources,data};
 }
+// The target editor fills missing building names from this index, pinned to the current PLATEAU index.
+export function withBuildingNames(html,directory=root){
+ const names=resolve(directory,'data/building-shapes/osm-names.json');
+ if(!existsSync(names))return html;
+ const bytes=readFileSync(names),release=JSON.parse(bytes),digest=value=>createHash('sha256').update(value).digest('hex');
+ if(release.format!=='AstroNotes OSM building name matches v1'||release.plateauIndexSha256!==digest(readFileSync(resolve(directory,'data/building-shapes/index.json')))){
+  throw Error('Building names must be matched against the current PLATEAU index');
+ }
+ const title='<title>AstroNotes</title>';
+ if(html.split(title).length!==2)throw Error('Index title boundary changed');
+ return html.replace(title,()=>title+'\n<meta name="astronotes-osm-building-names" content="'+digest(bytes)+'">');
+}
 export function releaseProducts(directory=root){
  const manifest=JSON.parse(readFileSync(resolve(directory,'src/source-manifest.json'),'utf8')),products=new Map(),sources=[];
  const readSource=name=>readFileSync(resolve(directory,name),'utf8');
@@ -73,6 +85,7 @@ export function releaseProducts(directory=root){
   products.set(asset.output,result.html);sources.push(...result.sources);
  }
  const rendered=renderIndex({directory});sources.push(...rendered.sources);
+ rendered.html=withBuildingNames(rendered.html,directory);
  const readAsset=name=>products.has(name)?products.get(name):readFileSync(resolve(directory,name));
  const versioned=versionAssets(rendered.html,readAsset),csp=hashCsp(versioned.html);
  checkClassicScripts(csp.html,readAsset);products.set('index.html',csp.html);

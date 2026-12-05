@@ -3,7 +3,7 @@ import {sourceHtml,sourceDeclaration} from './tools/test-source.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';import {createRequire} from 'node:module';
 const html=sourceHtml(),extract=(from,to)=>html.slice(html.indexOf(from),html.indexOf(to,html.indexOf(from)));
 const DAY=86400000,base=Date.parse('2026-10-10T12:00:00+09:00'),start=t=>Math.floor((t+32400000)/DAY)*DAY-32400000;
-function dom(){const nodes=new Map();return id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:'2026-10-10',setAttribute(){},querySelector:()=>({innerHTML:'',parentElement:{scrollLeft:0},offsetLeft:0}),querySelectorAll:()=>[]});return nodes.get(id)};}
+function dom(){const nodes=new Map();return id=>{if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',replaceChildren(){},value:'2026-10-10',setAttribute(){},querySelector:()=>({innerHTML:'',parentElement:{scrollLeft:0},offsetLeft:0}),querySelectorAll:()=>[]});return nodes.get(id)};}
 test('探すが描画を所有している間は旧画面の描画と地点探索を始めない',async()=>{
  let sync=0;const c={TrialExplore:{active:()=>true,sync:()=>sync++}};vm.createContext(c);c.AstroNotesLibrary=__L;
  vm.runInContext(extract('async function aimRenderFrom()','// ---------------------------------------------------------------- その日の候補地')+extract('async function aimUpdateLook()','}const aimCandName')+'}',c);
@@ -46,15 +46,15 @@ test('地点表示は天体エンジン待ちより先に行い、計算完了�
  assert.equal(c.aimApply(),false);assert.equal($('aimFromName').textContent,'撮影地点');assert.match($('aimFromSub').textContent,/30m/);
 });
 
- test('月丼の地点表示は風取得を待たず、選択時に保存した高さを落とさない',()=>{
- const $=dom(),point={name:'展望台',latitude:35,longitude:139,groundManualM:19,standAglM:25},c={plane:{seq:__gate(0)},$,toolAllowed:()=>true,planeFromPoint:()=>point,planeLoadWind:()=>new Promise(()=>{}),renderFavStar(){}};vm.createContext(c);c.AstroNotesLibrary=__L;
- vm.runInContext(extract('function renderPointCard(','function renderFavStar(')+extract('async function planeApply()','  // その日に使われうる経路')+'}',c);
- c.planeApply();assert.equal($('planeFromName').textContent,'展望台');assert.match($('planeFromSub').textContent,/19m/);
+ test('月丼の地点表示は風取得を待たず、選択時に保存した高さを落とさない',async()=>{
+ const $=dom(),point={name:'展望台',latitude:35,longitude:139,groundManualM:19,standAglM:25},c={plane:{seq:__gate(0),mapSeq:__gate(0)},$,toolAllowed:()=>true,planeFromPoint:()=>point,planeLoadWind:()=>new Promise(()=>{}),renderFavStar(){},planeSyncAirport(){},planeRenderBandSites(){},PlaneMap:{redraw(){}},setObserverHeightInput(input,v){input.value=Number.isFinite(v)?String(v):'';},observerHere:()=>({eyeHeightAGL:1.5}),AstroNotesTerrain:{decksFor:()=>[]}};vm.createContext(c);c.AstroNotesLibrary=__L;
+ vm.runInContext(extract('function renderPointCard(','function renderFavStar(')+['observerHeightBounds','isObserverHeight'].map(sourceDeclaration).join('\n')+'\n'+extract('function aimSavedFrom(','aim.from = aimSavedFrom(store.get(')+extract('async function planeApply(','  const spans = planeOpSpans')+'}',c);
+ c.planeApply();await new Promise(r=>setTimeout(r,0));assert.equal($('planeFromName').textContent,'展望台');assert.match($('planeFromSub').textContent,/19m/);
  let applied=0;c.planeApply=()=>applied++;vm.runInContext(extract('function planeSetFrom(','const PlaneMap'),c);c.planeSetFrom(point);assert.equal(c.plane.from.standAglM,25);assert.equal(c.plane.from.groundManualM,19);assert.equal(applied,1);
  });
 test('月丼の計算地点にも保存標高と地上からの高さをそのまま渡す',async()=>{
- const point={name:'屋上',latitude:35,longitude:139,groundManualM:19,standAglM:25},c={plane:{seq:__gate(0),dayMs:base},$:dom(),toolAllowed:()=>true,planeFromPoint:()=>point,planeLoadWind:async()=>{},renderPointCard(){},planeOpSpans:()=>[],AstroNotesTerrain:{decksFor:()=>[]},aimElevation:()=>{throw Error('保存標高を無視した取得');}};vm.createContext(c);c.AstroNotesLibrary=__L;
- vm.runInContext(extract('function aimSavedFrom(','aim.from = aimSavedFrom(store.get(')+extract('async function planeApply()','  const here =')+'return {ground,agl};}',c);
+ const point={name:'屋上',latitude:35,longitude:139,groundManualM:19,standAglM:25},c={plane:{seq:__gate(0),mapSeq:__gate(0),dayMs:base},$:dom(),toolAllowed:()=>true,planeFromPoint:()=>point,planeLoadWind:async()=>{},renderPointCard(){},planeOpSpans:()=>[],planeSyncAirport(){},planeRenderBandSites(){},PlaneMap:{redraw(){}},setObserverHeightInput(input,v){input.value=Number.isFinite(v)?String(v):'';},observerHere:()=>({eyeHeightAGL:1.5}),AstroNotesTerrain:{decksFor:()=>[],groundElevation:()=>{throw Error('保存標高を無視した取得');}},aimElevation:()=>{throw Error('保存標高を無視した取得');}};vm.createContext(c);c.AstroNotesLibrary=__L;
+ vm.runInContext(['observerHeightBounds','isObserverHeight'].map(sourceDeclaration).join('\n')+'\n'+extract('function aimSavedFrom(','aim.from = aimSavedFrom(store.get(')+extract('async function planeApply(','  const spans = planeOpSpans')+'return {ground,agl};}',c);
  const result=await c.planeApply();assert.equal(result.ground,19);assert.equal(result.agl,25);
 });
 

@@ -28,7 +28,8 @@ test('旧逆算（1点を解く）は切り替え1つで止め、処理は残す
  assert.match(fs.readFileSync(new URL('./astronotes-flair.css',import.meta.url),'utf8'),/#aimLook \[data-look-pick\]\[hidden\]\{display:none!important\}/);
 });
 test('図は直接panでき、操作は図上の共通ツールバー。大気差は通常画面',()=>{
- assert.match(html,/center\.setAttribute\('aria-label','構図を中央に戻す'\)/);
+ // 2026-11-25 trial「対象に合わせる」釦（2026-12-05 本番採用）
+ assert.match(html,/center\.setAttribute\('aria-label','対象がちょうどよく収まる大きさにする'\);center\.title='対象に合わせる'/);
  assert.match(html,/settings\.setAttribute\('aria-label','画角設定'\)/);
  assert.doesNotMatch(html,/expand\.setAttribute\('aria-label','全画面で表示'\)/);
  assert.doesNotMatch(html,/content\.append\(airTitle,airControls\)/);

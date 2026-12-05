@@ -19,8 +19,8 @@
 (function (global) {
   "use strict";
 
-  const A = global.AstroNotesAstro || (typeof require !== "undefined" ? require("../../astronotes-astro.js") : null);
-  const RT = global.AstroNotesRoutes || (typeof require !== "undefined" ? require("../../astronotes-routes.js") : null);
+  const A = global.AstroNotesAstro || (typeof require !== "undefined" ? require("./astronotes-astro.js") : null);
+  const RT = global.AstroNotesRoutes || (typeof require !== "undefined" ? require("./astronotes-routes.js") : null);
   if (!A || !RT) throw new Error("astro / routes が先に要ります");
 
   const DEG = Math.PI / 180;

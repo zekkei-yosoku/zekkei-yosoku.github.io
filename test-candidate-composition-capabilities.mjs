@@ -66,7 +66,7 @@ test('drawing selection inherits shooting conditions without duplicate position 
  for(const [setting,expected] of [['center','center'],['onTop','lower'],['behind','upper']]){
   u.select('moon',true,setting);button.onclick();u.view.cv.fire('pointerdown');u.view.cv.fire('pointerup');
   assert.equal(u.api.plan().composition.limb,expected);
-  assert.equal(u.api.plan().composition.heightM,910);assert(u.api.label().startsWith('高さ 900.0 m'));
+  assert.equal(u.api.plan().composition.heightM,910);assert.equal(u.api.label(),null,'the condition label keeps the confirmed choice until this edit is confirmed');
   u.leave();assert.equal(u.api.plan().composition,null,'leaving without confirmation restores the prior choice');
  }
  for(const body of B.definitions){u.select(body.id,true,'behind');assert.equal(button.disabled,false,body.id);button.onclick();u.view.cv.fire('pointerdown');u.view.cv.fire('pointerup');assert.equal(u.api.plan().composition.limb,body.limbs?'upper':'center',body.id);}

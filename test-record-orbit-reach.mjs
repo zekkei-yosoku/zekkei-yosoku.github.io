@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 import {test} from 'node:test';
 
 const require=createRequire(import.meta.url);
-const S=require('./experiments/moon-map/astronotes-shooting.js');
+const S=require('./astronotes-shooting.js');
 const Align=require('./astronotes-align.js');
 const data=require('./data/candidate-surveyed-viewpoints.json');
 

@@ -1,229 +1,22 @@
 {
   "schemaVersion": 1,
   "id": "20261124-moon-route-map",
-  "revision": 55,
-  "baselineCommit": "f4f35b61359ba5ec8f9da057cf3026902a0402a4",
+  "revision": 56,
+  "baselineCommit": "0cc3d83780f628b5c574250b7498da271e2cae14",
   "baselineSha256": {
-    "src/features/candidates/composition-ui.js": "9e128ff7999d706cbcb4100139938372e255edfc05f4e0bf34864725444fd83c",
-    "astronotes-terrain.js": "b6cbf16a08dc33f8c01d83e49797d2459655c65f5f73efa5c426406e76a3665d",
-    "src/features/candidates/generic-evaluator.js": "abcd9f08c2bc3c2a02a44ed2219aa299bd68007c757ee628d0c5813ea0437aac",
-    "src/features/candidates/place-provider.js": "3bf4cfcfafd5eab6087ff4bf53c7252206b2c5bddca95e2f8c2b43b180ea175f",
-    "astronotes-align.js": "518fdb389df7632cd2922249b696e73b0e35b4c83b1b6364c9a59ead3fc02a15",
-    "index.html": "feb5e6c31bbb6014c66615a414cca2477296b89ab8e6a95ba1e98c07907a29c3",
-    "app-version.txt": "7847e675fdf76402c885929defc8f0319c2ec1d5b52260767fde3c7576a74b99",
-    "src/index.html": "099922d7b1582086712c46d455479c575fa30683c7888d2bc855c6b9effaa02d",
-    "src/features/aircraft/controller.js": "c73b1cb9f611ee2301e6c18e3eb549d8078a389956b34eacf88cf6d547ae4ed1",
-    "src/source-manifest.json": "480d100c294f92141cc9b93398fd48fbf32896155ebbd13dbc0c79a50886d8ac",
-    "astronotes-plane.js": "c70e7c896eb15cec8af79e491403a439a920698080145a5e6a6e520c07b473bb",
-    "astronotes-routes.js": "ac032e07834c575e2ac63852b7e26bf74897d50a1999b933e34d4257e57daa8a",
-    "astronotes-datetime-ui.css": "9549b314efddc645788c760ea1fe8316ba424e50f943b45ba3184fd420e3a791",
-    "astronotes-myplaces.js": "390920c9608856a5b2887d697f3a73a364563d44ee8e901f643d2d07644a1920",
-    "src/features/framing/scene/render.js": "9733855b30b54c51a575c19606ce1301293b6310afc8d50cedc63053f8511317",
-    "src/features/framing/presentation.js": "cc12abb0271760841d5e8760a97780b27f4898c345bc02803cfcde3c77674e77",
-    "src/features/explore/controller.js": "e1e993e71e8bf24547d9bab9f52ad4031272f004e0e2aff12a81d00db88b3f2c",
-    "astronotes-map-workspace.js": "5433e465c8944f39ad4324f5addb6f8368909c7eb53731da107ad282fbe55312",
-    "astronotes-map-workspace.css": "d4eeb9d339c58862bfbbff1d858f688a1fe2a5b1651723b94e71b26d94515bdc",
-    "src/features/explore/map-presentation.js": "17dda27eb8d647e1243b1c799eb8de82fefa1da22c9d9ed08fa1f2855130c80c",
-    "src/features/candidates/ui.js": "d6d2474ee263a8b590be401779557615cddf9d5c202a3860b715be2b79be1b4b",
-    "astronotes-assets.js": "8e1ee43d34a2e2cd181fa2a2fb5f5ca4be078a56f171d725b77d973a62ffeefc",
-    "src/features/candidates/composition.js": "c7f055aff1d50555510483d86dbcc2d46aef2a7544e7fabcd20cd1d8c46f7d14",
-    "src/features/candidates/generic-search.js": "194590745bc5aeaf5221bbb6480740afdc14ced1634311a2bf46456a74416664",
-    "astronotes-shooting.js": "58dd86c5d5dc697ded5c5a5a4c5800818f9a16a4f21ecabe570fa175ebddd16c",
-    "astronotes-target-ui.js": "42f0d586be47e3966264cbf765749360d82c10c464defc1868d836b1d06831f6",
-    "astronotes-scroll-timeline.js": "f45b6f3bb16a210f81f87b254b2a9b6fabe64bf14242bf3617319509735d92bd",
-    "src/ui/presentation-helpers.js": "2bbfa9291bef3640f965345b302086e9b84985c868824720dd073e46a300207a",
-    "src/features/framing/observer.js": "fd75de2deab5686cd40d143734b9eedd816979a93eacc047f2aaeaaadb298200",
-    "src/features/candidates/entry.inc": "19e356b41d216f44338538f63bace95482b0a4e3566dd2205dc455b7fafbf30a",
-    "src/features/candidates/building-model.js": "a404d69ea34943f4b97f45413c01cb2b0c2a231b35622b89cdb7283ab1404749",
-    "src/features/candidates/terrain-model.js": "6aaee309d71429845ca008ca17e7a395aeb67ee7b1f0d5c867c762d0e74a298c",
-    "src/features/candidates/height-grid.js": "7e2bbb70bc7febde1ce075497dad79c963f350b2049c4dd6c89b9b2589876a0d",
-    "src/features/candidates/plateau-buildings.js": "fcffc03f9178f462c351a956bdf7cf6856fb93cd70e5587ab16b000a7136e417",
-    "src/features/candidates/osm-places.js": "098b5f607f9e08cee740201e0e70c318aa9fd161c8751173dedd756b8e37ba89",
-    "src/features/candidates/tree-heights.js": "7303da2b7c2a3a549a2a6c6459daa9aed55ae771a863361ec34a98a72e1e42de",
-    "src/features/satellites/controller.js": "061d8deea83e58df7a9e058775654aca33fd40580166899171b7b3cd24e3251f",
-    "astronotes-iss.js": "4da1cf617abe8e3b37fa77c41dd81cf0da3bf94bd6888dc70f5ef5121f4b99be",
-    "src/features/satellites/state.js": "892e8dc00f0dceda0a73fbbbcce87cbbb7602158ab3138b14fe4a286b25b1e94",
-    "src/features/places/search.js": "bd870926785d9230e5a942b20b3cba798b9526ee1f9483f1bd6d078b9005d592",
-    "src/ui/map/picker.js": "c2adcc13bf9db094c0248a1e80d9c0f8afc575e106349e44f8ea87c2fdfdc747",
-    "src/app/gestures.js": "e5aa1dac5b04c4c81d8ee00845b2ebc17b6dac6e8be2ba1a84181148fb5c6d31",
-    "src/ui/panel-controls.js": "661c5b0cae002d4311b321bb9854670f34ec4fe6cde60d7f565e81f2a82cdc83",
-    "src/features/plans/controller.js": "c19310c109a4b8b0612a8fc6b93693c45176f6b641a411b20d56ac50a43c70be",
+    "index.html": "f09bcd0235c557f37f23d14fa35f675d0d1bca5a3798a38c0de0f10533eb8cd5",
+    "app-version.txt": "23b2459194c9d103057432a01676dab1b572d913d8ef8ef770bc6b8fe3174a4e",
     "src/features/home/controller.js": "aff0b75313497eac74b4c9ab9bba13fe436f8b3314a26fbf792eb6caf3280293",
     "astronotes-almanac-dashboard.js": "d0fed4a6db4032c2d7d9956ae03ca2f49dc732a07a6dd48da979cab8c6cbc833",
     "astronotes-almanac-home.css": "cbf50ad211c595e74f41d6ebefc8fff5303c3bbde2df3ee52e2526d4908f0135",
     "src/app/overlays.js": "c9ebdef8a35b6d613f4bc1b0d9fefcba9af049550f6a8e1f0d12f3c5bd977fef",
     "src/domain/navigation/routes.js": "003679077b3a897675c18c5678b1b3311d24922fac7969690115756394ef49c4",
-    "src/features/forecast/view.js": "a78ad00f23a06b1aebad63707a3a7938eaeeb19eaf734b6787213e448935ecb2"
+    "src/features/forecast/view.js": "a78ad00f23a06b1aebad63707a3a7938eaeeb19eaf734b6787213e448935ecb2",
+    "src/index.html": "20e6bbed8a14df96ebb4bf07841f42c6dd9ec8e211a0ddd4fa130bf106cfa128",
+    "src/features/satellites/controller.js": "8729ff810c41e0d768946096be644a8e70d4f263fb8ee09f61f4216db60ef58d",
+    "astronotes-iss.js": "7c864a204182a42de1a248d3a965dfc157e6a76e737c2745ce573a48fbc6f3a7"
   },
   "overlays": [
-    {
-      "path": "src/features/candidates/composition-ui.js",
-      "required": false
-    },
-    {
-      "path": "astronotes-terrain.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/generic-evaluator.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/place-provider.js",
-      "required": false
-    },
-    {
-      "path": "astronotes-align.js",
-      "required": false
-    },
-    {
-      "path": "src/index.html",
-      "required": true
-    },
-    {
-      "path": "src/features/aircraft/controller.js",
-      "required": true
-    },
-    {
-      "path": "astronotes-plane.js",
-      "required": true
-    },
-    {
-      "path": "astronotes-routes.js",
-      "required": true
-    },
-    {
-      "path": "astronotes-datetime-ui.css",
-      "required": true
-    },
-    {
-      "path": "src/source-manifest.json",
-      "required": false
-    },
-    {
-      "path": "astronotes-myplaces.js",
-      "required": false
-    },
-    {
-      "path": "src/features/framing/scene/render.js",
-      "required": false
-    },
-    {
-      "path": "src/features/framing/presentation.js",
-      "required": false
-    },
-    {
-      "path": "src/features/explore/controller.js",
-      "required": false
-    },
-    {
-      "path": "src/features/explore/map-presentation.js",
-      "required": false
-    },
-    {
-      "path": "astronotes-map-workspace.js",
-      "required": false
-    },
-    {
-      "path": "astronotes-map-workspace.css",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/ui.js",
-      "required": false
-    },
-    {
-      "path": "astronotes-assets.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/composition.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/generic-search.js",
-      "required": false
-    },
-    {
-      "path": "astronotes-shooting.js",
-      "required": false
-    },
-    {
-      "path": "astronotes-target-ui.js",
-      "required": false
-    },
-    {
-      "path": "astronotes-scroll-timeline.js",
-      "required": false
-    },
-    {
-      "path": "src/ui/presentation-helpers.js",
-      "required": false
-    },
-    {
-      "path": "src/features/framing/observer.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/entry.inc",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/building-model.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/terrain-model.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/height-grid.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/plateau-buildings.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/osm-places.js",
-      "required": false
-    },
-    {
-      "path": "src/features/candidates/tree-heights.js",
-      "required": false
-    },
-    {
-      "path": "src/features/satellites/controller.js",
-      "required": false
-    },
-    {
-      "path": "astronotes-iss.js",
-      "required": false
-    },
-    {
-      "path": "src/features/satellites/state.js",
-      "required": false
-    },
-    {
-      "path": "src/features/places/search.js",
-      "required": false
-    },
-    {
-      "path": "src/ui/map/picker.js",
-      "required": false
-    },
-    {
-      "path": "src/app/gestures.js",
-      "required": false
-    },
-    {
-      "path": "src/ui/panel-controls.js",
-      "required": false
-    },
-    {
-      "path": "src/features/plans/controller.js",
-      "required": false
-    },
     {
       "path": "src/features/home/controller.js",
       "required": false
@@ -246,6 +39,18 @@
     },
     {
       "path": "src/features/forecast/view.js",
+      "required": false
+    },
+    {
+      "path": "src/index.html",
+      "required": true
+    },
+    {
+      "path": "src/features/satellites/controller.js",
+      "required": false
+    },
+    {
+      "path": "astronotes-iss.js",
       "required": false
     }
   ]

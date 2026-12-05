@@ -3,7 +3,7 @@
 'use strict';
 async function decode(data){
  if(!data.arrays)return data;
- const unpack=async item=>{const packed=Uint8Array.from(atob(item.gzipBase64),c=>c.charCodeAt(0)),buffer=await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();if(buffer.byteLength!==item.elementCount*4)throw Error('packed-building-size');
+ const unpack=async item=>{const packed=Uint8Array.from(atob(item.gzipBase64),c=>c.charCodeAt(0)),buffer=await decompressCandidateBytes(packed).arrayBuffer();if(buffer.byteLength!==item.elementCount*4)throw Error('packed-building-size');
  return new DataView(buffer);};
  const [vertices,indices,rings,faces]=await Promise.all(['vertexCoordinates','ringVertexIndices','ringOffsets','faceRingOffsets'].map(n=>unpack(data.arrays[n]))),q=data.quantization;
  const result={...data,buildings:data.buildings.map(b=>({...b,sourceSha256:b.sourceSha256||data.sourceSha256s[b.sourceIndex]}))};

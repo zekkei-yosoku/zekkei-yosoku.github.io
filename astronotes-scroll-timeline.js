@@ -3,6 +3,7 @@
 'use strict';
 const DAY=86400000,MINUTE=60000,OFFSET=32400000,EXTENT=4096;
 const scale=mode=>mode==='date'?{step:DAY,pixels:24,labelEvery:2}:mode==='hour'?(g.AstroNotesMapWorkspace?.hourPixels?.()?{step:3600000,pixels:g.AstroNotesMapWorkspace.hourPixels(),labelEvery:3}:{step:3600000,pixels:24,labelEvery:2}):{step:MINUTE,pixels:4,labelEvery:15};
+const labelInset=root=>Number.parseFloat(g.getComputedStyle?.(root).getPropertyValue('--timeline-label-inset'))||0;
 const advance=(at,pixels,mode)=>{const s=scale(mode),units=pixels/s.pixels;return at+Math.sign(units)*Math.round(Math.abs(units))*s.step;};
 // Solar elevation drives a continuous sky palette, including blue and golden hours.
 const skyStops=[[-18,[9,18,47]],[-12,[20,38,85]],[-6,[67,84,138]],[-3,[160,109,145]],[-.833,[237,151,110]],[2,[246,188,112]],[6,[223,214,172]],[12,[145,197,223]],[30,[100,171,214]],[60,[64,145,197]]];
@@ -20,8 +21,26 @@ function solarPhase(at,observer,sun){
  if(h < -6)return 'night';if(h >= 6)return 'day';
  return sun(at+60000,observer).geometricAltitude>=sun(at-60000,observer).geometricAltitude?'morning':'evening';
 }
+// Prepare the same buffered marks for both the scrolling tape and the viewport canvas.
+function annotationBitmap(layer,previous,source,at,width,rate,ratio,zero=-Infinity,tapeEnd=Infinity){
+ if(!layer||!source||!width||!Number.isFinite(at))return null;
+ const buffer=width/rate,neededStart=Math.max(zero,at-.75*buffer),neededEnd=Math.min(tapeEnd,at+.75*buffer);
+ if(previous&&previous.key===source.key&&previous.rate===rate&&previous.ratio===ratio&&
+   previous.start<=neededStart&&previous.end>=neededEnd&&previous.start>=zero&&previous.end<=tapeEnd)return previous;
+ const start=Math.max(zero,at-1.5*buffer),end=Math.min(tapeEnd,at+1.5*buffer);
+ const drawWidth=(end-start)*rate,height=16,ctx=layer.getContext('2d');
+ if(!ctx)return null;
+ const w=Math.max(1,Math.round(drawWidth*ratio)),h=Math.round(height*ratio);
+ if(layer.width!==w)layer.width=w;
+ if(layer.height!==h)layer.height=h;
+ ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,drawWidth,height);
+ try{source.paint(ctx,{start,end,width:drawWidth,height,pixelsPerMs:rate});}
+ catch(error){g.AstroNotesErrors?.note('timeline.annotations',error);return null;}
+ return {key:source.key,start,end,rate,ratio,width:drawWidth,height};
+}
+
 // The preview ruler paints a viewport, so its time axis has no native scroll extent.
-function mountMinuteRuler({root,tape,enabled,onChange,onSettle,format,describe,getObserver,sun}){
+function mountMinuteRuler({root,tape,enabled,onChange,onSettle,format,describe,getObserver,sun,annotations}){
  const perPixel=MINUTE/scale('time').pixels,labelEvery=scale('time').labelEvery,solarStep=5*MINUTE;
  const min=Date.UTC(100,0,1)-OFFSET,max=Date.UTC(10000,0,1)-OFFSET-1;
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
@@ -29,8 +48,8 @@ function mountMinuteRuler({root,tape,enabled,onChange,onSettle,format,describe,g
  canvas.className='sky-minute-ruler';canvas.hidden=true;canvas.setAttribute('aria-hidden','true');root.append(canvas);
  const reduced=g.matchMedia?.('(prefers-reduced-motion: reduce)');
  const clamp=at=>Math.max(min,Math.min(max,Math.round(at)));
- const palette=new Map();
- let active=false,width=0,height=0,dpr=0,font='',line='',text='',background='',observer,observerKey='';
+ const palette=new Map(),marks=annotations?document.createElement('canvas'):null;
+ let paintedMarks=null,active=false,width=0,height=0,dpr=0,inset=0,font='',line='',text='',background='',observer,observerKey='';
  let at=null,phase=null,held=null,coast=null,pending=null,frame=0,wheelTimer=0,dirty=false,settleNext=false;
  function samples(t){
   if(!palette.has(t)){
@@ -48,16 +67,17 @@ function mountMinuteRuler({root,tape,enabled,onChange,onSettle,format,describe,g
   const w=root.clientWidth,h=root.clientHeight,ratio=g.devicePixelRatio||1;
   const style=g.getComputedStyle(root);
   const nextObserver=getObserver(),key=JSON.stringify(nextObserver);
+  const nextInset=Number.parseFloat(style.getPropertyValue('--timeline-label-inset'))||0;
   const nextFont=style.fontFamily,nextLine=style.getPropertyValue('--line').trim(),nextText=style.getPropertyValue('--secondary').trim(),nextBackground=style.getPropertyValue('--sunk').trim();
   const resized=w!==width||h!==height||ratio!==dpr;
-  const changed=resized||key!==observerKey||nextFont!==font||nextLine!==line||nextText!==text||nextBackground!==background;
+  const changed=resized||nextInset!==inset||key!==observerKey||nextFont!==font||nextLine!==line||nextText!==text||nextBackground!==background;
   if(!changed)return false;
-  width=w;height=h;dpr=ratio;font=nextFont;line=nextLine;text=nextText;background=nextBackground;
+  width=w;height=h;dpr=ratio;inset=nextInset;font=nextFont;line=nextLine;text=nextText;background=nextBackground;
   if(resized){canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);}
   if(observerKey!==key){observer=nextObserver;observerKey=key;palette.clear();}
   return true;
  }
- function paint(value){
+ function paint(value,source=annotations?.('time')){
   if(!width||!height)return;
   const start=value-width/2*perPixel,end=start+width*perPixel;
   const position=time=>(time-start)/perPixel;
@@ -81,13 +101,17 @@ function mountMinuteRuler({root,tape,enabled,onChange,onSettle,format,describe,g
   const spacing=labelEvery*MINUTE;
   for(let t=Math.floor(start/spacing)*spacing;t<=end+spacing;t+=spacing){
    const x=position(t);if(x<-24||x>width+24)continue;
+   const label=format(t,'time');
+   if(inset){const half=ctx.measureText(label).width/2;if(x-half<inset||x+half>width)continue;}
    const rgb=colorAt(t);ctx.fillStyle=rgb?skyInk(rgb):text||'#ddd';
-   ctx.fillText(format(t,'time'),x,21);
+   ctx.fillText(label,x,21);
   }
+  paintedMarks=annotationBitmap(marks,paintedMarks,source,value,width,1/perPixel,Math.min(2,dpr));
+  if(paintedMarks)ctx.drawImage(marks,position(paintedMarks.start),height-paintedMarks.height,paintedMarks.width,paintedMarks.height);
  }
- function show(value,force=false){
+ function show(value,force=false,source){
   if(!force&&at===value)return;
-  at=value;paint(at);
+  at=value;paint(at,source);
   root.setAttribute('aria-valuenow',String(at));root.setAttribute('aria-valuetext',describe(at,'time'));
  }
  function publish(value){
@@ -205,19 +229,24 @@ function mountMinuteRuler({root,tape,enabled,onChange,onSettle,format,describe,g
    root.setAttribute('aria-label','時刻を横スクロールして調整');root.setAttribute('aria-valuemin',String(min));root.setAttribute('aria-valuemax',String(max));
    measure();
   },
-  leave(){if(!active)return;stop();active=false;at=phase=null;canvas.hidden=true;tape.hidden=false;delete root.dataset.minutePointer;},
+  leave(){if(!active)return;stop();active=false;at=phase=paintedMarks=null;canvas.hidden=true;tape.hidden=false;delete root.dataset.minutePointer;},
   stop,
   destroy(){this.leave();document.removeEventListener('visibilitychange',visibility);},
   sync(value){
-   const changed=measure();
-   if(at!==value){stop();phase=value;show(value);}
-   else if(changed)paint(at);
+   const changed=measure(),source=annotations?.('time');
+   if(at!==value){stop();phase=value;show(value,false,source);}
+   else if(changed||source?.key!==paintedMarks?.key)paint(at,source);
   },
   follow(value){stop();phase=value;show(value);},
  };
 }
-function mount({root,getAt,getMode,enabled:canUse=()=>true,onChange,onSettle=()=>{},onBlend=()=>{},format,describe=format,getObserver=()=>null,sun=()=>null,numeric=null,renderMinutes=()=>false}){
- let minutes=null;
+function feedbackEventsBetween(from,to,dayStart,events){
+ const first=dayStart(Math.min(from,to)), last=dayStart(Math.max(from,to));
+ if(first===last)return events(first).filter(Number.isFinite).sort((a,b)=>a-b);
+ return [...events(first),...events(last)].filter(Number.isFinite).sort((a,b)=>a-b);
+}
+function mount({root,getAt,getMode,enabled:canUse=()=>true,onChange,onSettle=()=>{},onBlend=()=>{},format,describe=format,getObserver=()=>null,sun=()=>null,numeric=null,renderMinutes=()=>false,annotations=null,feedbackEvents=null}){
+ let minutes=null,labelObserver=null,observedInset=0;
  const enabled=()=>canUse()&&!minutes?.active();
  const clamp=v=>numeric?Math.max(numeric.min,Math.min(numeric.max,v)):v;
  const rounded=v=>numeric?Number((Math.round(clamp(v)/(numeric.precision||numeric.step))*(numeric.precision||numeric.step)).toFixed(6)):v;
@@ -225,6 +254,24 @@ function mount({root,getAt,getMode,enabled:canUse=()=>true,onChange,onSettle=()=
  const rulerScale=mode=>numeric?{step:numeric.step,pixels:numeric.pixels,labelEvery:numeric.labelEvery}:scale(mode);
  const rulerAdvance=(at,pixels,mode)=>numeric?numeric.snap?clamp(numeric.snap(at+pixels/numeric.pixels*numeric.step)):rounded(Math.round((at+pixels/numeric.pixels*numeric.step)/numeric.step)*numeric.step):advance(at,pixels,mode);
  const tape=document.createElement('div');tape.className='sky-timeline-tape';root.replaceChildren(tape);
+ let vibrationAt=-Infinity, lastEvent=null;
+ function publish(at){
+  const before=getAt();
+  if(feedbackEvents&&getMode()!=="date"&&typeof g.navigator?.vibrate==="function"&&before!==at&&Number.isFinite(before)){
+   const now=g.performance.now(), low=Math.min(before,at), high=Math.max(before,at);
+   if(now-vibrationAt>=220){
+    const candidates=feedbackEvents(before,at);
+    const crossed=at>before?candidates.find(t=>t>low&&t<=high):[...candidates].reverse().find(t=>t>=low&&t<high);
+    if(crossed!==undefined&&(lastEvent!==crossed||Math.abs(before-crossed)>60000)){
+     if(g.navigator.vibrate(16)){vibrationAt=now;lastEvent=crossed;}
+    }
+   }
+  }
+  onChange(at);
+ }
+ const layer=annotations?document.createElement('canvas'):null;
+ if(layer){layer.className='sky-timeline-annotations';layer.setAttribute('aria-hidden','true');layer.hidden=true;}
+ let painted=null;
  let blend=null,snapFrame=0,snapTarget=null,anchor=null,mode=null,lastAt=null,width=0,moving=false,pressed=false,touching=false,frame=0,timer=0,generation=AstroNotesLibrary.gate(),blocked=true,mouse=null,context='',colorCache=new Map(),lastTouchMove=0,lastScroll=null,
  inputKind='';
  const label=at=>format(at,mode);
@@ -236,12 +283,48 @@ function mount({root,getAt,getMode,enabled:canUse=()=>true,onChange,onSettle=()=
  const sameBlend=(a,b)=>a===b||!!a&&!!b&&a.from===b.from&&a.to===b.to&&a.f===b.f;
  const setBlend=next=>{if(sameBlend(next,blend))return;blend=next;onBlend(next);};
  const offsetFromCenter=()=>Math.max(-EXTENT,Math.min(EXTENT,root.scrollLeft-EXTENT));
+ // The marks belong to the moving tape. The extra width covers ordinary drags before repainting.
+ function paintAnnotations(at){
+  if(!layer||!width||!Number.isFinite(anchor)||!Number.isFinite(at))return;
+  const source=annotations(mode),{step,pixels}=rulerScale(mode),rate=pixels/step;
+  const zero=anchor-(EXTENT+width/2)/rate,tapeEnd=zero+(2*EXTENT+width)/rate;
+  const next=annotationBitmap(layer,painted,source,at,width,rate,Math.min(2,g.devicePixelRatio||1),zero,tapeEnd);
+  if(next&&next!==painted)layer.style.width=next.width+'px';
+  painted=next;
+  if(!painted){layer.hidden=true;return;}
+  const left=(painted.start-zero)*rate+'px';
+  if(layer.style.left!==left)layer.style.left=left;
+  layer.hidden=false;
+ }
  const emit=(offset=offsetFromCenter())=>{const s=rulerScale(mode),units=offset/s.pixels,at=numeric?rounded(anchor+units*s.step):mode!=='date'?Math.round(anchor+units*s.step):rulerAdvance(anchor,offset,mode),changed=at!==lastAt;
-  if(changed){lastAt=at;root.setAttribute('aria-valuetext',describe(at,mode));root.setAttribute('aria-valuenow',String(ariaValue(at)));onChange(at);}
+  if(changed){lastAt=at;root.setAttribute('aria-valuetext',describe(at,mode));root.setAttribute('aria-valuenow',String(ariaValue(at)));publish(at);}
   if(mode==='date'){const k=Math.floor(units),f=Math.round((units-k)*1000)/1000;setBlend(f>0&&f<1?{from:anchor+k*s.step,to:anchor+(k+1)*s.step,f}:null);}
-  return changed;};
+  paintAnnotations(at);return changed;};
  const flush=()=>{frame=0;if(!enabled()||!Number.isFinite(anchor))return;if(numeric){const s=rulerScale(mode),raw=anchor+(root.scrollLeft-EXTENT)/s.pixels*s.step,bounded=clamp(raw);if(raw!==bounded)root.scrollLeft=EXTENT+(bounded-anchor)/s.step*s.pixels;
  }const offset=offsetFromCenter();if(emit(offset)&&(inputKind!=='touch'||touching)&&Math.abs(offset)>=EXTENT/2)rebase(offset);};
+ // The sky fades under the scale control. Keep each time label whole as it crosses that edge.
+ function observeLabels(nodes){
+  labelObserver?.disconnect();
+  const inset=labelInset(root);
+  if(!inset||!g.IntersectionObserver)return;
+  if(!labelObserver||inset!==observedInset){
+   labelObserver=new g.IntersectionObserver(entries=>{
+    for(const entry of entries)entry.target.style.visibility=entry.intersectionRatio>=.999?'visible':'hidden';
+   },{root,rootMargin:`0px 0px 0px -${inset}px`,threshold:1});
+   observedInset=inset;
+  }
+  const from=root.scrollLeft+inset,to=root.scrollLeft+root.clientWidth;
+  const visible=nodes.map(tick=>{
+   const x=Number.parseFloat(tick.style.left);
+   if(x<from||x>to)return false;
+   const half=tick.offsetWidth/2;
+   return x-half>=from&&x+half<=to;
+  });
+  nodes.forEach((tick,index)=>{
+   tick.style.visibility=visible[index]?'visible':'hidden';
+   labelObserver.observe(tick);
+  });
+ }
  function reset(at,nextMode){
   cancelAnimationFrame(snapFrame);snapFrame=0;snapTarget=null;generation.cancel();cancelAnimationFrame(frame);frame=0;clearTimeout(timer);timer=0;moving=false;blocked=true;anchor=lastAt=at;mode=nextMode;width=root.clientWidth;const nextContext=JSON.stringify(getObserver());
   if(context!==nextContext){colorCache.clear();context=nextContext;}
@@ -257,8 +340,9 @@ function mount({root,getAt,getMode,enabled:canUse=()=>true,onChange,onSettle=()=
    tape.style.backgroundSize='var(--timeline-unit) 8px,100% 100%';tape.style.backgroundPosition=tickOrigin+'px 5px,0 0';
    for(const tick of nodes){const atTick=at+(parseFloat(tick.style.left)-origin)/s.pixels*s.step,rgb=color(atTick);if(rgb)tick.style.color=skyInk(rgb);}
   }else{tape.style.backgroundImage='';tape.style.backgroundSize='';tape.style.backgroundPosition=origin+'px 5px';}
-  tape.replaceChildren(...nodes);root.dataset.mode=mode;root.setAttribute('aria-label',numeric?numeric.label:mode==='date'?'日付を横スクロールして調整':'時刻を横スクロールして調整');root.setAttribute('aria-valuetext',describe(at,mode));root.setAttribute('aria-valuenow',String(ariaValue(at)));
+  tape.replaceChildren(...nodes);if(layer)tape.append(layer);root.dataset.mode=mode;root.setAttribute('aria-label',numeric?numeric.label:mode==='date'?'日付を横スクロールして調整':'時刻を横スクロールして調整');root.setAttribute('aria-valuetext',describe(at,mode));root.setAttribute('aria-valuenow',String(ariaValue(at)));
   root.setAttribute('aria-valuemin',String(numeric?ariaValue(numeric.min):Date.UTC(100,0,1)-OFFSET));root.setAttribute('aria-valuemax',String(numeric?ariaValue(numeric.max):Date.UTC(10000,0,1)-OFFSET-1));root.scrollLeft=EXTENT;
+  observeLabels(nodes);paintAnnotations(at);
  }
  const now=()=>typeof performance==='undefined'?Date.now():performance.now();
  function rebase(offset){
@@ -278,7 +362,7 @@ function mount({root,getAt,getMode,enabled:canUse=()=>true,onChange,onSettle=()=
   finish();
  }
  // 止めたら目盛り（1分・1日）へ寄せる。寄せる間も途中を渡し、指を離した瞬間に跳ばせない
- function done(target){setBlend(null);lastAt=target;onChange(target);reset(target,mode);onSettle(target);}
+ function done(target){setBlend(null);lastAt=target;publish(target);reset(target,mode);onSettle(target);}
  function finish(){
   clearTimeout(timer);timer=0;root.style.overflowX='hidden';void root.offsetWidth;root.style.overflowX='';flush();clearTimeout(timer);timer=0;
   const s=rulerScale(mode),target=rulerAdvance(anchor,offsetFromCenter(),mode),startLeft=root.scrollLeft,endLeft=EXTENT+(target-anchor)/s.step*s.pixels;
@@ -312,7 +396,7 @@ function mount({root,getAt,getMode,enabled:canUse=()=>true,onChange,onSettle=()=
  root.addEventListener('wheel',e=>{if(!activate('wheel'))return;if(!e.deltaX&&e.deltaY){e.preventDefault();root.scrollLeft+=e.deltaY;}},{passive:false});
  for(const event of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(event,()=>{if(!touching)pressed=false;mouse=null;},{passive:true});
  root.addEventListener('keydown',e=>{const dir={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1,PageUp:-1,PageDown:1}[e.key];if(!dir||!enabled())return;e.preventDefault();
- const large=e.shiftKey||e.key.startsWith('Page'),delta=numeric?numeric.step*(large?10:1):(mode==='date'?DAY:mode==='hour'?3600000:MINUTE)*(large?(mode==='date'?7:mode==='hour'?6:15):1),at=rounded(getAt()+dir*delta);stop();reset(at,mode);onChange(at);onSettle(at);});
+ const large=e.shiftKey||e.key.startsWith('Page'),delta=numeric?numeric.step*(large?10:1):(mode==='date'?DAY:mode==='hour'?3600000:MINUTE)*(large?(mode==='date'?7:mode==='hour'?6:15):1),at=rounded(getAt()+dir*delta);stop();reset(at,mode);publish(at);onSettle(at);});
  function stop(){setBlend(null);cancelAnimationFrame(snapFrame);snapFrame=0;snapTarget=null;lastScroll=null;generation.cancel();cancelAnimationFrame(frame);frame=0;clearTimeout(timer);timer=0;moving=false;pressed=false;touching=false;mouse=null;blocked=true;anchor=null;}
  // 2026-10-20 ユーザー「日付をばーっと動かしてるときに今日を押しても止まらず動き続ける」：外から日時を替えるときは、指を離したあとの慣性スクロールも止める
  const halt=()=>{if(!(moving||Math.abs(offsetFromCenter())>=.1))return;root.style.overflowX='hidden';void root.offsetWidth;root.style.overflowX='';};
@@ -323,25 +407,25 @@ function mount({root,getAt,getMode,enabled:canUse=()=>true,onChange,onSettle=()=
   const offset=(at-anchor)/rulerScale(mode).step*rulerScale(mode).pixels;
   tape.style.transform='translateX('+(-offset)+'px)';lastAt=at;
   const text=describe(at,mode);if(root.getAttribute('aria-valuetext')!==text)root.setAttribute('aria-valuetext',text);root.setAttribute('aria-valuenow',String(ariaValue(at)));
- },sync(at,nextMode){if(!enabled()){stop();return;}if(!Number.isFinite(at))return;if((moving||pressed||touching)&&mode===nextMode&&(at===lastAt||numeric&&Math.abs(at-lastAt)<(numeric.syncTolerance||0))&&width===root.clientWidth&&context===JSON.stringify(getObserver()))return;
- if(!tape.style.transform&&at===anchor&&nextMode===mode&&width===root.clientWidth&&Math.abs(root.scrollLeft-EXTENT)<.1&&context===JSON.stringify(getObserver()))return;halt();stop();reset(at,nextMode);},stop};
+ },sync(at,nextMode,force=false){if(!enabled()){stop();return;}if(!Number.isFinite(at))return;if(!force&&(moving||pressed||touching)&&mode===nextMode&&(at===lastAt||numeric&&Math.abs(at-lastAt)<(numeric.syncTolerance||0))&&width===root.clientWidth&&context===JSON.stringify(getObserver()))return;
+ if(!force&&!tape.style.transform&&at===anchor&&nextMode===mode&&width===root.clientWidth&&Math.abs(root.scrollLeft-EXTENT)<.1&&context===JSON.stringify(getObserver()))return;halt();stop();reset(at,nextMode);},stop};
  const useMinutes=mode=>!numeric&&mode==='time'&&renderMinutes();
  const minuteRuler=nextMode=>{
   if(!canUse()||!useMinutes(nextMode)){minutes?.leave();return null;}
-  if(!minutes)minutes=mountMinuteRuler({root,tape,enabled:()=>canUse()&&useMinutes(getMode()),onChange,onSettle,format,describe,getObserver,sun});
+  if(!minutes)minutes=mountMinuteRuler({root,tape,enabled:()=>canUse()&&useMinutes(getMode()),onChange:publish,onSettle,format,describe,getObserver,sun,annotations});
   if(minutes&&!minutes.active()){halt();stop();minutes.enter();}
   return minutes;
  };
  const api={
-  sync(at,nextMode){if(Number.isFinite(at)){const ruler=minuteRuler(nextMode);if(ruler)ruler.sync(at);else controller.sync(at,nextMode);}else this.stop();},
-  follow(at,nextMode){if(Number.isFinite(at)){const ruler=minuteRuler(nextMode);if(ruler)ruler.follow(at);else controller.follow(at,nextMode);}},
+  sync(at,nextMode,force=false){if(Number.isFinite(at)){const ruler=minuteRuler(nextMode);if(ruler)ruler.sync(at);else{controller.sync(at,nextMode,force);paintAnnotations(at);}}else this.stop();},
+  follow(at,nextMode){if(Number.isFinite(at)){const ruler=minuteRuler(nextMode);if(ruler)ruler.follow(at);else{controller.follow(at,nextMode);paintAnnotations(at);}}},
   stop(){minutes?.stop();stop();},
  };
  const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>api.sync(getAt(),getMode())):null;
- observer?.observe(root);api.destroy=()=>{minutes?.destroy();stop();observer?.disconnect();};
+ observer?.observe(root);api.destroy=()=>{minutes?.destroy();stop();observer?.disconnect();labelObserver?.disconnect();};
  return api;
 }
-const api={scale,advance,mount,solarPhase,skyColor,skyInk};g.AstroNotesScrollTimeline=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+const api={scale,advance,mount,solarPhase,skyColor,skyInk,feedbackEventsBetween};g.AstroNotesScrollTimeline=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);
 
 /* Legacy global names remain aliases for cached integrations. */

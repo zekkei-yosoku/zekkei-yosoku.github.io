@@ -74,7 +74,7 @@ test('roads use actual borders, exclude roofs, water, bridges and tunnels, and r
 test('common naming prefers a supplied street over town, preserves facility names and caches successful lookups',async()=>{
  const source=fs.readFileSync(new URL('./src/features/places/search.js',import.meta.url),'utf8'),body=source.slice(source.indexOf('const JP_PREFECTURES'),source.indexOf('/// 緯度経度の点を地点にする'));
  let calls=0,address={road:'春日通り',quarter:'本郷',neighbourhood:'本郷二丁目',city:'文京区','ISO3166-2-lvl4':'JP-13'};
- const c=vm.createContext({fetch:async()=>{calls++;return{ok:true,json:async()=>({address})};}});vm.runInContext(body+';globalThis.lookup=nearName;',c);
+ const c=vm.createContext({AbortController,setTimeout,clearTimeout,fetch:async()=>{calls++;return{ok:true,json:async()=>({address})};}});vm.runInContext(body+';globalThis.lookup=nearName;',c);
  const a=await c.lookup(p.latitude,p.longitude);assert.equal(a.name,'春日通り');assert.equal(a.road,'春日通り');assert.equal(a.area,'東京都文京区本郷二丁目');
  assert.equal((await c.lookup(p.latitude,p.longitude)).name,a.name);assert.equal(calls,1);
  address={...address,leisure:'公園'};assert.equal((await c.lookup(p.latitude+.001,p.longitude)).name,'公園');

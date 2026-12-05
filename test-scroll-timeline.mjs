@@ -267,7 +267,7 @@ test('分目盛りの慣性は割り込み可能で、縦スワイプや外部�
 
 
 test('試用版の見え方は分送りで同じ帯を移動し、観測条件の更新でだけ描き直す',()=>{
- const source=readFileSync(new URL('./experiments/moon-map/astronotes-scroll-timeline.js',import.meta.url),'utf8');
+ const source=readFileSync(new URL('./astronotes-scroll-timeline.js',import.meta.url),'utf8');
  let marker='moon',rasterizations=0;
  const f=setup(240,{source,renderMinutes:()=>true,annotations:mode=>mode==='time'&&marker?{key:marker,paint(){rasterizations++}}:null});
  f.state.mode='time';f.controller.sync(f.state.at,'time');

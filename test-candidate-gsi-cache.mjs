@@ -10,7 +10,7 @@ const require=createRequire(import.meta.url);
 const load=source=>{const module={exports:{}},context={module,exports:module.exports,require,console,Math,Date,JSON,Promise,Map,Set,WeakMap,TextDecoder,TextEncoder,Uint8Array,DataView,ArrayBuffer,Float64Array,Number,Object,Array,String,Error,RangeError,isFinite,parseFloat,globalThis:{}};vm.createContext(context);vm.runInContext(source,context);return context.module.exports;};
 const source=readFileSync(new URL('./astronotes-terrain.js',import.meta.url),'utf8');
 const P=load(beforePromotion('astronotes-terrain.js')),T=load(source);
-const trialSource=readFileSync(new URL('./experiments/moon-map/astronotes-terrain.js',import.meta.url),'utf8');
+const trialSource=readFileSync(new URL('./astronotes-terrain.js',import.meta.url),'utf8');
 
 const varint=n=>{const b=[];do{let x=n&0x7f;n=Math.floor(n/128);if(n)x|=0x80;b.push(x);}while(n);return b;};
 const zz=n=>(n<<1)^(n>>31);

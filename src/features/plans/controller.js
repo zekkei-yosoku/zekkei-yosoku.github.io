@@ -122,16 +122,26 @@ function restoreSharedPlan(recent = null, options = {}) {
 }
 // NOTEBOOK の予定（2026-10-20）。値は履歴の「重ねる条件」と同じ形。アカウントごとに分けて保存し、ログイン中は RecordSync でサーバーと同期する
 let scheduleStore=null,notebookTab='points';
+const notebookTabs={points:'notebookPointsTab',targets:'notebookTargetsTab',opportunities:'notebookOpportunitiesTab',plans:'notebookPlansTab'};
+const notebookOrder=Object.keys(notebookTabs);
 const schedule=()=>scheduleStore||(scheduleStore=AstroNotesSchedule.create({read:store.get,write:store.set,scope:()=>auth?.loginId||'guest',validate:p=>{try{return p?.kind==='aim'?AstroNotesPlan.decode(AstroNotesPlan.encode(p)):null;}catch{return null;}}}));
 function setNotebookTab(tab,focus=false){
-  notebookTab=['points','opportunities','plans'].includes(tab)?tab:'points';
+  notebookTab=Object.hasOwn(notebookTabs,tab)?tab:'points';
   $('recordsView').dataset.tab=notebookTab;
-  for(const [id,t] of [['notebookPointsTab','points'],['notebookOpportunitiesTab','opportunities'],['notebookPlansTab','plans']]){const b=$(id);b.setAttribute('aria-selected',String(t===notebookTab));b.tabIndex=t===notebookTab?0:-1;if(focus&&t===notebookTab)b.focus();}
-  $('myRecordsHub').hidden=notebookTab!=='points';$('scheduleHub').hidden=notebookTab!=='plans';$('recordOpportunities').hidden=notebookTab!=='opportunities';globalThis.MyPlacesUI?.opportunities?.render();
+  for(const [key,id] of Object.entries(notebookTabs)){
+    const button=$(id),active=key===notebookTab;
+    button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;
+    $(button.getAttribute('aria-controls')).hidden=!active;
+    if(focus&&active)button.focus();
+  }
   renderNotebook();
 }
 globalThis.addEventListener?.("sorami:records-synced",()=>{if(!$("recordsView")?.hidden)renderNotebook();});
 function renderNotebook(){
+  const canManage=()=>!!auth?.token&&toolAllowed('records')&&!$('recordsView').hidden;
+  const targets=$('recordTargets');
+  targets.hidden=notebookTab!=='targets'||!canManage();
+  globalThis.AstroTargetPicker?.manage(targets.hidden?null:targets,canManage);
   globalThis.MyPlacesUI?.opportunities?.render();
   const host=$('scheduleHub');if(!host)return;host.replaceChildren();
   if(!auth?.token||!toolAllowed('records'))return;
@@ -224,8 +234,16 @@ async function preparePlanShare(button,{current=()=>true}={}){
  }
 }
 function initPlanSharing() {
-  for(const [id,t] of [['notebookPointsTab','points'],['notebookOpportunitiesTab','opportunities'],['notebookPlansTab','plans']]){$(id).onclick=()=>setNotebookTab(t);$(id).onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();
-  setNotebookTab(e.key==='Home'?'points':e.key==='End'?'plans':['points','opportunities','plans'][(['points','opportunities','plans'].indexOf(notebookTab)+(e.key==='ArrowRight'?1:2))%3],true);}};}
+  for(const [key,id] of Object.entries(notebookTabs)){
+    $(id).onclick=()=>setNotebookTab(key);
+    $(id).onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+      e.preventDefault();
+      const step=e.key==='ArrowRight'?1:-1;
+      const next=e.key==='Home'?notebookOrder[0]:e.key==='End'?notebookOrder.at(-1):notebookOrder[(notebookOrder.indexOf(key)+step+notebookOrder.length)%notebookOrder.length];
+      setNotebookTab(next,true);
+    };
+  }
   globalThis.AstroNotesPlanUI=AstroNotesPlan.mount({snapshot:preparePlanShare,show:showSheet,keep:keepNotebookPlan,canKeep:()=>!!auth?.token&&toolAllowed('records'),quickSave:quickSaveExplore,openNotebook:saved=>{if(!notebookSavedCurrent(saved))return false;
   afterPagePop(()=>{if(notebookSavedCurrent(saved))showNotebookPlans();});return true;}});
 }

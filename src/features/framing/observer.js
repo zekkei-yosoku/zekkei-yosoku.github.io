@@ -1,4 +1,4 @@
-import {$,S,esc} from '../../ui/presentation-helpers.js';
+import {$,S,esc,isObserverHeight,setObserverHeightInput,wireObserverHeightInput} from '../../ui/presentation-helpers.js';
 import {aimCustomRequest,nextAimCustomRequest,store,viewState} from '../../app/browser-state.js';
 import {moonGlyphAt} from '../forecast/view.js';
 import {favForPoint,renameFromAfterFav,renderFavStar,renderPointCard} from '../places/controller.js';
@@ -27,7 +27,7 @@ import {recentHistory,resetAimCalSwipe} from './presentation.js';
 function aimSavedFrom(p) {
   if (!p || !Number.isFinite(p.latitude) || !Number.isFinite(p.longitude) || Math.abs(p.latitude)>90 || Math.abs(p.longitude)>180) return null;
   const name = typeof p.name === "string" ? p.name : "選択地点";
-  const validEye = v => Number.isFinite(v) && v >= 0 && v <= 700;
+  const validEye = v => isObserverHeight('eye', v);
   const decks = (Array.isArray(p.decks) ? p.decks : AstroNotesTerrain.decksFor(name) || [])
     .filter(d => d && validEye(d.aglM)).map(d => ({ name: typeof d.name === "string" ? d.name : "展望台", aglM: d.aglM, ...(d.heightBasis === "published-viewpoint" ? {heightBasis:d.heightBasis} : {}) }));
   let stand = p.stand === "ground" || decks.some(d => d.name === p.stand) ? p.stand : null;
@@ -40,7 +40,7 @@ function aimSavedFrom(p) {
     else if (p.eyeHeightAGL === 0 || p.eyeHeightAGL === AIM_EYE_M) stand = decks.length ? "ground" : null;
     else standAglM = p.eyeHeightAGL;
   }
-  const validGround = v => Number.isFinite(v) && v >= -500 && v <= 9000;
+  const validGround = v => isObserverHeight('ground', v);
   return { name, subtitle: typeof p.subtitle === "string" ? p.subtitle : "", latitude:p.latitude, longitude:p.longitude,
     decks: decks.length ? decks : null, stand, standAglM, groundManualM: validGround(p.groundManualM) ? p.groundManualM : null,
     // 2026-10-04〜06 の観測標高（海抜で1つ）。新しい欄で入れ直すまでは、地面を自動のまま地上からに読み替えて使う
@@ -86,11 +86,10 @@ function aimRenderObserverHeight(f, ground) {
   gIn.disabled = sIn.disabled = !ready;
   $("aimGroundAuto").disabled = !ready || !Number.isFinite(f?.groundManualM);
   $("aimStandAuto").disabled = !ready || !manualStand;
-  if (!ready) { gIn.value = ""; sIn.value = ""; $("aimObserverHeightHint").textContent = ""; return; }
+  if (!ready) { setObserverHeightInput(gIn, null); setObserverHeightInput(sIn, null); $("aimObserverHeightHint").textContent = ""; return; }
   const obs = aimObserverAt(f, ground);
-  gIn.value = aimM(obs.elevation); sIn.value = aimM(obs.eyeM);
+  setObserverHeightInput(gIn, Number(aimM(obs.elevation))); setObserverHeightInput(sIn, Number(aimM(obs.eyeM)));
   $("aimObserverSummary").textContent = `高さ：標高 ${gIn.value}m・地上から ${sIn.value}m`;
-  gIn.dataset.validValue = gIn.value; sIn.dataset.validValue = sIn.value;
   $("aimObserverHeightHint").textContent = `撮影位置の標高 ${aimM(obs.elevation + obs.eyeM)}m ・ ${aimStandDeck(f)?.heightBasis === "published-viewpoint" && !Number.isFinite(f?.standAglM) ? "地上からは公称の眺望高さ" : `地上からは目の高さ${AIM_EYE_M}m込み`}`;
 }
 /// 観測地点の高さを替える。図・候補日・カレンダーは同じ地点で解き直す
@@ -106,30 +105,15 @@ function aimSetFromHeight(change) {
 }
 function aimSetStand(stand) { return aimSetFromHeight({ stand, standAglM: null }); }
 function aimSetGround(value) {
-  if (value !== null && (!Number.isFinite(value) || value < -500 || value > 9000)) return false;
+  if (value !== null && !isObserverHeight('ground', value)) return false;
   return aimSetFromHeight({ groundManualM: value });
 }
 function aimSetStandAgl(value) {
-  if (value !== null && (!Number.isFinite(value) || value < 0 || value > 700)) return false;
+  if (value !== null && !isObserverHeight('eye', value)) return false;
   return aimSetFromHeight({ standAglM: value });
 }
-function aimCommitHeight(input, set, message) {
-  // Enter で確定すると描き直しで欄が一度空になり（標高を取り直す間）、続く blur の change が空欄として届く。描き直し中は受けない
-  if (input.disabled) return;
-  if (!input.value.trim() || !input.checkValidity()) {
-    input.value = input.dataset.validValue || "";
-    const error = $("aimObserverHeightError");
-    error.textContent = message; error.hidden = false;
-    return;
-  }
-  if (input.value !== input.dataset.validValue) set(input.valueAsNumber);
-}
-for (const [id, set, message] of [["aimGroundHeight", aimSetGround, "標高は−500〜1000mで入力してください。"],
-                                  ["aimStandHeight", aimSetStandAgl, "地上からは0〜700mで入力してください。"]]) {
-  const input = $(id), commit = () => aimCommitHeight(input, set, message);
-  input.onchange = commit;
-  input.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); commit(); input.blur(); } };
-}
+wireObserverHeightInput($("aimGroundHeight"), 'ground', { commit: aimSetGround, error: $("aimObserverHeightError") });
+wireObserverHeightInput($("aimStandHeight"), 'eye', { commit: aimSetStandAgl, error: $("aimObserverHeightError") });
 $("aimGroundAuto").onclick = () => aimSetGround(null);
 $("aimStandAuto").onclick = () => aimSetFromHeight({ standAglM: null });
 

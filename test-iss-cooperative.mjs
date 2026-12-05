@@ -70,15 +70,12 @@ test('late transit and pass replies after leaving or changing conditions do not 
  const state={iss:true},iss={tab:'transit',body:'moon',rangeKm:300,result:['old'],passes:['old'],seq:{current:n=>n===generation}};
  let generation=1,release,renders=0,stands=0;
  const deps={iss,viewState:state,toolAllowed:()=>true,AstroNotesISS:{transitsAsync:()=>new Promise(r=>release=r),passesAsync:()=>new Promise(r=>release=r)},
-  issStand:async()=>{stands++;return {};},issRender:()=>renders++,issRenderPasses:()=>renders++,IssMap:{open(){}},requestAnimationFrame(){},Date};
+  issStand:async()=>{stands++;return [];},issRender:()=>renders++,issUi:{from:0,at:0,moving:false},issSelectInitial(){},issRefreshSelection(){},issSelectAt(){},IssMap:{open(){}},requestAnimationFrame(){},Date};
  const current=extract(controller,'const issCalculationCurrent =','async function issApplyTransits(');
  const transit=makeFunction(current+extract(controller,'async function issApplyTransits(', '\n/**\n * ISS の帯'), 'issApplyTransits',deps);
- const pass=makeFunction(current+extract(controller,'async function issApplyPasses(', '\n/// 方角図と地図'), 'issApplyPasses',deps);
  const p=transit(1,sat,tle,center);state.iss=false;release([{at:1,center}]);await p;
  assert.deepEqual(iss.result,['old']);assert.equal(renders,0);assert.equal(stands,0);
- state.iss=true;iss.tab='pass';const q=pass(1,sat,tle,center);generation=2;release([{at:2}]);await q;
- assert.deepEqual(iss.passes,['old']);assert.equal(renders,0);
- const next=pass(2,sat,tle,center);release([]);await next;assert.deepEqual(iss.passes,[]);assert.equal(renders,1);
+ // The pass list was retired with the satellite map redesign (2026-11 trial, promoted 2026-12-05).
 });
 
 test('land candidate scan keeps the old exact selection and cancels before more reads',async()=>{
@@ -89,11 +86,13 @@ test('land candidate scan keeps the old exact selection and cancels before more 
  const deps={issFromPoint:()=>center,iss:{rangeKm:300},aimPlaces:async()=>points,placeIndex:async()=>{indexCalls++;return index;},AstroNotesTerrain:{distanceKm:I.distanceKm,waterAt:async p=>{waterCalls++;return p.map(()=>false);}}};
  const before=makeFunction(extract(oldController,'async function issStand(', '\nfunction issRender('),'issStand',deps);
  const after=makeFunction(extract(controller,'async function issStand(', '\nfunction issRender('),'issStand',deps);
- exact(await after(row),await before(row));
+  // The redesigned stand list adds the pass time and duration; the chosen land site stays the same.
+ const pick=v=>v&&{name:v.name,kind:v.kind,latitude:v.latitude,longitude:v.longitude,offsetKm:v.offsetKm,fromHereKm:v.fromHereKm};
+ assert.deepEqual(pick((await after(row,sat,tle))?.[0]),pick(await before(row)));
  let current=true,clock=0;waterCalls=0;indexCalls=0;
- await assert.rejects(after(row,{isCurrent:()=>current,clock:()=>++clock*9,yieldTask:async()=>{current=false;await tick();}}),{name:'AbortError'});
+await assert.rejects(after(row,sat,tle,{isCurrent:()=>current,clock:()=>++clock*9,yieldTask:async()=>{current=false;await tick();}}),{name:'AbortError'});
  assert.equal(waterCalls,0);assert.equal(indexCalls,0);
- exact(await after(row),await before(row));
+ assert.deepEqual(pick((await after(row,sat,tle))?.[0]),pick(await before(row)));
 });
 
 test('satellite-picker scan checks cancellation inside one satellite and drops late results',async()=>{

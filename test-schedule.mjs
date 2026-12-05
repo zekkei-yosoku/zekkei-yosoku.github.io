@@ -30,7 +30,7 @@ test('壊れた行・検証に通らない値・開始日時の無い保存は�
 });
 test('画面：記録の帯、撮影地点／予定のタブ、予定シートの保存ボタン、予定タブでは＋を隠す',()=>{
  const h=sourceHtml(),p=fs.readFileSync(new URL('./astronotes-plan.js',import.meta.url),'utf8'),c=fs.readFileSync(new URL('./astronotes-flair.css',import.meta.url),'utf8');
- assert.match(h,/role="tab" id="notebookPointsTab"[^>]*>撮影地点<\/button><button[^>]*id="notebookOpportunitiesTab"[^>]*>重なる日<\/button><button[^>]*id="notebookPlansTab"[^>]*>予定<\/button>/);
+ assert.match(h,/role="tab" id="notebookPointsTab"[^>]*>撮影地点<\/button><button[^>]*id="notebookTargetsTab"[^>]*>対象<\/button><button[^>]*id="notebookOpportunitiesTab"[^>]*>重なる日<\/button><button[^>]*id="notebookPlansTab"[^>]*>予定<\/button>/);
  assert.match(h,/<script src="astronotes-schedule\.js\?v=\d+"><\/script>\s*<script src="astronotes-plan\.js/);
  assert.match(p,/id="planKeep" hidden>記録の予定に保存<\/button>/);assert.match(p,/\$\('planKeep'\)\.hidden=!localSave\|\|!keep\|\|!canKeep\(\)\|\|current\?\.payload\?\.kind!=='aim'/);
  assert.match(c,/content:"記録" \/ ""/);assert.doesNotMatch(c,/LOGBOOK/);// 2026-10-21: ＋を撮影地点パネル内へ移し、見出しの高さをタブで変えない。

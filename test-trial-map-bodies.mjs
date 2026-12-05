@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-const require=createRequire(import.meta.url),S=require('./experiments/moon-map/astronotes-shooting.js');
+const require=createRequire(import.meta.url),S=require('./astronotes-shooting.js');
 const B=require('./astronotes-bodies.js'),A=require('./astronotes-align.js'),Astro=require('./astronotes-astro.js'),Geo=require('./astronotes-terrain.js'),Sky=require('./astronotes-sky-map.js');
 const Atmosphere=require('./astronotes-atmosphere.js');
 const points=B.definitions.filter(d=>!d.limbs).map(d=>d.id),observer={latitude:35.7,longitude:139.8,elevation:31.5};
 const target=A.targetById('skytree'),day=Date.parse('2026-11-26T00:00:00+09:00');
 globalThis.AstroNotesCandidateDiscovery??=require('./src/features/candidates/search.js');
 globalThis.AstroNotesCandidateComposition??=require('./src/features/candidates/composition.js');
-const C=globalThis.AstroNotesCandidateComposition,G=require('./experiments/moon-map/src/features/candidates/generic-search.js');
+const C=globalThis.AstroNotesCandidateComposition,G=require('./src/features/candidates/generic-search.js');
 
 test('点天体は太陽の幾何中心−6°以下、境界を含む。太陽/月には適用しない',()=>{
  for(const altitude of [-6.000001,-6,-5.999999])for(const body of points){
@@ -43,7 +43,7 @@ test('実計算の昼夜両方の幾何重なりから、点天体の夜だけ�
 
 test('試用版の金線は従来と同じ位置・時刻・高さを返し、操作を譲った間に失効した線を捨てる',async()=>{
  const c=vm.createContext({AstroNotesAstro:Astro,AstroNotesTerrain:Geo,AstroNotesBodies:B,AstroNotesAtmosphere:Atmosphere});
- vm.runInContext(readFileSync(new URL('./experiments/moon-map/astronotes-align.js',import.meta.url),'utf8'),c);
+ vm.runInContext(readFileSync(new URL('./astronotes-align.js',import.meta.url),'utf8'),c);
  const next=c.AstroNotesAlign;
  for(const body of ['moon','sun','sirius']){
   const options={partId:'tip',minKm:3,maxKm:34,stepKm:5,elevationAt:async(lat,lon)=>Math.round(lat*lon*5)%120};
@@ -60,7 +60,7 @@ test('試用版の金線は従来と同じ位置・時刻・高さを返し、�
 test('候補の輪郭だけを取得しても、全投影と同じ頂点と順序を返す',()=>{
  const c=vm.createContext({AstroNotesAstro:Astro,AstroNotesTerrain:Geo,AstroNotesBodies:B,AstroNotesAtmosphere:Atmosphere,
   AstroNotesTowerModels:A.TOWER_MODELS,AstroNotesCityModels:A.CITY_MODELS});
- vm.runInContext(readFileSync(new URL('./experiments/moon-map/astronotes-align.js',import.meta.url),'utf8'),c);
+ vm.runInContext(readFileSync(new URL('./astronotes-align.js',import.meta.url),'utf8'),c);
  const next=c.AstroNotesAlign;
  for(const id of ['skytree','tokyotower','tocho-building','cinderella','tower-terror','tinkerbell','fuji']){
   const t=A.targetById(id);assert(t,id);
@@ -80,7 +80,7 @@ function workspace({body='sirius',bodies=B,align=A}={}){
  const h={session:{body,at:day,eyeM:1.5,partId:'__whole',target,eye:observer,observer},targetOn:true,redraw(){},skyState:(body,at,o)=>B.state(body,at,o,{refraction:false})};
  const c=vm.createContext({console,Date,Math,Promise,Map,Set,performance,Number,Object,Array,JSON,Error,Event,setTimeout,clearTimeout,requestAnimationFrame:()=>1,cancelAnimationFrame(){},document:{hidden:true,getElementById:id=>id==='skyMapView'?{hasAttribute:()=>false}:null,dispatchEvent(){}},
   AstroNotesBodies:bodies,AstroNotesAlign:align,AstroNotesShooting:S,AstroNotesSkyMap:Sky,AstroNotesAstro:Astro,AstroNotesTerrain:Geo,AstroNotesAtmosphere:Atmosphere,groundAt:async()=>30,aimIsMountain:()=>false,SkyMapUI:{workspaceHost:()=>h}});
- const source=readFileSync(new URL('./experiments/moon-map/astronotes-map-workspace.js',import.meta.url),'utf8');
+ const source=readFileSync(new URL('./astronotes-map-workspace.js',import.meta.url),'utf8');
  assert(source.includes('\ninit();\n'));
  vm.runInContext(source.replace('\ninit();\n','\nactive=true;viewMode="target";g.probe={lineFor,computeBand,nightBandShape,windowsAt,state:()=>lineState,band:()=>bandState,setMode:v=>viewMode=v,setBand:v=>bandState=v,setLine:v=>lineState=v,key:()=>targetKey(host())};\n'),c);
  return {h,c,probe:c.probe};
@@ -159,7 +159,7 @@ test('準備中/失敗/空帯は無制限探索へ戻さず、body/state/night�
 });
 
 test('最終候補は追加候補も含め、種ではなく解かれた撮影地点の薄明で判定する',async()=>{
- const source=readFileSync(new URL('./experiments/moon-map/src/features/candidates/ui.js',import.meta.url),'utf8'),start=source.indexOf('acceptCandidate:'),end=source.indexOf('},evaluate:',start);
+ const source=readFileSync(new URL('./src/features/candidates/ui.js',import.meta.url),'utf8'),start=source.indexOf('acceptCandidate:'),end=source.indexOf('},evaluate:',start);
  assert(start>0&&end>start);const acceptCandidate=vm.runInNewContext('('+source.slice(start+'acceptCandidate:'.length,end+1)+')',{AstroNotesShooting:S,AstroNotesBodies:B});
  // 目標物でちょうど薄明終わりの時刻を実計算で求め、東西の近い地点の昼夜差を使う。
  let lo=day+16*3600000,hi=day+18*3600000;for(let i=0;i<36;i++){const mid=(lo+hi)/2;if(B.state('sun',mid,target,{refraction:false}).altitude>-6)lo=mid;else hi=mid;}

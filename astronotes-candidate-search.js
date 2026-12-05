@@ -28,7 +28,10 @@
   return {load};
  }
  const assets=[['city','astronotes-city-models.js'],['tower','astronotes-tower-models.js'],['surface','astronotes-scene-hulls.js']];
- const ready=name=>name==='astronotes-city-models.js'?!!global.AstroNotesCityModels:name==='astronotes-tower-models.js'?!!global.AstroNotesTowerModels:name==='astronotes-scene-hulls.js'?!!global.AstroNotesTrialSurfaceHulls:false;
+ const cityName=assets[0][1];
+ // The saved-target registry can exist long before the bundled city catalogue.
+ const ready=name=>name===cityName?Object.keys(global.AstroNotesCityModels||{}).some(id=>!id.startsWith('fav:')):
+  name==='astronotes-tower-models.js'?!!global.AstroNotesTowerModels:name==='astronotes-scene-hulls.js'?!!global.AstroNotesTrialSurfaceHulls:false;
  const meta=kind=>global.document?.querySelector('meta[name="shape-'+kind+'"]')?.content;
  // Cached HTML predates the surface meta. Its existing content version is a
  // safe cache key for the newly split asset until the HTML update arrives.
@@ -40,19 +43,46 @@
  // An older loader can already be fetching city/tower data. Delegate those two
  // to it, retaining its shared flights and retry behavior, and add only surface.
  const legacyModels=typeof previous?.ensureModels==='function'?previous.ensureModels.bind(previous):null;
- const api={createLoader,supportsSurfaceHulls:true,modelsReady:()=>names.every(ready),ensureModels:()=>legacyModels?Promise.all([legacyModels(),loader.load('astronotes-scene-hulls.js')]):Promise.all(names.map(loader.load))};
+ function ensureModels(){
+  const previous=global.AstroNotesCityModels;
+  const jobs=legacyModels?[legacyModels().then(()=>loader.load(cityName)),loader.load('astronotes-scene-hulls.js')]:names.map(loader.load);
+  jobs[0]=jobs[0].then(value=>{
+   const city=global.AstroNotesCityModels;
+   // A late script replaces the object. Merge only saved target shapes into it.
+   if(previous&&city&&city!==previous)for(const id of Object.keys(previous)){
+    if(id.startsWith('fav:')&&!Object.hasOwn(city,id))city[id]=previous[id];
+   }
+   return value;
+  });
+  return Promise.all(jobs);
+ }
+ const api={createLoader,supportsSurfaceHulls:true,modelsReady:()=>names.every(ready),ensureModels};
  global.AstroNotesAssets=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis!=='undefined'?globalThis:window);
 
 /* Legacy global names remain aliases for cached integrations. */
 if(typeof AstroNotesAssets!=='undefined')globalThis.SoramiAssets=AstroNotesAssets;if(typeof AstroNotesCityModels!=='undefined')globalThis.SoramiCityModels=AstroNotesCityModels;if(typeof AstroNotesTowerModels!=='undefined')globalThis.SoramiTowerModels=AstroNotesTowerModels;
 
+// Pass candidate data as bytes so reloads do not leave WebKit reading a document-owned Blob.
+function decompressCandidateBytes(bytes, format = 'gzip') {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let offset = 0;
+  const source = new ReadableStream({
+    pull(controller) {
+      const end = Math.min(offset + 65536, data.byteLength);
+      if (end > offset) controller.enqueue(data.subarray(offset, end));
+      offset = end;
+      if (offset === data.byteLength) controller.close();
+    }
+  });
+  return new Response(source.pipeThrough(new DecompressionStream(format)));
+}
 /* Lossless packed PLATEAU geometry. Unpack only the building faces a ray needs. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesCandidateBuildings=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 async function decode(data){
  if(!data.arrays)return data;
- const unpack=async item=>{const packed=Uint8Array.from(atob(item.gzipBase64),c=>c.charCodeAt(0)),buffer=await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();if(buffer.byteLength!==item.elementCount*4)throw Error('packed-building-size');
+ const unpack=async item=>{const packed=Uint8Array.from(atob(item.gzipBase64),c=>c.charCodeAt(0)),buffer=await decompressCandidateBytes(packed).arrayBuffer();if(buffer.byteLength!==item.elementCount*4)throw Error('packed-building-size');
  return new DataView(buffer);};
  const [vertices,indices,rings,faces]=await Promise.all(['vertexCoordinates','ringVertexIndices','ringOffsets','faceRingOffsets'].map(n=>unpack(data.arrays[n]))),q=data.quantization;
  const result={...data,buildings:data.buildings.map(b=>({...b,sourceSha256:b.sourceSha256||data.sourceSha256s[b.sourceIndex]}))};
@@ -206,7 +236,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
   if(!meshes.has(code))meshes.set(code,(async()=>{const r=await fetchImpl(base+code.slice(0,4)+'/'+code+'.bin?v='+entry[0],{signal:globalThis.AbortSignal?.timeout?.(20000)});if(!r.ok)throw Error('height-mesh');
    // The part index names each file by its SHA-256; a different file is not used.
    const packed=await r.arrayBuffer();if(!(await sha(packed)).startsWith(entry[0]))throw Error('height-mesh-version');
-   const grid=decode(new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));ready.set(code,grid);return grid;})().catch(e=>{meshes.delete(code);throw e;}));
+   const grid=decode(new Uint8Array(await decompressCandidateBytes(packed).arrayBuffer()));ready.set(code,grid);return grid;})().catch(e=>{meshes.delete(code);throw e;}));
   if(meshes.size>160){const old=meshes.keys().next().value;meshes.delete(old);ready.delete(old);}
   return meshes.get(code);
  }
@@ -744,7 +774,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
  async function block(info,bx,by){
   const key=info.url+'#'+bx+','+by;if(blocks.has(key)){const b=blocks.get(key);blocks.delete(key);blocks.set(key,b);return b;}
   const p=(async()=>{const i=by*info.across+bx,raw=await range(info.url,info.offsets[i],info.offsets[i]+info.counts[i]-1);
-   const out=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+   const out=new Uint8Array(await decompressCandidateBytes(raw, 'deflate').arrayBuffer());
    if(out.length!==512*512)throw Error('canopy-block-size');ready.set(key,out);return out;})().catch(e=>{blocks.delete(key);throw e;});
   blocks.set(key,p);while(blocks.size>maxBlocks){const old=blocks.keys().next().value;blocks.delete(old);ready.delete(old);}return p;
  }
@@ -996,14 +1026,14 @@ function cityModel(b){
  return {id:'plateau-'+b.id,buildingId:b.id,heightM:b.heightM,groundM:b.groundM,vertices,geoVertices,faces,approximate:true,
   sourceLabel:'PLATEAU（加工）・LOD'+b.lod,sourceUrl:'https://www.mlit.go.jp/plateau/site-policy/'};
 }
-function create({load=null,fetchImpl=(typeof fetch==='function'?fetch.bind(root):null),base='data/building-shapes/'}={}){
+function create({load=null,loadNames=null,fetchImpl=(typeof fetch==='function'?fetch.bind(root):null),base='data/building-shapes/'}={}){
  let indexPromise=null;const parts=new Map(),ready=new Map(),attached=new Map();
  const index=()=>indexPromise||(indexPromise=(load?load('building-shapes/index.json'):fetchImpl(base+'index.json').then(r=>{if(!r.ok)throw Error('shape-index');return r.json();})).catch(e=>{indexPromise=null;throw e;}));
  async function partAt(lat,lon){
   const data=await index(),p=part(lat,lon),entry=data.parts?.[p];if(!entry)return [];
   if(!parts.has(p))parts.set(p,(async()=>{const r=await fetchImpl(base+p+'.json.gz?v='+entry[0],{signal:globalThis.AbortSignal?.timeout?.(20000)});if(!r.ok)throw Error('shape-part');
    const bytes=await r.arrayBuffer();if(!(await sha(bytes)).startsWith(entry[0]))throw Error('shape-part-version');
-   const json=JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+   const json=JSON.parse(await decompressCandidateBytes(bytes).text());
    const list=json.buildings.map(shape);ready.set(p,list);return list;})().catch(e=>{parts.delete(p);throw e;}));
   const wanted=parts.get(p);if(parts.size>24){const old=parts.keys().next().value;parts.delete(old);ready.delete(old);}
   return wanted;
@@ -1018,6 +1048,18 @@ function create({load=null,fetchImpl=(typeof fetch==='function'?fetch.bind(root)
   return list.filter(b=>b.heightM>=minHeightM).map(b=>({b,d:distance(b,lat,lon)})).filter(x=>x.d<=radiusM).sort((a,c)=>a.d-c.d||c.b.heightM-a.b.heightM).slice(0,limit)
    .map(({b,d})=>({id:b.id,name:b.name,latitude:b.latitude,longitude:b.longitude,groundM:b.groundM,heightM:b.heightM,lod:b.lod,distanceM:Math.round(d)}));
  }
+ // This ID lookup augments the editor only. Geometry and saved names do not depend on it.
+ async function namesFor(ids){
+  const result=new Map();
+  if(!loadNames||!ids.length)return result;
+  const data=await loadNames();
+  if(data?.format!=='AstroNotes OSM building name matches v1')return result;
+  for(const id of ids){
+   const row=Object.hasOwn(data.names||{},id)?data.names[id]:null;
+   if(typeof row?.[0]==='string'&&row[0].length<=200)result.set(id,row[0]);
+  }
+  return result;
+ }
  // A saved target (id "fav:…") on a PLATEAU building whose height is within 15% (5 m) of the target's takes its shape.
  function match(target){
   if(!target||!String(target.id||'').startsWith('fav:')||target.rim)return null;
@@ -1028,16 +1070,17 @@ function create({load=null,fetchImpl=(typeof fetch==='function'?fetch.bind(root)
  }
  // Register shapes for saved targets on this page. Returns the ids that changed.
  async function prepare(targets){
-  const changed=[],models=root.AstroNotesCityModels||(root.AstroNotesCityModels={});
+  const changed=[];
   for(const t of targets||[]){if(!String(t?.id||'').startsWith('fav:'))continue;try{await partAt(t.latitude,t.longitude);}catch{continue;}
    const b=match(t),prev=attached.get(t.id);
-   if(b&&prev?.id!==b.id){models[t.id]=cityModel(b);attached.set(t.id,b);changed.push(t.id);}
-   else if(!b&&prev){delete models[t.id];attached.delete(t.id);changed.push(t.id);}}
+   if(b&&prev?.id!==b.id){const models=root.AstroNotesCityModels||(root.AstroNotesCityModels={});
+    models[t.id]=cityModel(b);attached.set(t.id,b);changed.push(t.id);}
+   else if(!b&&prev){if(root.AstroNotesCityModels)delete root.AstroNotesCityModels[t.id];attached.delete(t.id);changed.push(t.id);}}
   return changed;
  }
  // Footprint of the building a target stands on (lat/lon rings), for leaving it out of its own sight lines.
  function footprint(targetId){const b=attached.get(targetId);return b?b.rings.map(({ring})=>ring.map(p=>b.geo(p))):null;}
- return {near,prepare,match,footprint,attachedTo:id=>attached.get(id)||null};
+ return {near,namesFor,prepare,match,footprint,attachedTo:id=>attached.get(id)||null};
 }
 return {create,part,shape,cityModel,aimPoint};
 });
@@ -1088,7 +1131,7 @@ function create({load=null,fetchImpl=(typeof fetch==='function'?fetch.bind(globa
   const data=await index(),entry=data.parts?.[code];if(!entry)return [];
   if(!parts.has(code))parts.set(code,(async()=>{const r=await fetchImpl(base+code+'.json.gz?v='+entry[0],{signal:globalThis.AbortSignal?.timeout?.(20000)});if(!r.ok)throw Error('osm-part');
    const bytes=await r.arrayBuffer();if(!(await sha(bytes)).startsWith(entry[0]))throw Error('osm-part-version');
-   const rows=JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());for(const row of rows){decode(row);row.b=bbox(row);}return indexed(rows);})().catch(e=>{parts.delete(code);throw e;}));
+   const rows=JSON.parse(await decompressCandidateBytes(bytes).text());for(const row of rows){decode(row);row.b=bbox(row);}return indexed(rows);})().catch(e=>{parts.delete(code);throw e;}));
   if(parts.size>48)parts.delete(parts.keys().next().value);
   return parts.get(code);
  }
@@ -1121,7 +1164,7 @@ return {create,mesh,meshesIn,element,obstacle,decode};
 'use strict';
 const R=6371008.8,rad=Math.PI/180,MISSING=-2147483648,Geo=()=>globalThis.AstroNotesTerrain||(typeof require==='function'?require('../../../astronotes-terrain.js'):null);
 async function decode(data){
- const unpack=async encoded=>new Response(new Blob([Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const unpack=async encoded=>decompressCandidateBytes(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))).arrayBuffer();
  const buffer=await unpack(data.heightsGzipBase64),view=new DataView(buffer),sources=data.sourceCodesGzipBase64?new Uint8Array(await unpack(data.sourceCodesGzipBase64)):null,tiles=new Map(data.tiles.map(t=>[t.x+','+t.y,t]));
  if(buffer.byteLength!==data.tiles.length*256*256*4||sources&&sources.length*4!==buffer.byteLength)throw Error('invalid-terrain-size');
  const world=256*2**data.zoom;
@@ -1550,6 +1593,9 @@ function make({align,bodies,terrain,sidewalks,yieldTask=typeof AstroNotesLibrary
 }
 // Generic opportunity search. The old inverse solver above is kept for its
 // surveyed drawing-surface workflow. These functions never certify visibility.
+// A search evaluates the same civil day at hundreds of points. Preserve the
+// Intl boundary search for DST and historical offsets while sharing its result.
+const dayFormats=new Map(),dayRanges=new Map();
 function timeRange(plan){
  const s=plan.timeSpec||{kind:'day'},kind=s.kind||'day';
  if(kind==='instant'){const at=s.at;return Number.isFinite(at)?{kind,start:at,end:at}:null;}
@@ -1557,11 +1603,22 @@ function timeRange(plan){
  if(kind!=='day')return null;
  const zone=s.timezone||'Asia/Tokyo',at=Number.isFinite(s.at)?s.at:plan.at;
  try{
-  const format=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}),ymd=t=>{const p=Object.fromEntries(format.formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
+  let format=dayFormats.get(zone);
+  if(!format){
+   format=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'});
+   dayFormats.set(zone,format);if(dayFormats.size>8)dayFormats.delete(dayFormats.keys().next().value);
+  }
+  const ymd=t=>{const p=Object.fromEntries(format.formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
   const date=s.date||(Number.isFinite(at)?ymd(at):null);if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return null;
+  const cacheKey=JSON.stringify([zone,date]),cached=dayRanges.get(cacheKey);
+  if(cached)return {...cached};
   const nominal=Date.parse(date+'T00:00:00Z');if(!Number.isFinite(nominal)||new Date(nominal).toISOString().slice(0,10)!==date)return null;
   const next=new Date(nominal+DAY).toISOString().slice(0,10),boundary=label=>{let lo=nominal-2*DAY,hi=nominal+3*DAY;while(hi-lo>1){const mid=Math.floor((lo+hi)/2);if(ymd(mid)<label)lo=mid;else hi=mid;}return hi;};
-  const start=boundary(date),exclusive=boundary(next);return ymd(start)===date&&exclusive>start?{kind,start,end:exclusive-1,timezone:zone}:null;
+  const start=boundary(date),exclusive=boundary(next);
+  if(ymd(start)!==date||exclusive<=start)return null;
+  const range={kind,start,end:exclusive-1,timezone:zone};
+  dayRanges.set(cacheKey,range);if(dayRanges.size>64)dayRanges.delete(dayRanges.keys().next().value);
+  return {...range};
  }catch{return null;}
 }
 function targetInput(t){
@@ -2030,6 +2087,18 @@ async function localGuides(plan,domain,{groundM,eyeM=1.5,align,bodies,isCurrent=
  }
  return {guides:out,partial};
 }
+// The same ground position can be supplied by more than one mapped surface.
+// Only reuse a completed sampled miss for the exact geometry and fixed air.
+let sampledMissScope=null;
+function sampledMisses(plan,target,align,bodies){
+ const atm=globalThis.AstroNotesAtmosphere,appAlign=globalThis.AstroNotesAlign;
+ if(!plan.requestKey||plan.composition||plan.strict||plan.profile==='summit-contact'||target.rim||
+  !(align===appAlign||align.__memoOutlines&&Object.getPrototypeOf(align)===appAlign)||bodies!==globalThis.AstroNotesBodies||!atm?.dataKey||atm.mode?.()==='auto')return null;
+ const inputs=[plan.requestKey,plan.body,plan.partId,plan.matchMode,plan.limb,align,bodies,
+  align.geometryFrom,align.towerOutline,align.CITY_MODELS?.[target.id],align.TOWER_MODELS?.[target.id],atm.dataKey()];
+ if(!sampledMissScope||inputs.some((value,index)=>value!==sampledMissScope.inputs[index]))sampledMissScope={inputs,misses:new Map()};
+ return sampledMissScope;
+}
 async function opportunities(plan,point,{align,bodies,terrain,groundAt,sidewalks,standingAt,isCurrent=()=>true,yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0))),budget=12000,_surfaceSolved=false,ridgeContext=null}={}){
  const empty=(reason,partial=false)=>({solutions:[],partial,reason}),range=timeRange(plan),target=targetInput(plan.target);
  if(!range)return empty('invalid-time-spec');
@@ -2042,20 +2111,25 @@ async function opportunities(plan,point,{align,bodies,terrain,groundAt,sidewalks
  const elevation=Number.isFinite(point.standingElevationM)?point.standingElevationM:Number.isFinite(point.surfaceElevationM)?point.surfaceElevationM:Number.isFinite(point.elevation)?point.elevation:Number.isFinite(ground)?ground+(point.surfaceAglM??point.surfaceHeightM??0):null,
  eyeM=point.eyeM??point.eyeHeightAGL??1.5;
  if(!Number.isFinite(elevation)||!Number.isFinite(eyeM)||eyeM<0)return empty('standing-height-unknown',true);
+ const limit=Math.max(1,Math.floor(Number.isFinite(budget)?budget:12000));
+ const cache=range.kind==='instant'?null:sampledMisses(plan,target,align,bodies);
+ const exactPoint=cache&&JSON.stringify([target.id,target.latitude,target.longitude,target.groundM,target.parts,range.start,range.end,plan.timeWindow,
+  point.latitude,point.longitude,elevation,eyeM,limit].map(value=>Object.is(value,-0)?'-0':value));
+ const cached=cache?.misses.get(exactPoint);
+ if(cached){if(!isCurrent())return empty('cancelled',true);cache.misses.delete(exactPoint);cache.misses.set(exactPoint,cached);return {...cached,solutions:[]};}
  const observer={...point,elevation,eyeM},eye={...observer,elevation:elevation+eyeM},c=plan.composition;
  const g=c?geometry(observer,target,c,align):align.geometryFrom(observer,target,{partId:plan.partId==='__whole'?null:plan.partId,eyeM});
  if(!g||![g.azimuth,g.angle,g.topM,g.distanceKm].every(Number.isFinite))return empty('target-geometry-unknown',true);
  const partTarget=align.partTarget?.(target,plan.partId==='__whole'?null:plan.partId)||target;
  const strict=!!(c||plan.strict||plan.profile==='summit-contact'||target.rim&&plan.matchMode!=='overlap'),project=align.viewProjector(g.azimuth,g.angle),anchor=g.anchor||{latitude:partTarget.latitude,longitude:partTarget.longitude,heightM:g.topM};
  const pointBody=!(bodies.definition?.(plan.body)?.limbs??['sun','moon'].includes(plan.body)),whole=!plan.partId||plan.partId==='__whole';
- const outline=pointBody||!strict&&whole?align.towerOutline?.(observer,target,{eyeM}):null;
+ const outline=pointBody||!strict&&whole?align.towerOutline?.(observer,target,{eyeM,ringsOnly:true}):null;
  const selfPolygons=outline?.known&&!outline.schematic?(outline.hitPolygons||outline.polygons||[outline.hitPoints||outline.points]).filter(Boolean).map(r=>r.map(p=>project(p[0],p[1])).filter(Boolean)).filter(r=>r.length>=3):[];
  const polygons=!strict&&whole?selfPolygons:[];
  const ridgePrepared=!c&&target.rim?(ridgeContext?ridgeContext.prepare(target,align,observer):prepareRidge(target,align,observer)):null,ridge=!c&&target.rim?ridgeGeometry(observer,target,align,ridgePrepared):null;if(!c&&target.rim&&!ridge)return empty('ridge-data-unavailable',true);
  const targetBounds=polygons.length?outlineClusters(polygons,flat(polygons)):null;
  const passage=!strict&&!pointBody&&plan.matchMode==='overlap'&&(!whole||!!ridge);
  const geometryKind=ridge?'ridge':polygons.length?'silhouette':'anchor',samples=new Map();let calls=0,exhausted=false,unknown=false,cancelled=false;
- const limit=Math.max(1,Math.floor(Number.isFinite(budget)?budget:12000));
  async function evaluate(at){
   at=Math.max(range.start,Math.min(range.end,at));if(samples.has(at))return samples.get(at);
   if(!isCurrent()){cancelled=true;return null;}if(calls>=limit){exhausted=true;return null;}
@@ -2165,7 +2239,12 @@ async function opportunities(plan,point,{align,bodies,terrain,groundAt,sidewalks
   }
  }
  const partial=range.kind!=='instant'||exhausted||riseLimited||unknown||surfaceAttempted;
- return {solutions,partial,reason:exhausted||riseLimited?'budget-exhausted':unknown?'some-calculations-unknown':solutions.length?'geometric-opportunities':partial?'no-opportunity-found-in-sampled-range':'no-opportunity-at-fixed-time',evaluated:calls};
+ const result={solutions,partial,reason:exhausted||riseLimited?'budget-exhausted':unknown?'some-calculations-unknown':solutions.length?'geometric-opportunities':partial?'no-opportunity-found-in-sampled-range':'no-opportunity-at-fixed-time',evaluated:calls};
+ if(cache&&result.reason==='no-opportunity-found-in-sampled-range'&&isCurrent()&&cache===sampledMissScope&&cache===sampledMisses(plan,target,align,bodies)){
+  const {partial,reason,evaluated}=result;cache.misses.set(exactPoint,{partial,reason,evaluated});
+  while(cache.misses.size>2048)cache.misses.delete(cache.misses.keys().next().value);
+ }
+ return result;
 }
 async function inverseSeeds(plan,{bodies,isCurrent=()=>true,yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0))),groundHypothesesM,budget=2500}={}){
  const target=targetInput(plan.target),range=timeRange(plan),none=reason=>({seeds:[],partial:true,reason});
@@ -2823,6 +2902,22 @@ function* tileQueue(regions){const seen=new Set();for(const r of regions){const 
  const id=x+':'+y;if(seen.has(id))continue;seen.add(id);
  yield {id,bbox:[Math.max(-180,x*TILE),Math.max(-90,y*TILE),Math.min(180,(x+1)*TILE),Math.min(90,(y+1)*TILE)],regionId:r.id};
  }}}
+// Keep one ordered stream for all pages of the same search. A continuation
+// advances the unseen suffix instead of enumerating tiles it already visited.
+function prepareRegions(regions){
+ const requested=regionsFor(regions),iterator=tileQueue(requested),tiles=[];
+ let finished=false;
+ return {requested,*from(offset){
+  for(let index=Math.ceil(offset);;index++){
+   while(index>=tiles.length&&!finished){
+    const next=iterator.next();finished=!!next.done;
+    if(!finished)tiles.push(next.value);
+   }
+   if(index>=tiles.length)return;
+   yield [tiles[index],index+1];
+  }
+ }};
+}
 function sampleFeatures(features,regions,{spacingM=30,maxPoints=480,skipPoints=0,pointKinds}={}){
  const generationBudget=maxPoints+skipPoints;
  const areas=features.filter(f=>f.kind&&f.polygons.length),waters=features.filter(f=>f.water),rivers=features.filter(f=>['river','canal'].includes(f.tags.waterway)),buildings=features.filter(f=>f.building),groups=[],unknownGeometry=features.filter(f=>f.geometryIncomplete).map(f=>f.id);
@@ -3026,11 +3121,11 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
  if(!terrain)throw Error('terrain provider is required');
  const servers=endpoints||terrain.OVERPASS||[],cache=new Map(),heightCache=new Map(),nearbyCache=new Map();
  let endpointCursor=0,overpassRetryAfter=0,overpassNextRequest=0;
- async function load(plan,{regions=plan?.regions||plan?.searchRegions||[],isCurrent=()=>true,onProgress=()=>{},signal,deadline=Infinity,maxTiles:tileBudget=maxTiles,maxPoints:pointBudget=maxPoints,pointKinds,cursor,offset=0,retryFailed=true}={}){
+ async function load(plan,{regions=plan?.regions||plan?.searchRegions||[],isCurrent=()=>true,onProgress=()=>{},signal,deadline=Infinity,maxTiles:tileBudget=maxTiles,maxPoints:pointBudget=maxPoints,pointKinds,cursor,offset=0,retryFailed=true,regionSchedule=prepareRegions(regions)}={}){
   const wanted=pointKinds==null?null:new Set(pointKinds),pointKindsKey=wanted?JSON.stringify([...wanted].sort()):null;
   if(cursor&&typeof cursor==='object'&&'pointKindsKey'in cursor&&cursor.pointKindsKey!==pointKindsKey){cursor=null;offset=0;}
   offset=Math.max(0,Number(cursor?.offset??cursor??offset)||0);const retryTiles=Array.isArray(cursor?.retryTiles)?cursor.retryTiles:[],batchTiles=Array.isArray(cursor?.batchTiles)?cursor.batchTiles:null,pointOffset=Math.max(0,Number(cursor?.pointOffset)||0);
-  const requested=regionsFor(regions),started=Date.now(),current=()=>!signal?.aborted&&Date.now()<deadline&&providerCurrent()&&isCurrent(),controller=new AbortController();
+  const requested=regionSchedule.requested,started=Date.now(),current=()=>!signal?.aborted&&Date.now()<deadline&&providerCurrent()&&isCurrent(),controller=new AbortController();
   let timedOut=false;const cancel=()=>controller.abort(),timer=setInterval(()=>{if(!current())cancel();if(Date.now()-started>maxDurationMs){timedOut=true;cancel();}},100);signal?.addEventListener('abort',cancel,{once:true});
   const coverage={status:'partial',requestedRegions:requested,fetchedRegions:[],failedRegions:[],pendingRegions:[],missing:[],osmComplete:false,samplingComplete:false,heightComplete:false,visibilityAssessed:false,actualVisibilityGuaranteed:false,queryTileDegrees:TILE};
   const merged=new Map();let nextOffset=offset,hasPending=false;
@@ -3072,14 +3167,24 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
   }
   try{
    if(!requested.length)coverage.missing.push('no-search-regions');
-   let visited=0,used=0;const deferredRetries=[];
-   function* queue(){if(batchTiles){for(const tile of batchTiles)yield {...tile,page:true};return;}for(const tile of retryTiles)yield {...tile,retry:true};for(const tile of tileQueue(requested)){if(visited++<offset)continue;yield tile;}}
-   for(const tile of queue()){
+   let used=0;const deferredRetries=[];
+   function* queue(){
+    if(batchTiles){for(const tile of batchTiles)yield [{...tile,page:true}];return;}
+    for(const tile of retryTiles)yield [{...tile,retry:true}];
+    yield* regionSchedule.from(offset);
+   }
+   // The documented supplement uses an independent source and keeps the same
+   // position before dynamic points when both parts have arrived.
+   const documented=!cursor&&offset===0&&typeof loadViewpoints==='function'&&current()
+    ?Promise.resolve().then(()=>bounded(loadViewpoints(plan,{signal:controller.signal,isCurrent:current}),timeoutMs))
+     .then(data=>({points:publishedViewpoints(data,requested)})).catch(()=>({failed:true}))
+    :null;
+   for(const [tile,afterOffset] of queue()){
     if(!current()||controller.signal.aborted||used>=Math.max(1,tileBudget,batchTiles?.length||0)||used>0&&Date.now()-started>maxDurationMs*.55){coverage.pendingRegions.push(tile);hasPending=true;break;}
     // While Overpass is cooling down, a tile is left for the next page instead of failing, so one slow
     // answer does not turn the rest of a drained search into failed regions.
     if(!retryFailed&&!tile.retry&&!tile.page&&servers.length&&Date.now()<overpassRetryAfter&&!(cache.get(tile.id)&&Date.now()-cache.get(tile.id).at<86400000)){coverage.pendingRegions.push(tile);hasPending=true;coverage.retryAfterMs=overpassRetryAfter-Date.now();break;}
-    used++;if(!tile.retry&&!tile.page)nextOffset=visited;
+    used++;if(afterOffset!==undefined)nextOffset=afterOffset;
     try{const data=await acquire(tile);if(!current())break;coverage.fetchedRegions.push({...tile,timestamp:data.timestamp,endpoint:data.endpoint,cached:!!data.cached,version:data.version,fallback:!!data.fallback});for(const f of data.features)merged.set(f.id,f);}
     catch(e){coverage.failedRegions.push({...tile,reason:String(e.message||e)});}
     onProgress({phase:'places',fetched:coverage.fetchedRegions.length,failed:coverage.failedRegions.length,points:0});
@@ -3104,8 +3209,11 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
    // A small documented viewpoint supplement is independent of OSM availability.
    // Add once at the beginning; continuation pages only advance dynamic geometry.
    coverage.documentedViewpoints=0;
-   if(!cursor&&offset===0&&typeof loadViewpoints==='function'&&current()&&!controller.signal.aborted)try{const supplement=publishedViewpoints(await bounded(loadViewpoints(plan,{signal:controller.signal,isCurrent:current}),timeoutMs),requested);points.unshift(...supplement);
-   coverage.documentedViewpoints=supplement.length;}catch{coverage.missing.push('documented-viewpoints-unavailable');}
+   if(documented&&current()&&!controller.signal.aborted){
+    const supplement=await documented;
+    if(supplement.failed)coverage.missing.push('documented-viewpoints-unavailable');
+    else{points.unshift(...supplement.points);coverage.documentedViewpoints=supplement.points.length;}
+   }
    // Supplements are independent of the dynamic point cursor. Apply the same
    // requested kinds before their height/water reads too.
    if(wanted){
@@ -3115,6 +3223,11 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
    }
    // Query ground only for the sampled surfaces. GSI failures and sea sentinels
    // stay null; tileElevations() is deliberately not used (it maps failures to 0).
+   // Water uses vector tiles with DEM disabled. Start its reads together
+   // with the independent height samples and apply both to the original rows.
+   const waterLookup=points.length&&current()&&!controller.signal.aborted&&typeof terrain.waterAt==='function'
+    ?Promise.resolve().then(()=>bounded(terrain.waterAt(points,{fetchImpl:request,useDem:false}),timeoutMs+250)).catch(()=>null)
+    :null;
    terrain.resetBudget?.();
    let index=0;
    await Promise.all(Array.from({length:Math.min(4,points.length)},async()=>{while(index<points.length&&current()&&!controller.signal.aborted){const p=points[index++],k=key(p);let g=heightCache.get(k)||null;
@@ -3130,8 +3243,13 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
    if(!credits.some(c=>c.name==='Open-Meteo'))credits.push({name:'Open-Meteo',url:'https://open-meteo.com/en/docs/elevation-api'});}catch{/* 通信できない時は粗い標高なしで続ける */}
    // Water polygons in OSM already remove obvious water points. GSI supplies
    // additional evidence; unknown tiles do not turn into land or a global veto.
-   if(points.length&&current()&&!controller.signal.aborted&&typeof terrain.waterAt==='function')try{const water=await bounded(terrain.waterAt(points,{fetchImpl:request,useDem:false}),timeoutMs+250);
-   points.forEach((p,i)=>{p.sourceEvidence.water=water[i]===true?'water':water[i]===false?'land':'unknown';if(water[i]===true&&!p.nonTerrainStructure){p.excludedReason='water';p.standingSurfaceKnown=false;}});}catch{points.forEach(p=>{p.sourceEvidence.water='unknown';});}
+   if(waterLookup&&current()&&!controller.signal.aborted){
+    const water=await waterLookup;
+    points.forEach((p,i)=>{
+     p.sourceEvidence.water=water?.[i]===true?'water':water?.[i]===false?'land':'unknown';
+     if(water?.[i]===true&&!p.nonTerrainStructure){p.excludedReason='water';p.standingSurfaceKnown=false;}
+    });
+   }
    const kept=points.filter(p=>p.excludedReason!=='water');coverage.heightComplete=kept.every(p=>p.groundKnown&&p.standingSurfaceKnown);coverage.unknownSurfacePoints=kept.filter(p=>!p.standingSurfaceKnown).length;
    if(coverage.unknownSurfacePoints)coverage.missing.push('standing-surface-height');if(timedOut)coverage.missing.push('time-budget');if(!current())coverage.missing.push('cancelled');
    coverage.status=coverage.osmComplete&&coverage.samplingComplete&&coverage.heightComplete&&!coverage.incompleteGeometry.length&&!coverage.missing.length?'loaded':'partial';
@@ -3172,7 +3290,7 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
   const merged=[...new Map([...features,...extra].map(f=>[f.sourceId,f])).values()];
   const domain=movementDomain(seed,merged,{radiusM:reach});if(domain){entry.domains.set(domainKey,domain);if(entry.domains.size>4)entry.domains.delete(entry.domains.keys().next().value);}return domain;
  }
- return {load,surveyed,nearby,clear(){cache.clear();heightCache.clear();nearbyCache.clear();}};
+ return {load,surveyed,nearby,prepareRegions,clear(){cache.clear();heightCache.clear();nearbyCache.clear();}};
 }
 createPlaceProvider.parseElements=parseElements;
 createPlaceProvider.movementDomain=movementDomain;createPlaceProvider.movementPoint=movementPoint;
@@ -3278,10 +3396,12 @@ function standingMetadata(position,data,seed){
 // model key). Callers only read the outline.
 function memoOutlines(align){
  if(!align?.towerOutline||align.__memoOutlines)return align;
- const memo=new Map(),models=()=>globalThis.AstroNotesCityModels||null,ids=new WeakMap();let nextId=0;
- const modelKey=target=>{const m=models()?.[target?.id];if(!m)return 0;if(!ids.has(m))ids.set(m,++nextId);return ids.get(m);};
+ const memo=new Map(),ids=new WeakMap();let nextId=0;
+ const modelKey=model=>{if(!model)return 0;if(!ids.has(model))ids.set(model,++nextId);return ids.get(model);};
  const towerOutline=(observer,target,options={})=>{
-  const key=JSON.stringify([observer?.latitude,observer?.longitude,observer?.elevation,observer?.eyeM,target?.id,target?.latitude,target?.longitude,target?.groundM,target?.parts,target?.heightM,options,modelKey(target),!!globalThis.AstroNotesTowerModels,!!globalThis.AstroNotesCityModels]),
+  const city=globalThis.AstroNotesCityModels?.[target?.id],tower=globalThis.AstroNotesTowerModels?.[target?.id];
+  const key=JSON.stringify([observer?.latitude,observer?.longitude,observer?.elevation,observer?.eyeM,target?.id,target?.latitude,target?.longitude,target?.groundM,target?.parts,target?.heightM,options,
+   modelKey(city),modelKey(tower),root.AstroNotesAtmosphere?.targetK?.()]),
   now=Date.now(),hit=memo.get(key);
   if(hit&&now-hit.at<3000){memo.delete(key);memo.set(key,hit);return hit.value;}
   const value=align.towerOutline(observer,target,options);memo.set(key,{at:now,value});while(memo.size>32)memo.delete(memo.keys().next().value);return value;
@@ -3291,6 +3411,12 @@ function memoOutlines(align){
 function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=null,trees=null,staticTerrain=null,sidewalks=null,angularPrefilter=false,yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const align=memoOutlines(rawAlign);
  const visibilityCache=new Map(),targetLines=new Map();
+ let buildingScope=null;
+ const buildingMemoFor=key=>{
+  if(typeof key!=='string'||!key)return null;
+  if(buildingScope?.key!==key)buildingScope={key,reads:new Map()};
+  return buildingScope.reads;
+ };
  const upperQuality=async(observer,target,options)=>{
   const k=root.AstroNotesAtmosphere?.targetK?.()??7/6,weather=weatherKey();
   const result=await (TowerQuality?.check(observer,target,{...options,align,terrain,heights,trees,yieldTask,refractionK:k})
@@ -3303,23 +3429,31 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
   if(!ridgeScope||ridgeScope.key!==key){ridgeScope?.context.retire();ridgeScope={key,context:Composition.createRidgeContext()};}
   return ridgeScope.context.forOwner(current);
  };
- // Only the current point evaluation owns these reads. Its precheck and event
- // check may share a confirmed endpoint ray, never a sky ray or an unknown read.
+ // The precheck and event check share exact confirmed endpoint reads.
+ // Building rays that cross the same endpoint can also share complete
+ // classification within the search, even between duplicate standing points.
  // Endpoint readers derive altitude from endpoint height; the supplied altitude
  // is immaterial there. Bearing, foot height, model and weather still must match.
  async function targetRead(kind,observer,ray,options,read,usable){
-  const memo=options.targetReads,end=ray.endpoint;
+  const shared=kind==='buildings'?options.buildingReads:null;
+  const memo=shared||options.targetReads,end=ray.endpoint;
   if(!memo||!end||![end.latitude,end.longitude,end.elevation,ray.maxM].every(Number.isFinite))return read();
   const key=JSON.stringify([kind,observer.latitude,observer.longitude,observer.elevation,observer.eyeM??1.5,end.latitude,end.longitude,end.elevation,
    ray.azimuth,ray.maxM,ray.refractionK,ray.targetKey,kind==='trees'?ray.footM:null,!!options.skipTrees,!!options.preview,weatherKey()]);
   const city=root.AstroNotesCityModels?.[ray.targetKey],towers=root.AstroNotesTowerModels,hit=memo.get(key);
-  if(hit&&hit.city===city&&hit.towers===towers)return hit.value;
+  if(hit&&hit.city===city&&hit.towers===towers){if(shared){memo.delete(key);memo.set(key,hit);}return hit.value;}
   const value=await read();
-  if(options.isCurrent?.()!==false&&usable(value)&&city===root.AstroNotesCityModels?.[ray.targetKey]&&towers===root.AstroNotesTowerModels)memo.set(key,{city,towers,value});
+  if(options.isCurrent?.()!==false&&!options.signal?.aborted&&usable(value)&&city===root.AstroNotesCityModels?.[ray.targetKey]&&towers===root.AstroNotesTowerModels){
+   memo.set(key,{city,towers,value});
+   if(shared&&memo.size>1024)memo.delete(memo.keys().next().value);
+  }
   return value;
  }
+ // A model's boundary classification can be reused; it stays unconfirmed.
+ // A missing tile, network failure, or unread height may recover on retry.
  const heightTrace=(observer,ray,options)=>targetRead('buildings',observer,ray,options,
-  ()=>heights.trace(observer,ray,{isCurrent:options.isCurrent,skipTrees:!!options.skipTrees}),r=>r?.status==='clear'&&!r.partial);
+  ()=>heights.trace(observer,ray,{isCurrent:options.isCurrent,skipTrees:!!options.skipTrees}),r=>r?.status==='clear'&&!r.partial||
+   r?.status==='unknown'&&r.source==='plateau-grid'&&(r.reason==='near-building'||r.reason==='within-margin')&&Number.isFinite(r.hit?.distanceM));
  // Whether the place was surveyed as seeing this target (and not merely some other one).
  const surveyedFor=(place,target)=>!!target?.id&&Array.isArray(place?.surveyedTargets)&&place.surveyedTargets.includes(target.id);
  // What hides the lower part of the target on its line (2026-11-12, user: name it, not a distance).
@@ -3434,29 +3568,44 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
  }
  const weatherKey=()=>root.AstroNotesAtmosphere?.dataKey?.()??null;
  async function visibility(plan,solution,options={},eventSky){
+  if(options.isCurrent?.()===false||options.signal?.aborted)throw Error('candidate-cancelled');
   const obs=solution.observer,g=solution.geometry,at=solution.event.at,eye={...obs,elevation:obs.elevation+obs.eyeM};
-  const weather=weatherKey();
+  const weather=weatherKey(),city=root.AstroNotesCityModels?.[plan.target.id],towers=root.AstroNotesTowerModels;
   // Terrain tracing can yield while new atmosphere data are installed.
   const state=eventSky?.weather===weather?eventSky.state:bodies.state(plan.body,at,eye);
   if(eventSky&&eventSky.weather!==weather){eventSky.weather=weather;eventSky.state=state;}
   const target=solution.anchor||plan.target,distance=g.distanceKm*1000,k=root.AstroNotesAtmosphere?.targetK?.()??7/6;
   const stateKey=[state.azimuth,state.apparentAltitude,state.angularRadius,state.upperAltitude,state.lowerAltitude];
   const cacheKey=JSON.stringify([obs,at,plan.body,plan.target,plan.partId,target,g,plan.atmosphere,weather,stateKey,k]);
-  if(visibilityCache.has(cacheKey))return visibilityCache.get(cacheKey);
+  const matching=entry=>entry&&entry.city===city&&entry.towers===towers;
+  const current=()=>options.isCurrent?.()!==false&&!options.signal?.aborted&&weather===weatherKey()&&
+   city===root.AstroNotesCityModels?.[plan.target.id]&&towers===root.AstroNotesTowerModels;
+  const visible=visibilityCache.get(cacheKey);
+  if(matching(visible))return visible.value;
   const targetRay={azimuth:g.azimuth,altitude:g.angle,maxM:distance,endpoint:{...target,elevation:g.topM},footM:target.groundM,targetKey:plan.target.id,refractionK:k};
   // Events of one point share their line to the target's anchor; it decides before any sky line can.
-  const lineKey=JSON.stringify([obs.latitude,obs.longitude,obs.elevation,obs.eyeM,targetRay.endpoint.latitude,targetRay.endpoint.longitude,targetRay.endpoint.elevation,distance,k,plan.target.id]);
-  let line=targetLines.get(lineKey);
   // A surveyed place (place-provider.js): the survey stands for its sight line to the target, so buildings and trees are
   // not asked (an observation room's own walls would stop it); the ground still is, for the body beside the target.
   const surveyed=surveyedFor(obs,plan.target);
-  if(!line&&surveyed){line={tg:await terrainRay(obs,targetRay,options),tb:{status:'surveyed'}};targetLines.set(lineKey,line);}
-  if(!line){const tb=await buildingRay(obs,targetRay,options),tg=tb.status==='blocked'?{status:'not-needed'}:await terrainRay(obs,targetRay,options);line={tg,tb};targetLines.set(lineKey,line);while(targetLines.size>400)targetLines.delete(targetLines.keys().next().value);}
+  const lineKey=JSON.stringify([obs.latitude,obs.longitude,obs.elevation,obs.eyeM,targetRay.endpoint.latitude,targetRay.endpoint.longitude,targetRay.endpoint.elevation,
+   targetRay.azimuth,targetRay.altitude,targetRay.footM,distance,k,plan.target.id,surveyed,weather]);
+  const saved=targetLines.get(lineKey);
+  let line=matching(saved)?saved.value:null;
+  if(!line){
+   const tb=surveyed?{status:'surveyed'}:await buildingRay(obs,targetRay,options);
+   const tg=tb.status==='blocked'?{status:'not-needed'}:await terrainRay(obs,targetRay,options);
+   line={tg,tb};
+   // A missing tile or a read interrupted by a budget can recover on the next evaluation.
+   if(current()&&(tb.status==='blocked'||(tb.status==='model-clear'||surveyed)&&tg.status==='model-clear'&&!tg.missing&&!tg.partial)){
+    targetLines.set(lineKey,{city,towers,value:line});
+    while(targetLines.size>400)targetLines.delete(targetLines.keys().next().value);
+   }
+  }
   const {tg,tb}=line;
   if(!surveyed&&(tg.hit||tb.status==='blocked'))return {status:'blocked',target:{terrain:tg,buildings:tb},reason:'target-obstructed'};
   // An unconfirmed line to the target cannot make the event confirmed, whatever the sky lines show.
   if(!surveyed&&(tg.status!=='model-clear'||tb.status!=='model-clear'))return {status:'unknown',target:{terrain:tg,buildings:tb},rays:[],reason:'target-line-unconfirmed',treesModeled:false,actualVisibilityGuaranteed:false};
-  const outline=align.towerOutline?.(obs,plan.target,{eyeM:obs.eyeM}),outlineAvailable=!!(outline?.known&&!outline.schematic),polygons=outline?.polygons||[outline?.hitPoints||outline?.points||[]];
+  const outline=align.towerOutline?.(obs,plan.target,{eyeM:obs.eyeM,ringsOnly:true}),outlineAvailable=!!(outline?.known&&!outline.schematic),polygons=outline?.polygons||[outline?.hitPoints||outline?.points||[]];
   const projection=align.viewProjector(state.azimuth,state.apparentAltitude),unproject=align.viewUnprojector(state.azimuth,state.apparentAltitude);
   const projected=outlineAvailable?polygons.filter(r=>r.length>=3).map(r=>r.map(p=>projection(p[0],p[1]))).filter(r=>r.every(p=>p?.every(Number.isFinite))):[],knownOutline=outlineAvailable&&projected.length>0||!!plan.target.rim;
   // A mountain's shape is the terrain model itself: a ray it blocks is blocked, one it clears is clear.
@@ -3477,11 +3626,12 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
   const clear=rays.filter(r=>r.status==='model-clear').length,unknown=rays.filter(r=>r.status==='unknown').length;
   const result={status:!clear&&!unknown?'blocked':(surveyed||tg.status==='model-clear'&&tb.status==='model-clear')&&clear?'model-clear':'unknown',surveyed,
    target:{terrain:tg,buildings:tb},rays,visibleSamples:clear,unknownSamples:unknown,totalSamples:rays.length,shapeKnown:knownOutline,treesModeled:false,actualVisibilityGuaranteed:false,datumUncertainty:true};
-  if(result.status!=='unknown')visibilityCache.set(cacheKey,result);while(visibilityCache.size>150)visibilityCache.delete(visibilityCache.keys().next().value);
+  if(result.status!=='unknown'&&current())visibilityCache.set(cacheKey,{city,towers,value:result});
+  while(visibilityCache.size>150)visibilityCache.delete(visibilityCache.keys().next().value);
   return result;
  }
  async function evaluate(plan,point,data,options={}){
-  options={...options,targetReads:new Map(),upperReads:new Map()};
+  options={...options,targetReads:new Map(),upperReads:new Map(),buildingReads:buildingMemoFor(plan.requestKey)};
   const ridgeContext=options.isCurrent?.()===false?null:ridgeContextFor(plan.requestKey,options.isCurrent);
   if(point.access==='no'||point.access==='private')return {status:'excluded',recommend:false,reason:'access-restricted'};
   if(point.standingSurfaceKnown!==true||point.nonTerrainStructure&&![point.surfaceElevationM,point.surfaceAglM,point.surfaceHeightM].some(Number.isFinite))return {status:'unknown',recommend:false,reason:'standing-height-unknown'};
@@ -3509,7 +3659,11 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
    for(let step=0;Number.isFinite(top);step++){
     if(options.isCurrent?.()===false)throw Error('candidate-cancelled');
     const inv=geo.inverse(obs.latitude,obs.longitude,plan.target.latitude,plan.target.longitude);if(!(inv.km>0))break;
-    const line={azimuth:inv.azimuth,altitude:0,maxM:inv.km*1000,endpoint:{latitude:plan.target.latitude,longitude:plan.target.longitude,elevation:top},footM:plan.target.groundM,targetKey:plan.target.id,refractionK:k};
+    const maxM=inv.km*1000,eye=obs.elevation+obs.eyeM;
+    // Archived terrain follows the supplied altitude. Use the same parabolic
+    // ray to the target's tip as the buildings reader, including curvature.
+    const altitude=Math.atan2(top-eye-maxM*maxM/(2*R*k),maxM)/D;
+    const line={azimuth:inv.azimuth,altitude,maxM,endpoint:{latitude:plan.target.latitude,longitude:plan.target.longitude,elevation:top},footM:plan.target.groundM,targetKey:plan.target.id,refractionK:k};
     // Buildings and terrain first (local data); the trees' walk only for a line they leave open.
     const lineUnverified=pre=>({status:'unverified',recommend:false,heightUnknown:missingHeights(pre),nearBuilding:pre.reason==='near-building',obstacle:['trees','elevated-structure'].includes(pre.reason),reason:'target-line-unverified',partial:true});
     const pre=await heightTrace(obs,line,{...options,skipTrees:!!trees});
@@ -3605,7 +3759,7 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
   lastUnverified.target?.buildings?.status,lastUnverified.target?.buildings?.reason],rays:(lastUnverified.rays||[]).map(r=>r.intentionalTarget?'target':[r.status,r.terrain?.reason||r.terrain?.status,r.buildings?.reason||r.buildings?.status].join('/'))}:null,partial:solved.partial,
   reason:solved.reason,...(lastUnverified?.upperQuality?{upperQuality:lastUnverified.upperQuality}:{})};
  }
- return {evaluate,visibility:(plan,solution,options={})=>visibility(plan,solution,options),hiddenView,skylineView,clear:()=>{visibilityCache.clear();targetLines.clear();ridgeScope?.context.retire();ridgeScope=null;}};
+ return {evaluate,visibility:(plan,solution,options={})=>visibility(plan,solution,options),hiddenView,skylineView,clear:()=>{visibilityCache.clear();targetLines.clear();buildingScope=null;ridgeScope?.context.retire();ridgeScope=null;}};
 }
 Model.createGeneric=createGeneric;Model.standingMetadata=standingMetadata;Model.lensCheck=lensCheck;Model.photographability=photographability;Model.skyRange=skyRange;
 if(typeof module==='object'&&module.exports)module.exports={createGeneric,lensCheck,photographability,skyRange,angularDistance,standingMetadata};
@@ -3618,7 +3772,21 @@ const api=root.AstroNotesCandidateDiscovery||(typeof require==='function'?requir
 const Composition=root.AstroNotesCandidateComposition||(typeof require==='function'?require('./composition.js'):null);
 const allowedPoint=p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<85&&Math.abs(p.longitude)<=180;
 function requestKey(p){return JSON.stringify([p.owner,p.body,p.target,p.partId,p.limb,p.matchMode,p.profile,p.strict,p.composition,!!p.compositionInvalid,p.timeWindow,p.timeSpec||{kind:'day',at:api.day(p.at)},p.atmosphere,p.lens?.mode==='unspecified'?{mode:'unspecified'}:p.lens,p.extraTargets,
-p.requireAllTargets,p.includeRoads===true,...(p.overlapMembers?[p.overlapMembers]:[])]);}
+p.requireAllTargets,p.includeRoads===true,...(p.overlapMembers?[p.overlapMembers]:[]),...(p.pointNight?[{pointNight:true}]:[]),...(p.seedBand?[{seedBand:p.seedBand.key,...(p.seedBand.status?{status:p.seedBand.status,body:p.seedBand.body}:{})}]:[])]);}
+// 2026-11-26 trial（段階②）: 目標物が中心の地図から探す時は、逆算の種を重なる範囲（帯）の中だけにする。
+// 帯は1分ごとの [目標物から見た方位（子午線の収束を直した値）, 外端までの距離km, 半幅°, 対象の横幅の半分km]。
+// 対象の横幅は距離が近いほど大きく見えるので距離ごとに角度へ直し、種の半径ぶんの余裕も見る。
+function inSeedBand(band,seed){
+ const t=band.target,R=6371,rad=Math.PI/180,dLat=(seed.latitude-t.latitude)*rad,dLon=(seed.longitude-t.longitude)*rad,mean=(seed.latitude+t.latitude)/2*rad;
+ const x=dLon*Math.cos(mean)*R,y=dLat*R,dist=Math.hypot(x,y),bearing=(Math.atan2(x,y)/rad+360)%360,pad=Math.max(.05,Math.atan2((seed.radiusM||250)/1000,Math.max(dist,.05))/rad);
+ for(const [b,d,w,hw=0] of band.samples){const delta=Math.abs(((bearing-b+540)%360)-180),width=w+Math.atan(hw/Math.max(dist,.05))/rad;if(delta<=width+pad&&dist<=d+(seed.radiusM||250)/1000)return true;}
+ return false;
+}
+function bandSeeds(inverse,band){
+ if(!band||!Array.isArray(band.samples)||!inverse?.seeds)return inverse;
+ const seeds=inverse.seeds.filter(seed=>inSeedBand(band,seed));
+ return {...inverse,seeds,bandFiltered:inverse.seeds.length-seeds.length};
+}
 function regionsFor(seeds){
  const map=new Map(),size=.005;
  for(const seed of seeds||[]){
@@ -3641,7 +3809,7 @@ function regionsFor(seeds){
  return [...map.values()].sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
 }
 const placeKindsFor=plan=>new Set(['viewpoint','plaza','park','riverbank',...(plan.includeRoads===true?['sidewalk','road']:[])]);
-function createGenericSearch({provider,evaluate,bodies,prefilter=null,maxPointsPerBatch=40,maxDeferredPoints=384,inverseOptions={},now=()=>Date.now(),yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
+function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCandidate=()=>true,maxPointsPerBatch=40,maxDeferredPoints=384,inverseOptions={},now=()=>Date.now(),yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const sessions=new Map();
  const fresh=(key,inverse,lastResult=null)=>({key,regions:regionsFor(inverse?.seeds),inverse,lastResult,rows:[],queue:[],pointData:new Map(),pointDomains:new Map(),visitedDomains:new Set(),timeDeferred:new Set(),seen:new Set(),seenRows:new Set(),cursor:0,started:false,
  counts:{checked:0,unknown:0,blocked:0,noOverlap:0,unverified:0,heightUnknown:0,nearBuilding:0,obstacle:0,outsideFrame:0,mapRegions:0,mapPoints:0,
@@ -3670,6 +3838,10 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,maxPointsP
   };
   try{
   if(!wanted())return {cancelled:true};
+  // An applicable but unfinished/empty band must never become an unrestricted search.
+  if(plan.seedBand?.status&&plan.seedBand.status!=='ready')return {cancelled:true,reason:'seed-band-'+plan.seedBand.status};
+  if(plan.seedBand?.body&&plan.seedBand.body!==plan.body)return {cancelled:true,reason:'seed-band-body'};
+  if(plan.seedBand?.status==='ready'&&!plan.seedBand.samples.length){const empty=fresh(key,{seeds:[]});empty.started=true;empty.cursor=null;empty.lastResult=result(empty);sessions.set(key,empty);return empty.lastResult;}
   // A cancelled A job may still await shared IO when the user returns A→B→A.
   // Retire only the obsolete owner; an active same-key job still owns its queue.
   if(session?.busy&&session.current?.()===false){
@@ -3681,12 +3853,27 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,maxPointsP
   }
   if(session?.busy)return {cancelled:true,reason:'busy'};
   if(!session?.inverse){
-   await wait(bodies.ensure(plan.body));if(!wanted())return {cancelled:true};
-   onProgress({stage:'inverse',checked:0});
-   const inverse=await wait(root.AstroNotesTrialOverlap?.inverse?.(plan,p=>Composition.inverseSeeds(p,{bodies,isCurrent:wanted,yieldTask,...inverseOptions}))??Composition.inverseSeeds(plan,{bodies,isCurrent:wanted,yieldTask,...inverseOptions}));
-   if(!wanted())return {cancelled:true};
-   session=fresh(key,inverse);
-   sessions.set(key,session);while(sessions.size>4)sessions.delete(sessions.keys().next().value);
+   // Claim ownership before the first await so another caller with these
+   // conditions cannot start a second inverse solve.
+   const preparing=session??fresh(key,null);
+   preparing.busy=true;
+   preparing.current=wanted;
+   sessions.set(key,preparing);while(sessions.size>4)sessions.delete(sessions.keys().next().value);
+   const isOwner=()=>sessions.get(key)===preparing, ownsPreparation=()=>wanted()&&isOwner();
+   const stopped=()=>isOwner()?{cancelled:true}:{cancelled:true,reason:'stale-owner'};
+   try{
+    await wait(bodies.ensure(plan.body));if(!ownsPreparation())return stopped();
+    onProgress({stage:'inverse',checked:0});
+    const solve=p=>Composition.inverseSeeds(p,{bodies,isCurrent:ownsPreparation,yieldTask,...inverseOptions});
+    const inverse=bandSeeds(await wait(root.AstroNotesTrialOverlap?.inverse?.(plan,solve)??solve(plan)),plan.seedBand);
+    if(!ownsPreparation())return stopped();
+    session=fresh(key,inverse,preparing.lastResult);
+    // The page reload saved rows, but not the provider and evaluator queues.
+    // Keep the confirmed rows as the new pass regenerates work at its start.
+    if(more){session.rows=preparing.rows.slice();session.seenRows=new Set(preparing.seenRows);}
+    sessions.set(key,session);
+   }catch(error){if(!isOwner())return stopped();throw error;}
+   finally{preparing.busy=false;}
   }
   if(!more&&session.started)return {...result(session),cached:true};
   session.busy=true;session.current=wanted;let pendingPoint=null;
@@ -3733,7 +3920,8 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,maxPointsP
       session.mapChecked=true;}}
     onProgress({stage:'places',...session.counts});
     const cursor=retrySource?.cursor??session.cursor??0;
-    const data=await wait(provider.load(plan,{...providerOptions,regions:session.regions,cursor,isCurrent:wanted,onProgress,signal,deadline,retryFailed,pointKinds:placeKinds}));
+    session.regionSchedule??=provider.prepareRegions?.(session.regions);
+    const data=await wait(provider.load(plan,{...providerOptions,regions:session.regions,regionSchedule:session.regionSchedule,cursor,isCurrent:wanted,onProgress,signal,deadline,retryFailed,pointKinds:placeKinds}));
     if(!wanted()||data.cancelled)return {cancelled:true};
     const points=[...(data.points||[])];
     // Surveyed places of this target go in once, wherever the regions lie (place-provider.js surveyedViewpoints).
@@ -3794,6 +3982,8 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,maxPointsP
     const beforeRows=session.rows.length;
     for(const row of [tested,...tested.additionalCandidates||[]]){
      if(!row.recommend||!allowedPoint(row.place)||!Number.isFinite(row.event?.at))continue;
+     // The accepted event can occur at another time/position than its inverse seed.
+     if(!acceptCandidate(plan,row))continue;
      // Solving may move a park seed onto a road. Check the solved kind too.
      if(!kindAllowed(row,point.placeKind))continue;
      const range=Composition.timeRange(plan);if(!range||row.event.at<range.start||row.event.at>range.end)continue;
@@ -3857,7 +4047,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,maxPointsP
      pointLimit:Math.min(maxPointsPerBatch,maxEvaluations-checked),shouldPause:()=>places>=goal||(sessions.get(key)?.counts.checked||0)-initialChecked>=maxEvaluations,
      providerOptions:{maxTiles:2,maxPoints:48}});
     if(!external())return {cancelled:true};
-    if(next.cancelled){if(next.reason==='busy')return next;break;}
+    if(next.cancelled){if(next.reason==='busy'||next.reason==='stale-owner')return next;break;}
     if(retryWork){const retained=sessions.get(key)?.retryWork.get(retryWork.id);if(!retained||retained.attempts!==retryWork.attempts)retries.delete(retryWork.id);}
     page=next;places=countPlaces(page.rows);
     if(!page.canContinue)return page;
@@ -3915,11 +4105,15 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,maxPointsP
  }
  return {search,searchAll,searchRecommended,restart,cached:plan=>{const s=sessions.get(requestKey(plan));return s?.lastResult?{...s.lastResult,rows:s.lastResult.rows.slice(),cached:true}:null;},clear:()=>sessions.clear(),
   // A result kept across a page reload (iOS drops a backgrounded page). It only answers cached(); continuing searches afresh.
-  prime:(plan,saved)=>{const key=requestKey(plan);if(!saved||!Array.isArray(saved.rows)||saved.requestKey!==key||sessions.get(key)?.lastResult)return false;
-   sessions.set(key,{key,lastResult:{...saved,rows:saved.rows.slice(),cached:false}});while(sessions.size>4)sessions.delete(sessions.keys().next().value);return true;}};
+  prime:(plan,saved)=>{const key=requestKey(plan),existing=sessions.get(key);
+   if(!saved||!Array.isArray(saved.rows)||saved.requestKey!==key||existing?.lastResult||existing?.busy&&existing.current?.()!==false)return false;
+   const rows=saved.rows.slice(),session=fresh(key,null,{...saved,rows,cached:false});
+   session.rows=rows.slice();
+   session.seenRows=new Set(rows.map(row=>row?.id).filter(id=>id!=null));
+   sessions.set(key,session);while(sessions.size>4)sessions.delete(sessions.keys().next().value);return true;}};
 }
 api.requestKey=requestKey;api.regionsFor=regionsFor;api.createGenericSearch=createGenericSearch;
-if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFor,createGenericSearch};
+if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFor,createGenericSearch,bandSeeds};
 })(globalThis);
 
 /* Trial-only composition draft. Canvas picks the visible surface of the existing approximate drawing model; not surveyed geometry. */
@@ -3945,7 +4139,8 @@ function firstKeyboardPick(st,choose){
 function cancelEdit(st){config=structuredClone(st.beforeEdit||config);st.beforeEdit=null;st.active=st.dragging=false;st.invalid=false;st.error='';editing=null;notify();st.button.focus({preventScroll:true});}
 const statesList=new Set();
 function plan(s=current()){syncContext(s);return structuredClone(config);}
-function label(s=current()){syncContext(s);const c=config.composition;return c?`${selectedHeight(s,c)}・${c.limb==='upper'?'天体の上の縁':c.limb==='lower'?'天体の下の縁':'天体の中心'}`:null;}
+// The condition summary shows the committed selection. Draft feedback stays within the drawing.
+function label(s=current()){syncContext(s);const c=(editing?.beforeEdit??config).composition;return c?`${selectedHeight(s,c)}・${c.limb==='upper'?'天体の上の縁':c.limb==='lower'?'天体の下の縁':'天体の中心'}`:null;}
 function clear(){syncContext();config={composition:null,timeWindow:{kind:'none'},compositionInvalid:false,invalidDraft:null};editing=null;
  for(const st of statesList){st.beforeEdit=null;st.active=st.dragging=st.invalid=false;st.error='';}notify();}
 function capabilities(s,obs){
@@ -4842,8 +5037,8 @@ const dataTag=new URL(document.currentScript.src,location.href).searchParams.get
 const dataHashes={"candidate-viewpoints.json":"f9496da00f09be194ea770c3c7e851afd84f388fe5fa388922635e53c86950c5","candidate-surveyed-viewpoints.json":"04cdbec2b777e9e2725cca737e194efb8cfcab94544cedaa62f16ed9873187ff","candidate-terrain.json":"5c78165203510383eab45feb0e2195a06c6f4d8ec5f3e682db941ca705279779","candidate-buildings.json":"e4ec51ed732be60108959a7854cdd5ae8aab46a94aaa026f0d5094101e1f4c8a","building-heights/index.json":"77a390e9e8a76264d0aad3e53b60a8ed1f7efc4243abc39c1dd65e9d5994fb12","building-shapes/index.json":"0298fc54cd928ed403b637b456b0871fe984d3978a02961a40e89e07c7d6c10c","osm-places/index.json":"101f0c969fcfdf205b775f6dad761b00b99264fd4c6905a751da38de859a4bdc","candidate-surfaces.json":"de16ae6e56aa05a1d4a7d6d0fa8974a4373183f35e8282f412f7fbd7c637751f","candidate-sidewalks.json":"efc42ec01902232f52ec36e84808dc3400892d91c5ddf663d91ef34bb123e48a","candidate-label-addresses.json":"3919fc5e919863ba593174cdd805f860d41882938667055ab456b9abe33d869b","candidate-label-facilities.json":"ca92359defa9b765fe86db8bf5053cd5921182a39af1975b9324274615efdf53","candidate-towns/index.json":"5ef17e0a21bd0dbad7d4b7244b157cafa0205a07d0e088d1f1876c06435df1b1","visibility/tokyotower.json":"c84ac9ff18a62aa3441c6a7a099f94de7873e7a4c49e86c39cec7dd52d65fdc6","visibility/skytree.json":"014ae6629d51233b56fb73f8dcafdfd7df45a632070e08c030defeae75cb7630","visibility/tocho-building.json":"9d953e2b62591e2b67fafd7f841cfc8d4643ab945309bb2eb89f495e88c40458","visibility/shibuya-sky.json":"fb4c4990b1fcd55dac45d92a96cffc0062c0fb5dbaaedc14b31c466f2e3b6bc5","visibility/azabudai-hills.json":"ac28e1b2ec05a20d5e98159e19961428e2e137e70a33e1ad644c1f2c2a907a64","visibility/kabukicho-tower.json":"f237c33491c5643248c5a8e5acd40671b604b5cc559fe1f05440d4df7903c298","visibility/tower-terror.json":"8c7c0e667c8ee8699cfe44db094b40668a8596f36edd9e9558554451f07c037f","visibility/cinderella.json":"d8df5afa0b15b14d1ccfb448c4a035c3821f9f0b63f34895d6ac112dc9902201","visibility/tinkerbell.json":"4f8936733b89e0816c1146e71b1dd20f57f79e99020a1202f31fd52e005b50ac"};
 // The trial keeps no copy of this data: its page points at the production folder (build-preview.py).
 const dataBase=document.querySelector('meta[name="astronotes-data-base"]')?.content||'data/';
-async function readData(name,{signal,expectedHash=dataHashes[name],priority}={}){
- const r=await fetch(dataBase+name+'?v='+dataTag,{signal,priority});
+async function readData(name,{signal,expectedHash=dataHashes[name],version=dataTag,priority}={}){
+ const r=await fetch(dataBase+name+'?v='+version,{signal,priority});
  if(!r.ok)throw Error('data');
  const bytes=await r.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
  if(hash!==expectedHash)throw Error('data-version');
@@ -4858,7 +5053,11 @@ function loaded(name,options={}){
  return cachedData.get(name);
 }
 // Saved targets standing on a PLATEAU building take its shape on this page (見え方 and new places).
-const plateauShapes=globalThis.AstroNotesPlateauBuildings?.create({load:loaded,base:dataBase+'building-shapes/'})||null;globalThis.AstroNotesPlateauShapes=plateauShapes;
+const osmNamesHash=document.querySelector('meta[name="astronotes-osm-building-names"]')?.content;
+const plateauShapes=globalThis.AstroNotesPlateauBuildings?.create({
+ load:loaded,base:dataBase+'building-shapes/',
+ loadNames:osmNamesHash?()=>loaded('building-shapes/osm-names.json',{expectedHash:osmNamesHash,version:osmNamesHash}):null
+})||null;globalThis.AstroNotesPlateauShapes=plateauShapes;
 // The targets the app lists carry their PLATEAU shape, so the overlap list and registered places (calculation
 // workers) use it too; it is part of a pair's geometry key, so geometry made with the estimate is not reused.
 if(typeof globalThis.aimTargetList==='function'&&!globalThis.aimTargetList.plateauShapes){
@@ -4910,7 +5109,46 @@ AstroNotesCandidatePicker.configure({loadLabels,labelsSnapshot:()=>availableLabe
  geometryFrom:(...args)=>AstroNotesAlign.geometryFrom(...args),isMountain:t=>aimIsMountain(t),geometryKey:()=>AstroNotesAtmosphere.targetK(),
  placeContext:recordedPlaceContext,
  getScroller:()=>mainWorkspace()?.scroller(),getReturnScroll:()=>mainWorkspace()?.returnScroll?.(),
- onRendered:count=>mainWorkspace()?.restoreScroll(count),requestKey:p=>AstroNotesCandidateDiscovery.requestKey(p)});
+ onRendered(count){mainWorkspace()?.restoreScroll(count);globalThis.AstroNotesMapWorkspace?.refreshCandidatePins(true);
+  const toggle=document.getElementById('candidateMapToggle'),label=toggle?.querySelector('[data-candidate-map-label]');
+  if(!label)return;
+  const onMap=document.getElementById('skyMapView').hasAttribute('data-explore-sheet');
+  const text=onMap?'ピンに合わせる':toggle.getAttribute('aria-expanded')==='true'?'一覧に戻る':'地図';
+  if(label.textContent!==text)label.textContent=text;
+  if(onMap){toggle.removeAttribute('aria-expanded');toggle.setAttribute('aria-controls','skyMapCanvas');}
+  else if(toggle.getAttribute('aria-controls')==='skyMapCanvas'){toggle.removeAttribute('aria-controls');toggle.setAttribute('aria-expanded','false');}
+ },requestKey:p=>AstroNotesCandidateDiscovery.requestKey(p)});
+// Water and building decoders read different layers of the same GSI vector tile.
+// Reuse the successful bytes across those reads, without merging their evidence
+// or retaining failed requests. Bound this small buffer separately from decoded tile caches.
+function candidateVectorReader(fetchData,{maxBytes=8*1024*1024,maxTiles=64}={}){
+ const tiles=new Map();let bytes=0;
+ const forget=url=>{const item=tiles.get(url);if(item){bytes-=item.body?.byteLength||0;tiles.delete(url);}};
+ return async (url,options)=>{
+  if(typeof url!=='string'||!url.startsWith('https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/16/'))return fetchData(url,options);
+  const signal=options?.signal;
+  if(signal?.aborted)throw signal.reason??Error('candidate-cancelled');
+  const item=tiles.get(url);
+  if(item){
+   if(Date.now()<item.until){tiles.delete(url);tiles.set(url,item);return new Response(item.body,{status:item.status});}
+   forget(url);
+  }
+  const res=await fetchData(url,options);
+  if(res.status!==200&&res.status!==404||/no-store/i.test(res.headers.get('cache-control')||''))return res;
+  const body=res.status===200?await res.arrayBuffer():null;
+  if(signal?.aborted)throw signal.reason??Error('candidate-cancelled');
+  if((body?.byteLength||0)<=maxBytes){
+   forget(url);tiles.set(url,{body,status:res.status,until:Date.now()+300000});bytes+=body?.byteLength||0;
+   while(bytes>maxBytes||tiles.size>maxTiles)forget(tiles.keys().next().value);
+  }
+  return new Response(body,{status:res.status});
+ };
+}
+const candidateFetch=candidateVectorReader(fetch.bind(globalThis));
+function fetchBuildingTile(url){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+ return candidateFetch(url,{mode:'cors',signal:controller.signal}).finally(()=>clearTimeout(timer));
+}
 const live=AstroNotesCandidateTerrain.createLive({geo:AstroNotesTerrain,maxDurationMs:120000,lookAhead:true});
  // Ground under GSI footprints the height grid lacks: the 10 m DEM (a building's base, not a sight line) on its own
  // tile budget, so it never starves the sight-line terrain. A search step longer than 35 s no longer runs out of time.
@@ -4918,7 +5156,7 @@ const live=AstroNotesCandidateTerrain.createLive({geo:AstroNotesTerrain,maxDurat
 const groundPort={...AstroNotesTerrain,resetBudget:()=>live.resetBudget(),groundElevation:async(lat,lon,options={})=>{const r=await live.sample({latitude:lat,longitude:lon},options);return options.withSource?(Number.isFinite(r.height)?{elevation:r.height,source:r.layer}:null):r.height;}};
 // Places, woods and bridges from the bundled OSM extract (Overpass only if it cannot be read).
  const osmPlaces=globalThis.AstroNotesOsmPlaces?.create({load:loaded,base:dataBase+'osm-places/'})||null;
- const provider=AstroNotesCandidateDiscovery.createPlaceProvider({terrain:groundPort,fetchImpl:fetch.bind(globalThis),loadViewpoints:()=>loaded('candidate-viewpoints.json'),loadSurveyed:()=>loaded('candidate-surveyed-viewpoints.json'),places:osmPlaces});
+ const provider=AstroNotesCandidateDiscovery.createPlaceProvider({terrain:groundPort,fetchImpl:candidateFetch,loadViewpoints:()=>loaded('candidate-viewpoints.json'),loadSurveyed:()=>loaded('candidate-surveyed-viewpoints.json'),places:osmPlaces});
 let modelPromise=null,staticPromise=null,viewModelPromise=null;
 const staticTerrain=()=>staticPromise||=loaded('candidate-terrain.json').then(d=>d?AstroNotesCandidateTerrain.decode(d):null).catch(()=>null);
 // The composition's ground line comes from the search's own sight line to the target (2026-11-13): one calculation
@@ -4931,7 +5169,7 @@ let heightsModel=null;
 const treeGround=AstroNotesCandidateTerrain.createLive({geo:AstroNotesTerrain,maxTiles:200,maxDurationMs:120000,layers:[['dem',14]]});
 const treeHeights=globalThis.AstroNotesTreeHeights?.create({groundAt:p=>treeGround.sample(p).then(r=>r.height)})||null;
 const sharedHeights=()=>heightsModel||=AstroNotesCandidateHeights.create({base:dataBase+'building-heights/',loadIndex:()=>loaded('building-heights/index.json'),ownFootprint:key=>plateauShapes?.footprint(key)||null,ownFootprintVersion:key=>plateauShapes?.attachedTo(key)||null,
- obstacles:osmPlaces?(a,b)=>osmPlaces.obstaclesAlong(a,b):null,gsiAlong:(a,b)=>AstroNotesTerrain.gsiBuildingsAlong(a,b),groundAt:p=>footprintGround.sample(p).then(r=>r.height)});
+ obstacles:osmPlaces?(a,b)=>osmPlaces.obstaclesAlong(a,b):null,gsiAlong:(a,b)=>AstroNotesTerrain.gsiBuildingsAlong(a,b,{fetchImpl:fetchBuildingTile}),groundAt:p=>footprintGround.sample(p).then(r=>r.height)});
 // 見える場所の地図 (visibility-map.js). Built-in targets carry a map made beforehand (tools/build-visibility-maps.mjs);
 // a saved target's map is made on this device while searching (at most MAP_BUDGET_MS a search, to 20 km) and kept here.
 const MAP_BUDGET_MS=20000;
@@ -4947,9 +5185,17 @@ const visibilityMap=globalThis.AstroNotesVisibilityMap?.create({ground:mapGround
 const mapEligible=plan=>!!plan?.target&&!(plan.composition||plan.strict||plan.profile==='summit-contact'||plan.target.rim)&&(plan.target.parts||[]).some(p=>Number.isFinite(p.m));
 const prefilter=visibilityMap&&{
  async regions(plan,regions,{isCurrent,deadline=Infinity}){
-  if(!mapEligible(plan))return null;const t=plan.target,inv=(lat,lon)=>AstroNotesTerrain.inverse(t.latitude,t.longitude,lat,lon).azimuth;
-  const bearings=regions.flatMap(r=>{const [w,s,e,n]=r.bbox;return [inv((s+n)/2,(w+e)/2),inv(s,w),inv(s,e),inv(n,w),inv(n,e)];});
-  const m=await visibilityMap.ensure(t,bearings,{isCurrent,deadline:Math.min(deadline,Date.now()+MAP_BUDGET_MS)});if(!m?.levels?.length||!m.sectors.size)return null;
+  if(!mapEligible(plan))return null;
+  const t=plan.target,options={isCurrent,deadline:Math.min(deadline,Date.now()+MAP_BUDGET_MS)};
+  // A complete bundled or saved map needs no bearings derived from this day's regions.
+  let m=await visibilityMap.ensure(t,[],options);
+  if(!isCurrent()||!m?.levels?.length)return null;
+  if(m.sectors.size<360){
+   const inv=(lat,lon)=>AstroNotesTerrain.inverse(t.latitude,t.longitude,lat,lon).azimuth;
+   const bearings=regions.flatMap(({bbox:[w,s,e,n]})=>[inv((s+n)/2,(w+e)/2),inv(s,w),inv(s,e),inv(n,w),inv(n,e)]);
+   m=await visibilityMap.ensure(t,bearings,options);
+  }
+  if(!isCurrent()||!m?.sectors.size)return null;
   const need=AstroNotesVisibilityMap.needFor(m);
   return {regions:regions.filter(r=>!AstroNotesVisibilityMap.regionHidden(m,t,r.bbox,need)),context:{map:m,need}};
  },
@@ -5011,15 +5257,23 @@ AstroNotesCandidatePicker.skylineView=(observer,target,azimuths,current=stillHer
  return cachedPreview(JSON.stringify(['roof',...previewKey(observer,target,refractionK),azimuths]),current,isCurrent=>
   roofViewModel.skylineView(observer,target,azimuths,{isCurrent,refractionK}),rows=>rows?.every(row=>row.complete));
 };
-async function loadModel(){
- // The 3D band model is no longer loaded.
- if(!modelPromise)modelPromise=(async()=>{await AstroNotesAssets.ensureModels();const dem=await staticTerrain();
-  return AstroNotesCandidateModel.createGeneric({align:AstroNotesAlign,bodies:AstroNotesBodies,geo:AstroNotesTerrain,terrain:live,heights:sharedHeights(),trees:treeHeights,staticTerrain:dem,sidewalks:await loaded('candidate-sidewalks.json').catch(()=>null),angularPrefilter:true});
-  })().catch(e=>{modelPromise=null;throw e;});
+function loadModel(){
+ // These independent assets are shared with later points and search actions.
+ if(!modelPromise)modelPromise=Promise.all([
+  AstroNotesAssets.ensureModels(),
+  staticTerrain(),
+  loaded('candidate-sidewalks.json').catch(()=>null)
+ ]).then(([,dem,sidewalks])=>AstroNotesCandidateModel.createGeneric({
+  align:AstroNotesAlign,bodies:AstroNotesBodies,geo:AstroNotesTerrain,terrain:live,
+  heights:sharedHeights(),trees:treeHeights,staticTerrain:dem,sidewalks,angularPrefilter:true
+ })).catch(error=>{modelPromise=null;throw error;});
  return modelPromise;
 }
 let evaluationBudgetStarted=false;
-const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,evaluate:async(p,point,data,options)=>{const model=await loadModel();
+const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,acceptCandidate:(plan,row)=>{
+ if(!plan.pointNight)return true;const o=row.assumedObserver||row.place;if(!o)return false;
+ return AstroNotesShooting.nightAllowed(plan.body,row.event?.at,{...o,elevation:(o.elevation??0)+(o.eyeM??o.eyeHeightAGL??1.5)},AstroNotesBodies);
+},evaluate:async(p,point,data,options)=>{const model=await loadModel();
 if(plateauShapes&&String(p.target?.id||'').startsWith('fav:')&&!plateauShapes.attachedTo(p.target.id))await plateauShapes.prepare([p.target]).catch(()=>{});if(!options.isCurrent())throw Error('candidate-cancelled');
 if(!evaluationBudgetStarted){live.resetBudget();footprintGround.resetBudget();treeGround.resetBudget();
 evaluationBudgetStarted=true;}
@@ -5045,9 +5299,24 @@ function timeSpec(at){
  if(timeChoice==='window'){const start=AstroNotesCandidateDiscovery.day(at),ms=x=>{const [h,m]=x.split(':').map(Number);return (h*60+m)*60000;},a=ms(windowStart),b=ms(windowEnd);return {kind:'window',start:start+a,end:start+b+(b<a?86400000:0)};}
  return {kind:'day',at:AstroNotesCandidateDiscovery.day(at),timezone:'Asia/Tokyo'};
 }
+// Returning from an overnight candidate keeps the search on the original day.
+function overnightSearchFor(s){
+ return returnSearch&&s.candidateOpportunity?.id===returnSearch.rowId&&s.at===returnSearch.viewAt?returnSearch:null;
+}
+AstroNotesCandidatePicker.mapPinTimeKey=s=>{
+ if(timeChoice==='day')return 'day';
+ const timing=overnightSearchFor(s)?.plan.timeSpec??timeSpec(s.at);
+ return timing.kind==='instant'?'instant:'+timing.at:'window:'+timing.start+':'+timing.end;
+};
+// The map band is an explicit restriction for this target and celestial body.
+const mapBandScope=s=>s?.target&&globalThis.AstroNotesMapWorkspace?.centerMode()==='target'
+ ?JSON.stringify([auth?.loginId,s.body,s.target.id,s.target.latitude,s.target.longitude,s.partId]):null;
+let onlyMapBand=null;
 function snapshot(){
  if(typeof SkyMapUI==='undefined'||typeof auth==='undefined'||!auth||typeof screenAllowed!=='function'||!screenAllowed('skymap')||!screenAllowed('framing'))return null;
- const s=SkyMapUI.selectionState();if(!s?.target||!Number.isFinite(s.at))return null;
+ const s=SkyMapUI.selectionState(),bandScope=mapBandScope(s);
+ if(onlyMapBand!==bandScope)onlyMapBand=null;
+ if(!s?.target||!Number.isFinite(s.at))return null;
  const host=document.querySelector('#exploreScenePanel #aimLook'),view=host?._trialCompositionView;
  // The preview fills the same map-owned content width (max 780px); derive its dimensions without revealing or painting it.
  const W=mainWorkspace()?.previewWidth(),H=W?(host?._full&&host._fullH?Math.round(host._fullH):Math.round(Math.min(W>=640?620:440,W*(aimIsMountain(s.target)?.66:.9)))):null;
@@ -5058,11 +5327,14 @@ function snapshot(){
  // だけ確認」): no lens drops a place then, so the lens stays out of the search. Choosing a place sets the focal length and the
  // frame for its view; leaving the lens in the key would drop the found places on the way back.
  const searchLens=s.partId==='__whole'&&!extraTargets.length?{mode:'unspecified'}:lens;
- const selected={...s,authGeneration:mainWorkspace()?.epoch(),owner:auth.loginId,expected:context(s),atmosphere:air(),lens:searchLens,extraTargets,timeSpec:timeSpec(s.at),profile:typeof aimIsMountain==='function'&&aimIsMountain(s.target)?'summit-contact':'building-near',
-  ...(globalThis.AstroNotesTrialComposition?.plan(s)||{}),...(globalThis.AstroNotesTrialOverlap?.searchPlan?.(s)||{}),includeRoads};
+ const seedBand=onlyMapBand?globalThis.AstroNotesMapWorkspace?.searchBand?.(s):null;
+ const selected={...s,authGeneration:mainWorkspace()?.epoch(),owner:auth.loginId,expected:context(s),atmosphere:air(),lens:searchLens,extraTargets,timeSpec:timeSpec(s.at),pointNight:!AstroNotesBodies.definition(s.body)?.limbs,profile:typeof aimIsMountain==='function'&&aimIsMountain(s.target)?'summit-contact':'building-near',
+  ...(globalThis.AstroNotesTrialComposition?.plan(s)||{}),...(globalThis.AstroNotesTrialOverlap?.searchPlan?.(s)||{}),includeRoads,
+  // 地図の帯を指定した場合は、その範囲に探索の種を絞る。
+  ...(seedBand?{seedBand}:{})};
  // A next-day event in an overnight window does not change the search day.
- const overnight=returnSearch&&s.candidateOpportunity?.id===returnSearch.rowId&&s.at===returnSearch.viewAt?
-  {...selected,at:returnSearch.plan.at,timeSpec:returnSearch.plan.timeSpec}:null;
+ const previous=overnightSearchFor(s);
+ const overnight=previous?{...selected,at:previous.plan.at,timeSpec:previous.plan.timeSpec}:null;
  // The preview can change the focal length and pan to frame a candidate.
  // On return, keep those preview values out of the original search's identity.
  if(returnedSearchFrame&&mainWorkspace()?.active()){
@@ -5072,7 +5344,7 @@ function snapshot(){
   }
   returnedSearchFrame=null;
  }
- if(overnight&&key(overnight)===returnSearch.key)return overnight;
+ if(overnight&&key(overnight)===previous.key)return overnight;
  return selected;
 }
 const key=p=>p?AstroNotesCandidateDiscovery.requestKey(p):'';
@@ -5080,7 +5352,15 @@ const uiKey=p=>key(p)+'|'+(p?.authGeneration??'');
 AstroNotesCandidatePicker.captureSearchPlan=()=>{const plan=snapshot();return plan&&engine.cached(plan)?plan:null;};
 // 2026-11-25 ユーザー「別のAppに飛んで戻ると一覧に移動してる」「条件変わってないのに毎回検索始める」: iPhoneは裏へ回したページを
 // 捨てて読み直す。見つけた候補を持ち越し、読み直した後も同じ条件なら探し直さずに出す。
-AstroNotesCandidatePicker.exportSearch=plan=>{plan=plan||snapshot();const result=plan&&engine.cached(plan);return result?{key:key(plan),result}:null;};
+const pendingSourceCount=coverage=>coverage.retryPending??Number(!!coverage.loaded?.some(c=>c.failedRegions?.length||c.missing?.includes('time-budget')));
+AstroNotesCandidatePicker.exportSearch=plan=>{
+ plan=plan||snapshot();const result=plan&&engine.cached(plan);if(!result)return null;
+ // A page repeats the entire region list. Hundreds of such lists exceed
+ // the storage quota, while the provider cursor cannot be restored anyway.
+ const coverage={...result.coverage,retryPending:pendingSourceCount(result.coverage)};
+ delete coverage.loaded;
+ return {key:key(plan),result:{...result,coverage}};
+};
 AstroNotesCandidatePicker.importSearch=saved=>{const plan=snapshot();if(!plan||!saved||key(plan)!==saved.key||!engine.prime?.(plan,saved.result))return false;
  // The section for these conditions may already be on the page without results: build it again from the kept result.
  condition='';scheduleMount();return true;};
@@ -5206,7 +5486,8 @@ function keepCandidateFeedbackInView(status){
   const bar=document.querySelector('#skyMapView .sky-map-footer')?.getBoundingClientRect();
   const available=bar?.height?Math.min(innerHeight,bar.top):innerHeight;
   const overlap=feedback.getBoundingClientRect().bottom-available;
-  if(overlap>=0&&document.scrollingElement)document.scrollingElement.scrollTop+=overlap+12;
+  const scroller=mainWorkspace()?.scroller()||document.scrollingElement;
+  if(overlap>=0&&scroller)scroller.scrollTop+=overlap+12;
  });
 }
 function mount(){
@@ -5215,6 +5496,7 @@ function mount(){
  const p=snapshot(),id=uiKey(p),main=mainWorkspace();if(main&&homeCondition&&homeCondition!==id)main.reset();homeCondition=id;
  if(p)syncCandidateDate(AstroNotesCandidatePicker.mount(panel,p,{compact:!!main}),p);
  if(section?.isConnected&&condition===id){syncWorkspaceSection(panel);return;}
+ if(section&&condition!==id)globalThis.AstroNotesMapWorkspace?.invalidateCandidatePins?.();
  const detailsOpen=!!section?.querySelector('details')?.open,editing=section?.contains(document.activeElement)?document.activeElement.id:null;
  stop();run++;section?.remove();condition=id;section=document.createElement('section');section.id='additionalCandidateSearch';section.setAttribute('aria-label','撮影候補地点の探索');
  const status=document.createElement('div');status.className='tiny';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -5229,6 +5511,7 @@ function mount(){
  if(main){
   const range=document.createElement('span');range.className='candidate-query-range';
   range.textContent=timeChoice==='instant'?'選択した時刻':timeChoice==='window'?windowStart&&windowEnd?windowStart+'〜'+windowEnd:'時間帯を指定':'この日全体';
+  if(p?.seedBand)range.textContent+='・地図の帯';
   if(includeRoads)range.textContent+='・道路含む';
   summary.append(range);
  }
@@ -5241,6 +5524,12 @@ function mount(){
  input.type='time';input.required=true;input.id=id;input.value=value;input.style.minHeight='44px';
  input.onchange=()=>{returnSearch=null;if(id.endsWith('Start'))windowStart=input.value;else windowEnd=input.value;mount();};l.append(input);times.append(l);}evidence.append(times);mode.onchange=()=>{returnSearch=null;
  timeChoice=mode.value;mount();};
+ if(main&&globalThis.AstroNotesMapWorkspace?.centerMode()==='target'){
+  const bandLabel=document.createElement('label');bandLabel.className='remember';
+  const bandCheck=document.createElement('input');bandCheck.type='checkbox';bandCheck.id='candidateOnlyMapBand';bandCheck.checked=!!onlyMapBand;
+  bandLabel.append(bandCheck,'地図の帯の中だけ');evidence.append(bandLabel);
+  bandCheck.onchange=()=>{onlyMapBand=bandCheck.checked?mapBandScope(p):null;returnSearch=null;mount();};
+ }
  const roads=document.createElement('label');roads.className='remember';const roadCheck=document.createElement('input');roadCheck.type='checkbox';roadCheck.id='candidateIncludeRoads';roadCheck.checked=includeRoads;
  const roadLabel=document.createElement('span');roadLabel.textContent='道路などの地点も含める';roads.append(roadCheck,roadLabel);evidence.append(roads);
  roadCheck.onchange=()=>{includeRoads=roadCheck.checked;returnSearch=null;mount();};
@@ -5270,12 +5559,13 @@ function mount(){
   evidence.append(credits);section.append(button,status,visibleCredits,resultList,evidence);
  }
  panel.append(section);syncWorkspaceSection(panel);
- if(editing&&['candidateSearchMode','candidateSearchStart','candidateSearchEnd','candidateIncludeRoads'].includes(editing))section.querySelector('#'+editing)?.focus({preventScroll:true});
+ if(editing&&['candidateSearchMode','candidateSearchStart','candidateSearchEnd','candidateIncludeRoads','candidateOnlyMapBand'].includes(editing))section.querySelector('#'+editing)?.focus({preventScroll:true});
  const missingField=missingSearchTime();
- const valid=p&&AstroNotesBodies.definition(p.body)&&!p.compositionInvalid&&!missingField&&AstroNotesCandidateComposition.timeRange(p);
- button.disabled=!valid;
- status.textContent=missingField?(missingField.endsWith('Start')?'探索の開始時刻を入力してください。':'探索の終了時刻を入力してください。')
-  :!p?'天体・対象・日付を選んでください。':!valid?'指定した日時と構図を確認してください。':'';
+ const band=p?.seedBand;
+ const bandMessage=band&&(band.status==='pending'?'地図の帯を計算しています。':band.status==='error'?'地図の帯を取得できませんでした。「地図の帯の中だけ」を外すと候補を探せます。':!band.samples.length?'この日は地図に帯がありません。日付を変えるか、「地図の帯の中だけ」を外してください。':'');
+ const valid=p&&AstroNotesBodies.definition(p.body)&&!p.compositionInvalid&&!missingField&&!bandMessage&&AstroNotesCandidateComposition.timeRange(p);
+ status.textContent=bandMessage|| (missingField?(missingField.endsWith('Start')?'探索の開始時刻を入力してください。':'探索の終了時刻を入力してください。')
+  :!p?'天体・対象・日付を選んでください。':!valid?'指定した日時と構図を確認してください。':'');
  let continuation=false,hasRun=false,searching=false,failed=false,hasResults=false,items=new Map(),shown=null,publishedRows=0;
  const presentation=AstroNotesLibrary.gate();
  let labelsAttempt=null;
@@ -5287,6 +5577,7 @@ function mount(){
  };
  function renderAction(){
   button.dataset.state=searching?'searching':'idle';
+  button.toggleAttribute('data-candidate-started',hasRun);
   button.textContent=searching?'キャンセル':failed?'再試行':continuation?'続きを探す':hasRun?(main?'候補を探し直す':'もう一度確認'):main?'候補を探す':'ほかの候補地点を探す';
   button.disabled=!valid;resultList.setAttribute('aria-busy',String(searching));
   if(main){
@@ -5340,7 +5631,7 @@ function mount(){
     .catch(error=>globalThis.AstroNotesErrors?.note('candidates.town-address',error));
    hasResults=!!rows.length;publishedRows=result.rows.length;
    if(partial){visibleCredits.hidden=!hasResults;main?.reveal();return;}
-   const sourcePending=result.coverage.retryPending??Number(result.coverage.loaded?.some(c=>c.failedRegions?.length||c.missing?.includes('time-budget')));
+   const sourcePending=pendingSourceCount(result.coverage);
    const incomplete=!!result.stalled||interrupted||sourcePending>0;
    continuation=cancelled||interrupted||!!result.canContinue;failed=!cancelled&&incomplete;
    renderAction();visibleCredits.hidden=!rows.length&&!result.paused;
@@ -5355,7 +5646,9 @@ function mount(){
     :result.stalled?'情報の取得が進まないため、ここで停止しました。':interrupted?'取得できなかった範囲があります。'
     :result.pauseReason==='time-budget'?'時間内に確認しきれない地点が残っています。続きを探せます。'
     :result.paused?'未探索の範囲も、続きから探せます。':result.canContinue?'探索を再開できます。':'';
-   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':summaryText+next,!!main&&!!rows.length&&!cancelled&&!next);
+   const tryAnother=main&&!rows.length&&!sourcePending&&!interrupted&&!result.paused&&!result.canContinue?
+    (selected.seedBand?' 日付を変えるか、「地図の帯の中だけ」を外して探せます。':' 日付や検索範囲を変えると別の条件で探せます。'):'';
+   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':summaryText+(next?' '+next:'')+tryAnother,!!main&&!!rows.length&&!cancelled&&!next);
    const c=result.counts,unverifiedWhy=[c.nearBuilding?`立つ点のすぐ脇に建物${c.nearBuilding}`:'',c.heightUnknown?`建物の高さが分からない${c.heightUnknown}`:'',c.obstacle?`木・橋・高架${c.obstacle}`:''].filter(Boolean).join('・');
    resultNotes.textContent=`見通しを地形と建物で確かめられた地点だけを候補にしています。${c.checked}地点を確認：遮られる${c.blocked}、`
     +`見通しを確かめられない${c.unverified||0}${unverifiedWhy?`（うち${unverifiedWhy}）`:''}、重なりが見つからない${c.noOverlap||0}、構図に合わない${c.outsideFrame||0}、立つ高さが分からない${c.unknown}。`
@@ -5368,6 +5661,7 @@ function mount(){
  button.onclick=async()=>{
   const selected=snapshot();if(!selected)return;if(condition!==uiKey(selected)){mount();return;}
   if(!button.isConnected||!contextActive()||main&&!main.selectable())return;dateRefreshPending=false;main?.reveal();
+  if(!valid)return;
   if(searching){
    stop();const token=++run;hasSearched=false;continuation=true;failed=false;searching=false;
    setStatus('探索をキャンセルしました。続きから探せます。');renderAction();
@@ -5388,24 +5682,36 @@ function mount(){
   searching=true;failed=false;renderAction();
   visibleCredits.hidden=!hasResults;
   const label='撮影できる地域を計算しています…',updateProgress=showCandidateProgress(status,label,!!main);
-  let progressLabel=label,foundPlaces=0;
+  let progressLabel=label,foundPlaces=0,placesRevision=null,searchPlaces=[];
   const renderProgress=()=>updateProgress(foundPlaces?`新規${foundPlaces}か所 ・ ${progressLabel}`:progressLabel);
+  // A search may examine thousands of points. The record snapshot changes
+  // only when the shooting-place library is edited or synced.
+  const recordPlaces=()=>{
+   const api=globalThis.MyPlacesUI,revision=api?.discoveryRevision?.();
+   if(revision==null||revision!==placesRevision){searchPlaces=api?.savedPlaces?.()||[];placesRevision=revision;}
+   return searchPlaces;
+  };
   try{
    // The search asks this between every few calculations; rebuilding the page snapshot each time took about a quarter of
    // a phone's search time (2026-11-11). The run and the section are checked every time, the page conditions at most
    // every 250 ms (a change of conditions also restarts the search through mount()).
    let checkedAt=-Infinity,stillCurrent=true,offeredRows=publishedRows;
    const searchCurrent=()=>{if(token!==run||!node.isConnected)return false;const now=performance.now();if(now-checkedAt>=250){checkedAt=now;stillCurrent=current(token,selected,node);}return stillCurrent;};
+   // Download the evaluator's data while the search derives its regions and
+   // reads candidate places. Evaluation still awaits the complete model.
+   loadModel().catch(()=>{});
    const result=await engine.searchRecommended(selected,{more:resuming,signal,isCurrent:searchCurrent,
-   deprioritizePoints:()=>{const recorded=globalThis.MyPlacesUI?.savedPlaces?.()||[];return point=>AstroNotesCandidatePicker.fixedSurveyedInRecords?.(point,selected.target?.id,recorded)??false;},
-   countPlaces:rows=>AstroNotesCandidatePicker.countNewPlaces(rows,globalThis.MyPlacesUI?.savedPlaces?.()||[],availableLabels?.facilities),onPage:(page,places)=>{
+   deprioritizePoints:()=>{const recorded=recordPlaces();return point=>AstroNotesCandidatePicker.fixedSurveyedInRecords?.(point,selected.target?.id,recorded)??false;},
+   countPlaces:rows=>AstroNotesCandidatePicker.countNewPlaces(rows,recordPlaces(),availableLabels?.facilities),onPage:(page,places)=>{
     if(searchCurrent()&&Number.isFinite(places)&&places!==foundPlaces){foundPlaces=places;renderProgress();}
     if(page.rows?.length>offeredRows&&searchCurrent()){offeredRows=page.rows.length;present(page,selected,node,token,{partial:true}).catch(()=>{});}
    },onBatchStart:()=>{live.resetBudget();
    footprintGround.resetBudget();treeGround.resetBudget();evaluationBudgetStarted=false;},
-   onProgress:counts=>{if(!searchCurrent())return;
-    progressLabel=counts.stage==='inverse'?label:counts.stage==='evaluate'?'構図と見通しを確認中':'撮影場所の情報を取得中';
-    renderProgress();
+   onProgress:counts=>{
+    // Provider pages and their geometry checks alternate throughout one search.
+    // Keep the live announcement stable until a new candidate count arrives.
+    if(progressLabel!==label||counts.stage==='inverse'||!searchCurrent())return;
+    progressLabel='撮影候補を確認しています…';renderProgress();
    }});
    if(!current(token,selected,node))return;if(result.cancelled){failed=true;continuation=true;setStatus('候補の情報を取得できませんでした。');return;}
    await present(result,selected,node,token);
@@ -5415,9 +5721,18 @@ function mount(){
  if(main?.visible())globalThis.MyPlacesUI?.renderPickerPanel(panel);
  // Returning from another page can build the section before its place is back on the page (seen on wide screens):
  // show the cached results once it is attached, or they would be dropped as stale.
- const cached=p&&engine.cached(p);if(cached){main?.reveal();hasRun=true;hasSearched=true;const token=++run,node=section;let frames=0;
+ const cached=p&&engine.cached(p);if(cached){main?.reveal();hasRun=true;hasSearched=true;renderAction();const token=++run,node=section;let frames=0;
   const show=()=>{if(token!==run||node!==section)return;if(node.isConnected)present(cached,p,node,token).catch(()=>{});else if(++frames<300)requestAnimationFrame(show);};show();}
 }
+AstroNotesCandidatePicker.startMapSearch=()=>{
+ // The sheet can open before its deferred mount. Start the current plan, not a previous button.
+ mount();
+ const button=document.getElementById('candidateSearchAction');
+ if(!button?.isConnected)return false;
+ if(button.disabled)return snapshot()?.seedBand?.status!=='pending';
+ if(!button.hasAttribute('data-candidate-started'))button.click();
+ return button.isConnected&&button.hasAttribute('data-candidate-started');
+};
 let mountFrame=null;const scheduleMount=()=>{if(mountFrame===null)mountFrame=requestAnimationFrame(()=>{mountFrame=null;mount();});};
 const picker=document.getElementById('placeSheet');if(picker){new MutationObserver(scheduleMount).observe(picker,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','aria-selected']});picker.addEventListener('close',()=>{if(picker.open)return;
 if(mainWorkspace()){scheduleMount();return;}stop();run++;hasSearched=false;if(dateCalendar?.open)dateCalendar.close();AstroNotesCandidatePicker.suspend?.();section?.remove();section=null;condition='';});}
@@ -5439,6 +5754,7 @@ document.addEventListener('astronotes-candidate-date-change',event=>{
  if(button&&!button.disabled&&button.dataset.state!=='searching')button.click();},350);
 });
 document.addEventListener('astronotes-preview-leave',()=>{const button=document.getElementById('trialRecordSave');if(button)button.hidden=true;const dialog=document.getElementById('trialRecordSaveSheet');if(dialog?.open){dialog.restoreRecordFocus=false;dialog.close();}});
+document.addEventListener('astronotes-search-band-change',()=>{if(onlyMapBand)scheduleMount();});
 document.addEventListener('astronotes-search-state',scheduleMount);document.addEventListener('astronotes-composition-change',mount);mount();
 })();
 

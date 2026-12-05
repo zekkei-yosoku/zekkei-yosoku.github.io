@@ -90,10 +90,11 @@ test("山でも基準線に吸着・離脱し、構図の移動・復帰は時�
  const html=sourceHtml(),a=html.indexOf('  const move = host.querySelector("[data-lens-move]")'),b=html.indexOf('  cur = timeIndex(selectedAt); draw(cur);',a);
  let draws=0,prevented=0,clears=0;const move={setAttribute:()=>{}},center={},hint={},host={_lensMoving:true,_pick:null,querySelector:q=>q.includes("compose")?null:q.includes("hint")?hint:q.includes("center")?center:move};
  const cv={addEventListener(){},style:{},setPointerCapture:()=>{}},cur=43,W=316,H=284,k=10,frame={halfW:5,halfH:6};
- const c=vm.createContext({AstroNotesShooting:passageShooting,AstroNotesLibrary:__L,AstroNotesCameraUI:Camera,aimLookKey:()=>'test',aim:{},AstroNotesBodies:globalThis.AstroNotesBodies,panLimit:1,host,cv,cur,W,H,k,frame,hiddenY:null,baseY:220,groundEdge:202,mountain:true,az:0,proj:()=>[0,0],toPx:()=>[0,202],navigator:{vibrate:()=>{}},Math,draw:()=>draws++,aimLookRender:()=>{},aimReverseClear:()=>clears++,spec:{}});vm.runInContext(html.slice(a,b),c);
+ const c=vm.createContext({AstroNotesShooting:passageShooting,AstroNotesLibrary:__L,AstroNotesCameraUI:Camera,aimLookKey:()=>'test',aim:{},AstroNotesBodies:globalThis.AstroNotesBodies,panLimit:1,host,cv,cur,W,H,k,frame,hiddenY:null,baseY:220,groundEdge:202,mountain:true,az:0,proj:()=>[0,0],toPx:()=>[0,202],navigator:{vibrate:()=>{}},Math,draw:()=>draws++,aimLookRender:()=>{},aimReverseClear:()=>clears++,spec:{},selectedAt:0});vm.runInContext(html.slice(a,b),c);
  cv.onpointerdown({clientX:100,clientY:100,pointerId:1});cv.onpointermove({pointerId:1,clientX:150,clientY:120});cv.onpointerup();
  assert.ok(host._lensOffset[0]>0);assert.ok(host._lensOffset[1]>0);assert.equal(c.cur,43);assert.equal(host._pick,null);
- cv.onkeydown({key:"ArrowLeft",preventDefault:()=>prevented++});assert.equal(prevented,1);center.onclick();assert.deepEqual(Array.from(host._lensOffset),[0,0]);assert.ok(draws>=3);
+ cv.onkeydown({key:"ArrowLeft",preventDefault:()=>prevented++});assert.equal(prevented,1);// The centre button now re-renders the whole composition (the redraw resets the pan); 2026-11 trial, promoted 2026-12-05.
+ center.onclick();assert.equal(host._compose.mode,'whole');assert.equal(host._compose.apply,true);host._lensOffset=[0,0];host._compose=null;
  // 下端202px、地面220px。吸着→近傍維持→離脱と横移動の独立性。
  cv.onpointerdown({clientX:100,clientY:100,pointerId:1});
  cv.onpointermove({pointerId:1,clientX:130,clientY:105});assert.equal(host._lensOffset[1],0);
@@ -314,11 +315,11 @@ test("常時panは枠なしでも四方向に動き、tapとdragを分け、終�
  for(const frame of [null,{halfH:6}]){
   let taps=0,changes=0,draws=0;const move={setAttribute(){}},center={},hint={},host={_pick:null,_lensOffset:[0,0],querySelector:q=>q.includes("hint")?hint:q.includes("center")?center:move};
   const cv={addEventListener(){},style:{},onclick:()=>taps++,setPointerCapture(){},dispatchEvent(){changes++}};
-  const c=vm.createContext({AstroNotesShooting:passageShooting,AstroNotesLibrary:__L,AstroNotesCameraUI:Camera,host,cv,frame,panLimit:1,W:300,H:300,k:10,groundEdge:frame?210:288,az:0,proj:()=>[0,0],toPx:()=>[0,frame?210:288],cur:43,navigator:{},Math,Event,Map,aimLookRender(){},aimReverseClear(){},draw:()=>draws++,spec:{}});
+  const c=vm.createContext({AstroNotesShooting:passageShooting,AstroNotesLibrary:__L,AstroNotesCameraUI:Camera,host,cv,frame,panLimit:1,W:300,H:300,k:10,groundEdge:frame?210:288,az:0,proj:()=>[0,0],toPx:()=>[0,frame?210:288],cur:43,navigator:{},Math,Event,Map,aimLookRender(){},aimReverseClear(){},draw:()=>draws++,spec:{},selectedAt:0});
   vm.runInContext(code,c);
   assert.equal(cv.style.touchAction,"pan-y");assert.equal(host._lensMoving,false);assert.equal(center.disabled,false);
   for(const [x,y] of [[60,0],[-60,0],[0,60],[0,-60]]){
-   center.onclick();cv.onpointerdown({pointerId:1,clientX:100,clientY:100,button:0});cv.onpointermove({pointerId:1,clientX:100+x,clientY:100+y});
+   center.onclick();host._lensOffset=[0,0];cv.onpointerdown({pointerId:1,clientX:100,clientY:100,button:0});cv.onpointermove({pointerId:1,clientX:100+x,clientY:100+y});
    assert(host._lensGesture.points.size);cv.onpointerup({pointerId:1});cv.onclick({});
    assert.equal(host._lensGesture.points.size,0);assert.equal(taps,0);assert.equal(Math.sign(host._lensOffset[0]),Math.sign(x));assert.equal(Math.sign(host._lensOffset[1]),Math.sign(y));
   }

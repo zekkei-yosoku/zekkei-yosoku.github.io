@@ -171,7 +171,7 @@ let resetAimCalSwipe = () => {};
    if(figure)figure.after(lens);if(share&&frameInfo){frameInfo.append(share);frameInfo.classList.add('has-share');}
    const info=look.querySelector('[data-lens-info]');if(info)content.append(info);
    const compose=document.createElement('div');compose.className='preview-compose';compose.hidden=true;(figure||lens).append(compose);
-   if(center){center.className='preview-center';center.hidden=false;center.setAttribute('aria-label','構図を中央に戻す');center.title='中央に戻す';
+   if(center){center.className='preview-center';center.hidden=false;center.setAttribute('aria-label','対象がちょうどよく収まる大きさにする');center.title='対象に合わせる';
    center.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M12 7v10M7 12h10"/><circle cx="12" cy="12" r="3"/></svg>';tools.append(center);
    }const composeToggle=look.querySelector("[data-lens-compose]");if(composeToggle){composeToggle.className="preview-compose-toggle";composeToggle.hidden=false;(look.querySelector(".aim-look-figure")||tools).append(composeToggle);}
    // The figure pans directly; its sole icon returns the composition to the center.
@@ -257,7 +257,7 @@ document.getElementById('skyMapBody').hidden=true;   // 地図の欄の CSS が 
  const select=(source,id)=>{source.value=id;source.dispatchEvent(new Event('change',{bubbles:true}));};
  window.AstroTargetPicker=AstroNotesTargetUI.mount({address:async p=>(await nearName(p.latitude,p.longitude)).area,categoryOf:targetCategoryOf,categoryList:targetCategoryList,isUserCategory:c=>!TARGET_FIXED_CATEGORIES.includes(c),editCategory:editTargetCategory,owner:()=>auth?.token,
  targets:aimTargetList,favorites:()=>favorites,favorite:id=>favorites.find(f=>f.id===id),describe:targetLocationLabel,createMap:createMapView,wireSearch:wireSearchBox,show:showSheet,elevation:aimElevation,persist:persistTargetDraft,
-  refresh:()=>{aimFillSelects();SkyMapUI?.refreshTargets?.();},select,center:source=>source.id==='skyMapTarget'?SkyMapUI?.snapshot?.()?.target||place:aim.target||aimFromPoint()||place});
+  refresh:()=>{aimFillSelects();SkyMapUI?.refreshTargets?.();},select,center:source=>source?.id==='skyMapTarget'?SkyMapUI?.snapshot?.()?.target||place:aim.target||aimFromPoint()||place});
  const sync=()=>{picker.setAttribute('aria-label',`対象：${aimSource.selectedOptions[0]?.textContent||'読み込み中'}、選択を開く`);picker.disabled=aimSource.disabled||!aimSource.options.length;};
  picker.onclick=()=>AstroTargetPicker.open(aimSource,null,picker);
  const skySource=$('skyMapTarget'),skyButton=document.createElement('button');skyButton.type='button';skyButton.id='skyMapTargetOpen';skyButton.className='condition-choice';
@@ -270,7 +270,12 @@ document.getElementById('skyMapBody').hidden=true;   // 地図の欄の CSS が 
  skySource.after(skyButton);
  // 複数選択は既存の複数モードを使う。先頭が主の対象。地図で置いた対象も外せるよう一覧に出す。
  const openSkyTargets=()=>{
-  const current=SkyMapUI?.selectionState?.()?.target,placed=current?.id==='custom'?[current]:[],choices=()=>[...placed,...aimTargetList().filter(t=>t.id!=='custom'&&(t.parts||[]).length)];
+  const current=SkyMapUI?.selectionState?.()?.target;
+  const choices=()=>{
+   // 地図で置いた対象は「重ねる対象」から外れても、追加対象として一覧に出す。
+   const placed=SkyMapUI?.workspaceHost?.()?.session.customTarget;
+   return [...(placed?[placed]:[]),...aimTargetList().filter(t=>t.id!=='custom'&&(t.parts||[]).length)];
+  };
   const selected=current?[current,...aimSceneExtraTargets(current.id)]:[];
   AstroTargetPicker.open(skySource,null,skyButton,{multiple:true,selected,getTargets:choices,keepCustom:true,doneLabel:'選択を適用',onDone:(targets,drafts)=>{
    for(const draft of drafts)persistTargetDraft(draft);if(drafts.length){aimFillSelects();SkyMapUI?.refreshTargets?.();}
