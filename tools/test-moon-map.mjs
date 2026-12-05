@@ -8,7 +8,7 @@ import {performance} from 'node:perf_hooks';
 const require=createRequire(import.meta.url);
 const A=require('../astronotes-astro.js');
 const R=require('../astronotes-routes.js');
-const P=require('../experiments/moon-map/astronotes-plane.js');
+const P=require('../astronotes-plane.js');
 const DEG=Math.PI/180;
 const realAt=Date.parse('2026-11-24T17:00:00+09:00');
 const observer={latitude:35.6,longitude:139.8,groundM:50,eyeHeightAGL:1.5};
@@ -30,7 +30,7 @@ function crossingPath(obs,moon,widthKm=0.5){
 }
 function syntheticEngine(moon){
   const scope={AstroNotesAstro:{...A,moonDirection:()=>({...moon})},AstroNotesRoutes:R,module:{exports:{}}};
-  vm.runInNewContext(readFileSync(new URL('../experiments/moon-map/astronotes-plane.js',import.meta.url),'utf8'),scope);
+  vm.runInNewContext(readFileSync(new URL('../astronotes-plane.js',import.meta.url),'utf8'),scope);
   return scope.module.exports;
 }
 
@@ -124,17 +124,17 @@ test('inverse terrain correction moves the band and invalid data cannot become s
 test('legacy deck floors and explicit lens AGL give equal daily crossings without an extra 1.5m',()=>{
   const day=Date.parse('2026-11-24T00:00:00+09:00');
   const spot={id:'x',name:'test',latitude:35.313,longitude:139.8108,elevationM:0};
-  const paths=P.pathsFor('north',{landing:true});
+  const paths=P.pathsFor('dnfi1',{landing:true});
   const legacy=P.rankSpots(day,paths,[{...spot,deckM:150}],{limit:1})[0];
   const explicit=P.rankSpots(day,paths,[{...spot,eyeHeightAGL:151.5}],{limit:1})[0];
   assert.ok(legacy&&explicit);assert.deepEqual(legacy.crossings,explicit.crossings);
 });
 
 test('ribbon seeds are unverified, bounded in count, and retain linked center/limb topology',()=>{
-  const paths=P.pathsFor('north',{landing:true,takeoff:true});
+  const paths=P.pathsFor('dnfi1',{landing:true,takeoff:true});
   const r=P.groundRibbonSeedsAt(realAt,paths,{stepKm:2,capSteps:8});
   assert.equal(r.status,'seed');assert.equal(r.terrainVerified,false);
-  assert.ok(r.seeds.length>50&&r.seeds.length<=400,`${r.seeds.length}`);
+  assert.ok(r.seeds.length>50&&r.seeds.length<=1500,`${r.seeds.length}`);
   const ids=new Set(r.seeds.map(s=>s.id));assert.equal(ids.size,r.seeds.length);
   for(const ribbon of r.ribbons){
     for(const section of ribbon.sections)for(const id of Object.values(section))assert.ok(ids.has(id));
@@ -161,8 +161,8 @@ test('seed topology preserves bends, subdivides sparse segments, and never bridg
   }
   const missing=P.groundRibbonSeedsAt(realAt,[{...route,points:[points[0],null,points[2]]}]);
   assert.equal(missing.ribbons.length,0);assert.deepEqual(missing.invalidPathIds,['curve']);
-  const paths=P.pathsFor('north',{landing:true,takeoff:true});
-  assert.ok(paths.every(p=>p.airportId==='RJTT'&&p.altitudeDatum==='MSL'&&p.model==='representative'));
+  const paths=P.pathsFor('dnfi1',{landing:true,takeoff:true});
+  assert.ok(paths.every(p=>p.airportId==='RJTT'&&p.altitudeDatum==='MSL'&&['procedure','representative'].includes(p.model)));
   assert.ok(paths.every(p=>p.flightOrder===(p.kind==='landing'?-1:1)));
 });
 
@@ -180,7 +180,7 @@ test('2000 surface samples have finite bounded work and leave inputs untouched',
 test('every operation uses the published procedures for its arrivals and departures',()=>{
  // Load the trial routes with the trial engine, as the browser does (globals, not the production require path).
  const context=vm.createContext({});
- for(const file of ['../astronotes-astro.js','../experiments/moon-map/astronotes-routes.js','../experiments/moon-map/astronotes-plane.js'])
+ for(const file of ['../astronotes-astro.js','../astronotes-routes.js','../astronotes-plane.js'])
   vm.runInContext(readFileSync(new URL(file,import.meta.url),'utf8'),context);
  const plane=context.AstroNotesPlane,paths=plane.pathsFor('dsfi2',{landing:true,takeoff:true});
  const byId=Object.fromEntries(paths.map(p=>[p.id,p]));

@@ -1,6 +1,5 @@
 import {$} from '../../ui/presentation-helpers.js';
 import {store} from '../../app/browser-state.js';
-import {inheritedPoint} from '../places/controller.js';
 import {createMapView} from '../../ui/map/picker.js';
 import {issApply,issPick} from './controller.js';
 // ---------------------------------------------------------------- 人工衛星（旧 ISS の月面通過）
@@ -10,13 +9,13 @@ import {issApply,issPick} from './controller.js';
 // 7日先まで出し、3日より先には「目安」と付ける。
 // 2026-10-21 ユーザー「ISSを衛星を探す系のページにしたい」。ISS 専用だったのは取ってくる衛星番号だけなので、
 // 衛星を選べるようにし、空を横切る「通過」の表示を足した。道・権限ID・保存キー（sorami.iss*）は互換のため変えない。
+const ISS_DEFAULT_AREA = { latitude: 35.6812, longitude: 139.7671, name: "東京" };
 const ISS_PRESETS = [[25544, "ISS（国際宇宙ステーション）"], [48274, "天宮（中国の宇宙ステーション）"], [20580, "ハッブル宇宙望遠鏡"]];
 const iss = { body: "moon", rangeKm: 150, sat: null, tle: null, result: [], pick: 0, seq: AstroNotesLibrary.gate(), wired: false,
-              from: null,   // 探す範囲の中心。null ならAstroNotesの地点を引き継ぐ（ねらうと同じ。2026-10-01）
-              tab: "pass", catnr: Number(store.get("sorami.issSat", 25544)) || 25544,
+              from: null,   // 探索エリアの中心はこの地図で選ぶ。
+              catnr: Number(store.get("sorami.issSat", 25544)) || 25544,
               extra: store.get("sorami.issSatExtra", null),   // 「衛星を選ぶ」で選んだ、よく見る3機以外の衛星 { catnr, name（CelesTrak の名前） }
-              names: null,   // 番号→{ ja, en, alias }（data/satellite-names-ja.json）
-              passes: [], passPick: 0, showAll: false, track: [] };
+              names: null }; // 番号→{ ja, en, alias }（data/satellite-names-ja.json）
 /// 選んでいる衛星の呼び名
 function issSatName() {
   const p = ISS_PRESETS.find(([n]) => n === iss.catnr);
@@ -35,16 +34,13 @@ function issRenderSatCard() {
   $("issSatSub").textContent = [p || w ? en : "", `衛星番号 ${iss.catnr}`].filter(Boolean).join(" ・ ");
 }
 /// ISS の探す範囲の中心。替えていなければAstroNotesの地点。**観測地点ではない**（立つ場所は回ごとに帯の中から選ぶ）
-function issFromPoint() { return iss.from || inheritedPoint(); }
+function issFromPoint() { return iss.from || ISS_DEFAULT_AREA; }
 function issSetFrom(p) {
-  iss.from = p ? { name: p.name, subtitle: p.subtitle || "", latitude: p.latitude, longitude: p.longitude } : null;
-  // 地図も新しい中心へ（帯はその近くに出る）
-  const P = issFromPoint();
-  IssMap.open({ latitude: P.latitude, longitude: P.longitude }, iss.tab === "pass" ? 5 : 8);
+  iss.from = p ? { name: "地図の中心", latitude: p.latitude, longitude: p.longitude } : null;
   // 「今夜見える」は前の地点で解いたものなので消す
   issPick.visSeq.cancel(); issPick.visible = null;
   issApply();
 }
-const IssMap = createMapView({ canvas: "issCanvas", zoomIn: "issIn", zoomOut: "issOut" });
+const IssMap = createMapView({ canvas: "issCanvas", zoomIn: "issIn", zoomOut: "issOut", minTileZoom: 2, minViewZoom: 0 });
 
 export {ISS_PRESETS,IssMap,iss,issFromPoint,issRenderSatCard,issSatName,issSetFrom};

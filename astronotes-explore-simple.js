@@ -139,19 +139,19 @@ const stamp=plan.stamp,baseStamp=plan.baseStamp,snapshot=plan.snapshot,invalidat
 function placePins(){const row=$('skyMapShareRow'),all=[...document.querySelectorAll('#shootingPins')],t=all.find(x=>x.parentNode!==row)||all[0];if(!t)return;for(const x of all)if(x!==t)x.remove();if(layout.mounted){if(row&&t.parentNode!==row)row.prepend(t);
 }else{const head=$('mySkyPlaces')?.querySelector('.my-head');if(head&&t.parentNode!==head)head.append(t);}}
 new MutationObserver(()=>{if(layout.mounted)placePins();}).observe(mapView,{childList:true,subtree:true});
-function conditionText(s){
+function conditionText(s,composition){
  const body=AstroNotesBodies.definition(s?.body)?.name||'天体を選ぶ',target=s?.target?.name||'対象を選ぶ',extras=s?.target?aimSceneExtraTargets(s.target.id).length:0;
  const part=s?.target?.parts?.find(p=>p.id===s.partId)||s?.target?.parts?.[0];
  const alignment=s?.matchMode==='overlap'?(s.partId&&s.partId!=='__whole'?(part?.name||'指定位置')+'を通過':'全体に重なる'):s?.partId==='__whole'?(s.target?.wholeLabel||'建物全体に重なる'):`${part?.name||'対象'}・${AstroNotesAlign.limbById(s?.limb||'center').name}`;
  const height=s?.observer?$('skyMapObserverSummary')?.textContent?.trim().replace(/^高さ\s*[:：]?\s*/,''):'';
  return {title:body+' × '+target+(extras?'ほか'+extras+'件':''),
  detail:(s?.observer?.name||'撮影地点を選ぶ')+(height?' · '+height:'')+(s?.target?' · '+(s.candidateOpportunity?.at===s.at&&s.candidateOpportunity?.targetId===s.target?.id&&s.candidateOpportunity?.relation==='near'?'候補の時刻':globalThis.AstroNotesTrialOverlap?.label?.(s)||
- globalThis.AstroNotesTrialComposition?.label?.(s)||alignment):'')};
+ composition||alignment):'')};
 }
 function updateConditions(){
- if(!layout.mounted||!layout.conditions)return;const s=SkyMapUI.selectionState(),text=conditionText(s);
+ if(!layout.mounted||!layout.conditions)return;const s=SkyMapUI.selectionState(),composition=globalThis.AstroNotesTrialComposition?.label?.(s),text=conditionText(s,composition);
  for(const [id,value] of [['exploreConditionTitle',text.title],['exploreConditionDetail',text.detail]])if($(id).textContent!==value)$(id).textContent=value;
- const composition=globalThis.AstroNotesTrialComposition?.label?.(s),selection=$('exploreCompositionSelection');
+ const selection=$('exploreCompositionSelection');
  if(selection){selection.hidden=!composition;const value=composition?'図で指定：'+composition:'';if($('exploreCompositionLabel').textContent!==value)$('exploreCompositionLabel').textContent=value;}
  syncWorkspace();const confirm=$('exploreShowResult');confirm.disabled=false;
  if(!confirm.firstElementChild)confirm.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>検索</span>';
@@ -184,13 +184,17 @@ function menu(){
 }
 
 let resultRequested=false,selectionPending=false,flowOwner=null,flowGeneration=null,previewBackEpoch=AstroNotesLibrary.gate();
+// 地図が既定で、撮影条件の編集と撮影候補のシートは地図の上に開く。
+// 見え方は来た所へ戻る（地図のカードから開いたら地図へ）。ユーザー「一旦この方向でトライアル反映まで進めて」
+let searchOpen=false,previewFrom='map',dropdownOpen=false,sheetScrollBeforeEdit=0;
+// 2026-11-26 trial（段階②）: 目標物が中心の地図の「新しい地点を探す」「一覧」は、撮影地点を探すを地図の上の下部シート（sheet）で開く。
 let searchRoot=null,candidatePanelHome=null,searchStarted=false,returnIntent=null,pendingScroll=null;
 let pendingCompositionSearch=null;
 // 2026-11-11 ユーザー「探すへ戻るのボタンの形状と配置場所」「見え方に入ったらなんの条件の見え方なのかがわからない」
 // 「重ねる天体とかの条件が気軽に変えられない」: 見え方でも条件の欄をたたんで先頭に残し（何×何・撮影地点・重ね方）、
-// 戻るは丸い枠なしの ＜ だけにしてその左端に置く（2026-11-11 ユーザー「戻るボタンがなんかダサい」→「丸をやめて ＜ だけ」）。条件を開けば、その場で天体・対象・重ね方を変えられる。
-const candidateBack=node('button',{id:'exploreBackToCandidates',type:'button',className:'explore-back',hidden:true});
-candidateBack.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// 左端の戻るは共通の山形と「戻る」の表記。条件は見え方の画面でも変更できる。
+const candidateBack=node('button',{id:'exploreBackToCandidates',type:'button',className:'explore-back',hidden:true},'戻る');
+candidateBack.dataset.backControl='';
 // Inside the summary: a click goes back and never toggles the conditions.
 candidateBack.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});scene.prepend(candidateBack);
 const resultActive=()=>active()&&resultRequested;
@@ -479,7 +483,10 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){observerGuidePaint.reset();cancelObserverMoveLookup();if(observerGuideTimer!==null)clearTimeout(observerGuideTimer);observerGuideTimer=null;observerGuideKey='';observerGuides=[];if(observerSurfaceLoading)observerSurfaceKey='';return;}
  const s=SkyMapUI.selectionState();if(active()&&s?.observer&&s?.target)syncObserverMovement(s);
 });
-const mainSearchActive=()=>active()&&!resultRequested&&!selectionPending&&flowOwner===auth?.loginId&&flowGeneration===accessState.generation;
+// 撮影地点を探す（記録/新規）と候補はポップアップの中だけで動く。地図の段では重なる日時の欄が動く。
+const searchFlowReady=()=>active()&&!resultRequested&&!selectionPending&&flowOwner===auth?.loginId&&flowGeneration===accessState.generation;
+const mainSearchActive=()=>searchFlowReady()&&searchOpen;
+const searchScroller=()=>layout.conditions||document.scrollingElement;
 function ensureSearchRoot(){
  if(!layout.mounted)return;
  if(!searchRoot){
@@ -492,7 +499,7 @@ function ensureSearchRoot(){
 }
 function restoreSearchScroll(count){
  if(!pendingScroll||!mainSearchActive()||count<pendingScroll.count)return;
- const saved=pendingScroll;pendingScroll=null;requestAnimationFrame(()=>{if(mainSearchActive())document.scrollingElement.scrollTop=saved.top;});
+ const saved=pendingScroll;pendingScroll=null;requestAnimationFrame(()=>{if(mainSearchActive())searchScroller().scrollTop=saved.top;});
 }
 function foldConditions(){if(layout.conditions)layout.conditions.removeAttribute('open');}
 function placeBack(){
@@ -500,24 +507,109 @@ function placeBack(){
  if(resultRequested&&summary&&candidateBack.parentNode!==summary)summary.prepend(candidateBack);
  else if(!resultRequested&&candidateBack.parentNode!==scene)scene.prepend(candidateBack);
 }
+// 検索は地図付きの候補シート。条件編集中も候補の検索状態を保つ。
+const stageOf=()=>resultRequested?'preview':searchOpen&&!dropdownOpen?'search':'map';
+const sheetOn=()=>stageOf()==='search';
+const mapStage=()=>stageOf()!=='preview';
+const sheetHeading=node('div',{className:'explore-sheet-heading'});
+const mapReturn=node('button',{id:'exploreBackToMap',type:'button',className:'explore-map-return',hidden:true},'閉じる');
+mapReturn.onclick=()=>closeSearchSheet();
+function closeSearchSheet(){
+ if(!sheetOn())return;
+ cancelCompositionSearch();captureSearch();
+ // 探している途中で地図へ戻ると、その検索は止まる（ポップアップの外では動かない）。開き直した時にそう伝える。
+ if($('candidateSearchAction')?.dataset.state==='searching'){searchStarted=false;if(returnIntent)returnIntent.searched=false;$('candidateSearchEmpty').textContent='地図へ戻ったため候補探しを止めました。もう一度「候補を探す」を押してください。';}
+ searchOpen=false;syncWorkspace();document.scrollingElement.scrollTop=0;
+}
+// 地図のカードの「見え方」。戻ると地図へ戻る。
+function showViewFromMap(){if(!active()||resultRequested||selectionPending||searchOpen)return;showResult();}
+function backToMap(){
+ if(!active()||selectionPending||flowOwner!==auth?.loginId||flowGeneration!==accessState.generation)return false;
+ resetObserverMovement();clearPositionNavigation();previewBackEpoch.cancel();
+ if(resultRequested){resultRequested=false;invalidate();look.hidden=true;document.dispatchEvent(new Event('astronotes-preview-leave'));}
+ searchOpen=false;dropdownOpen=false;returnIntent=null;pendingScroll=null;syncWorkspace();document.scrollingElement.scrollTop=0;return true;
+}
+function goBack(){
+ if(globalThis.MyPlacesUI?.opportunities?.hasReturn()||previewFrom!=='map'){showSearch();return true;}
+ return backToMap();
+}
+// 条件帯は地図の上で開く。候補シートを編集前の位置へ戻す。
+function setDropdown(open){
+ open=!!open&&layout.mounted&&active()&&!resultRequested;
+ if(open===dropdownOpen)return;
+ if(open){
+  if(sheetOn())sheetScrollBeforeEdit=searchScroller().scrollTop;
+  if(!$('mapWsConfirmConditions')){
+   const confirm=node('button',{type:'button',id:'mapWsConfirmConditions',className:'fav-btn primary'},'確定');
+   confirm.onclick=()=>{setDropdown(false);$('mapWsTitle')?.focus({preventScroll:true});};
+   layout.conditions.querySelector('.explore-place-tools').append(confirm);
+  }
+ }else if(document.activeElement?.closest?.('#exploreConditions'))$('mapWsTitle')?.focus({preventScroll:true});
+ dropdownOpen=open;syncWorkspace();
+ if(open)layout.conditions.scrollTop=0;
+ else if(sheetOn())searchScroller().scrollTop=sheetScrollBeforeEdit;
+}
+document.addEventListener('astronotes-explore-toggle-conditions',e=>setDropdown(e.detail?.open??!dropdownOpen));
+// 条件は「確定」・上の条件帯・Escapeで畳む。地図を触っても展開を保つ。
+// 地図の全画面表示のキーボード処理（window の捕捉段階、地図を作る時に登録）より先に受ける。畳んだら全画面は抜けない。
+document.defaultView.addEventListener('keydown',e=>{
+ if(!dropdownOpen||e.key!=='Escape'||e.isComposing||e.defaultPrevented||document.querySelector('dialog[open]'))return;
+ const focus=document.activeElement;if(!(focus===document.body||focus?.closest?.('#exploreConditions,.map-ws-band-conditions')))return;
+ // 開いているメニュー（☰・共有・地図の種類）があればそちらの Escape に任せる
+ if(!$('toolsMenu')?.hidden||$('mapWsMenu')&&!$('mapWsMenu').hidden||mapView.querySelector('.map-layer-menu:not([hidden])'))return;
+ e.preventDefault();e.stopImmediatePropagation();setDropdown(false);$('mapWsTitle')?.focus();},true);
+// 下部シート: 撮影地点を探す（記録/新規）だけを地図の上に出す。search なら新規探索を始め、candidateId ならその候補を開く。
+let sheetTask=0;
+function openSheet({tab='new',search=false,candidateId=null}={}){
+ if(!active()||resultRequested||selectionPending)return;
+ if(!searchOpen){const saved=returnIntent?.owner===auth?.loginId&&returnIntent.generation===accessState.generation?returnIntent:null;
+  if(saved){globalThis.AstroNotesCandidatePicker?.restoreSearchFrame?.(saved.candidatePlan);searchStarted=saved.searched;}returnIntent=null;pendingScroll=null;searchOpen=true;}
+ dropdownOpen=false;syncWorkspace();chooseDiscovery(tab==='records'?'records':'new');const task=++sheetTask;let tries=0;
+ const step=()=>{if(task!==sheetTask||!sheetOn())return;
+  if(candidateId){const row=[...document.querySelectorAll('#candidateUnifiedResults .list-item[data-candidate-id]')].find(n=>n.dataset.candidateId===String(candidateId)||n.dataset.sourceId===String(candidateId));if(row){row.scrollIntoView({block:'center'});row.click();return;}}
+  // 開き直しは結果が0件でも、同じ条件なら前回の状態を見せる。
+  else if(search){if(globalThis.AstroNotesCandidatePicker?.startMapSearch?.())return;}
+  else return;
+  if(tries++<60)setTimeout(step,100);};
+ setTimeout(step,0);
+}
+document.addEventListener('astronotes-explore-open-sheet',e=>openSheet(e.detail||{}));
+document.addEventListener('astronotes-explore-open-view',()=>showViewFromMap());
 function syncWorkspace(){
  if(!layout.mounted)return;ensureSearchRoot();
- if(flowOwner!==auth?.loginId||flowGeneration!==accessState.generation){resultRequested=false;selectionPending=false;searchStarted=false;returnIntent=null;pendingScroll=null;$('candidateSearchEmpty').textContent='';flowOwner=auth?.loginId;flowGeneration=accessState.generation;invalidate();}
- mapView.dataset.exploreStage=resultRequested?'preview':'search';
- layout.conditions.hidden=false;if(!resultRequested)layout.conditions.open=true;placeBack();
- searchRoot.hidden=resultRequested;scene.hidden=!resultRequested;candidateBack.hidden=!resultRequested;
+ if(flowOwner!==auth?.loginId||flowGeneration!==accessState.generation){resultRequested=false;selectionPending=false;searchStarted=false;searchOpen=false;dropdownOpen=false;returnIntent=null;pendingScroll=null;$('candidateSearchEmpty').textContent='';flowOwner=auth?.loginId;flowGeneration=accessState.generation;invalidate();}
+ if(resultRequested)dropdownOpen=false;
+ mapView.dataset.exploreStage=stageOf();
+ const wasDropdown=mapView.hasAttribute('data-explore-dropdown');
+ mapView.toggleAttribute('data-explore-dropdown',dropdownOpen);
+ if(sheetOn()){
+  mapView.dataset.exploreSheet='';
+  if(!sheetHeading.isConnected){
+   const heading=$('candidateWorkspaceHeading');
+   heading.before(sheetHeading);
+   sheetHeading.append(heading);
+  }
+  if(mapReturn.parentNode!==sheetHeading)sheetHeading.append(mapReturn);
+ }else delete mapView.dataset.exploreSheet;
+ mapReturn.hidden=!sheetOn();
+ const nextMode=mapStage()?'map':'scene';if(nextMode!==mode)choose(nextMode);
+ layout.conditions.hidden=false;
+ if(!resultRequested)layout.conditions.open=sheetOn()||dropdownOpen;
+ placeBack();
+ searchRoot.hidden=!sheetOn();scene.hidden=!resultRequested;candidateBack.hidden=!resultRequested;
+ if(wasDropdown!==dropdownOpen)document.dispatchEvent(new CustomEvent('astronotes-explore-dropdown',{detail:{open:dropdownOpen}}));
  $('recentCandidates').hidden=resultRequested||!searchStarted;$('candidateSearchEmpty').hidden=searchStarted;
- const backLabel=globalThis.MyPlacesUI?.opportunities?.hasReturn()?'重なる日へ戻る':returnIntent?.searched?'候補へ戻る':'探すへ戻る';candidateBack.setAttribute('aria-label',backLabel);candidateBack.title=backLabel;
- syncRecordDiscovery();document.dispatchEvent(new Event('astronotes-search-state'));
+ const backLabel=globalThis.MyPlacesUI?.opportunities?.hasReturn()?'重なる日へ戻る':previewFrom==='map'?'地図へ戻る':returnIntent?.searched?'候補へ戻る':'探すへ戻る';candidateBack.setAttribute('aria-label',backLabel);candidateBack.title=backLabel;
+ syncRecordDiscovery();syncOpportunityLink();document.dispatchEvent(new Event('astronotes-search-state'));
 }
 function captureSearch(){
  const s=SkyMapUI.selectionState();if(!s)return;
  const candidatePlan=searchStarted?globalThis.AstroNotesCandidatePicker?.captureSearchPlan?.():null;
  returnIntent={owner:auth.loginId,generation:accessState.generation,selection:structuredClone(s),custom:structuredClone(SkyMapUI.workspaceHost()?.session.custom??null),customTarget:structuredClone(SkyMapUI.workspaceHost()?.session.customTarget??null),searched:searchStarted,
- candidatePlan:structuredClone(candidatePlan??null),scrollTop:document.scrollingElement.scrollTop,count:globalThis.AstroNotesCandidatePicker?.visibleRows().length||0};
+ candidatePlan:structuredClone(candidatePlan??null),scrollTop:searchScroller().scrollTop,count:globalThis.AstroNotesCandidatePicker?.visibleRows().length||0};
 }
 function enterResult(){
- cancelCompositionSearch();
+ cancelCompositionSearch();if(!resultRequested)previewFrom=sheetOn()?'search':'map';
  if(!selectionPending&&!resultRequested)captureSearch();selectionPending=false;resultRequested=true;previewBackEpoch.cancel();foldConditions();syncWorkspace();SkyMapUI.render();
 }
 // Editing the current view is not "back": keep its selected place/time, not the earlier search selection.
@@ -529,7 +621,7 @@ function showCurrentSearch(keepSearchFrame=true){
   previewBackEpoch.cancel();resultRequested=false;invalidate();look.hidden=true;
   document.dispatchEvent(new Event('astronotes-preview-leave'));
  }
- returnIntent=null;pendingScroll=null;syncWorkspace();return true;
+ returnIntent=null;pendingScroll=null;searchOpen=true;syncWorkspace();return true;
 }
 function editConditions(){if(resultRequested&&layout.conditions?.open)updateConditions();}
 function compositionSearchRequest(){
@@ -591,7 +683,7 @@ function showSearch(){
  const body=$('skyMapBody');body.value=s.body;body.dispatchEvent(new Event('change',{bubbles:true}));SkyMapUI.setAlignment(s.partId,s.limb,s.matchMode);SkyMapUI.setTime(s.at);
  SkyMapUI.workspaceHost()?.restoreObserver(structuredClone(s.observer));
  globalThis.AstroNotesCandidatePicker?.restoreSearchFrame?.(saved.candidatePlan);
- selectionPending=false;searchStarted=saved.searched;pendingScroll={top:saved.scrollTop,count:saved.count};syncWorkspace();if(discoveryTab==='records'||!searchStarted)restoreSearchScroll(0);
+ selectionPending=false;searchStarted=saved.searched;pendingScroll={top:saved.scrollTop,count:saved.count};searchOpen=true;syncWorkspace();if(discoveryTab==='records'||!searchStarted)restoreSearchScroll(0);
 }
 function leaveSearchFlow(){
  cancelCompositionSearch();
@@ -601,13 +693,14 @@ function leaveSearchFlow(){
  recordSeq.cancel();recordCalendarSeq.cancel();if(recordTimer!==null)clearTimeout(recordTimer);recordTimer=null;recordState={key:'',status:'idle'};recordPane?.replaceChildren();recordCache.clear();recordJobs.clear();recordMemo=null;recordCalendarArgs=null;
  previewBackEpoch.cancel();
  document.dispatchEvent(new Event('astronotes-preview-leave'));
- resultRequested=false;selectionPending=false;searchStarted=false;returnIntent=null;pendingScroll=null;candidateBack.hidden=true;
+ resultRequested=false;selectionPending=false;searchStarted=false;returnIntent=null;pendingScroll=null;candidateBack.hidden=true;searchOpen=false;sheetScrollBeforeEdit=0;previewFrom='map';mapReturn.remove();if(dropdownOpen){dropdownOpen=false;document.dispatchEvent(new CustomEvent('astronotes-explore-dropdown',{detail:{open:false}}));}delete mapView.dataset.exploreDropdown;
  const panel=$('recentCandidates');if(candidatePanelHome&&panel){candidatePanelHome.parent.insertBefore(panel,candidatePanelHome.next?.parentNode===candidatePanelHome.parent?candidatePanelHome.next:null);panel.setAttribute('role','tabpanel');
  panel.setAttribute('aria-labelledby','placeTab-candidates');panel.removeAttribute('aria-label');candidatePanelHome=null;}
- searchRoot?.remove();delete mapView.dataset.exploreStage;
+ searchRoot?.remove();delete mapView.dataset.exploreStage;delete mapView.dataset.exploreSheet;
 }
 
-let discoveryTab='records',recordPane=null,newPlacePane=null,recordTabs=null,recordSeq=AstroNotesLibrary.gate(),recordState={key:'',status:'idle'},recordOwner='',recordTimer=null;
+// 2026-11-26 trial（段階③）: 探すの記録タブは廃止し、記録の地点は「重なる日」を今の条件で絞って開く。撮影地点を探すは新規だけ。
+let discoveryTab='new',recordPane=null,newPlacePane=null,recordTabs=null,recordSeq=AstroNotesLibrary.gate(),recordState={key:'',status:'idle'},recordOwner='',recordTimer=null;
 const recordCache=new Map(),recordJobs=new Map();let recordCalendarArgs=null,recordMemo=null,recordDataEpoch=0,recordCalendarSeq=AstroNotesLibrary.gate();
 const recordDiscoveryActive=()=>mainSearchActive()&&!document.hidden&&discoveryTab==='records';
 function recordRequest(at){
@@ -647,7 +740,7 @@ async function recordRows(request,current,progress=()=>{}){
 }
 
 function chooseDiscovery(tab,focus=false){
- discoveryTab=tab==='new'?'new':'records';
+ discoveryTab='new';void tab;
  if(discoveryTab!=='new')cancelCompositionSearch();
  if(!recordPane)return;
  for(const [name,pane]of [['records',recordPane],['new',newPlacePane]]){const button=$('exploreDiscovery-'+name),on=discoveryTab===name;button.setAttribute('aria-selected',String(on));button.tabIndex=on?0:-1;if(pane.hidden===on)pane.hidden=!on;if(on&&focus)button.focus();}
@@ -663,13 +756,25 @@ function ensureRecordDiscovery(){
    pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby',button.id);button.onclick=()=>chooseDiscovery(name);
    recordTabs.append(button);
   }
-  recordTabs.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();chooseDiscovery(e.key==='Home'?'records':e.key==='End'?'new':discoveryTab==='records'?'new':'records',true);};
+  recordTabs.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();chooseDiscovery('new',true);};
+  recordTabs.querySelector('#exploreDiscovery-records').hidden=true;recordPane.hidden=true;
+  opportunityLink=node('button',{id:'exploreOpportunityLink',type:'button',className:'explore-opportunity-link'});
+  opportunityLink.innerHTML='<span><b>記録の地点の重なる日</b><small id="exploreOpportunityLinkNote"></small></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>';
+  opportunityLink.onclick=()=>openOpportunities();
  }
- if(recordTabs.parentNode!==parent)parent.append(recordTabs,recordPane,newPlacePane);
+ if(recordTabs.parentNode!==parent)parent.append(recordTabs,recordPane,opportunityLink,newPlacePane);
+ syncOpportunityLink();
  if(searchRoot&&searchRoot.parentNode!==newPlacePane)newPlacePane.append(searchRoot);
  const additional=$('additionalCandidateSearch');if(additional&&newPlacePane.firstElementChild!==additional)newPlacePane.prepend(additional);
  chooseDiscoveryQuiet();
 }
+let opportunityLink=null;
+// 今の条件（天体・対象・日）で絞った「重なる日」を開く。地点はすべて。
+function opportunityQuery(){const s=SkyMapUI.selectionState();if(!s?.target)return null;const d=new Date((Number.isFinite(s.at)?s.at:Date.now())+32400000);return {bodies:[s.body],targets:[s.target.id],date:d.toISOString().slice(0,10),label:(AstroNotesBodies.definition(s.body)?.name||'天体')+'・'+(s.target.name||'対象')+'・'+(d.getUTCMonth()+1)+'/'+d.getUTCDate()+'から'};}
+function opportunityCovered(q){return !!q&&!!globalThis.MyPlacesUI?.opportunities?.covers?.(q.targets[0],q.bodies[0]);}
+function syncOpportunityLink(){if(!opportunityLink)return;const q=opportunityQuery(),note=$('exploreOpportunityLinkNote'),allowed=!!q&&!!auth?.token&&!!globalThis.MyPlacesUI?.opportunities?.open&&toolAllowed('records'),covered=allowed&&opportunityCovered(q);opportunityLink.disabled=!covered;const text=!q?'対象を選ぶと開けます':!auth?.token?'ログインすると開けます':allowed&&!covered?'この天体・対象の記録はまだありません':q.label;if(note&&note.textContent!==text)note.textContent=text;opportunityLink.setAttribute('aria-label','記録の地点の重なる日を開く（'+text+'）');}
+function openOpportunities(){const q=opportunityQuery();if(!q||!globalThis.MyPlacesUI?.opportunities?.open||!toolAllowed('records')||!opportunityCovered(q))return;setDropdown(false);globalThis.MyPlacesUI.opportunities.open('',q.bodies,{targets:q.targets,date:q.date});}
+document.addEventListener('astronotes-explore-open-opportunities',()=>openOpportunities());
 function chooseDiscoveryQuiet(){for(const [name,pane]of [['records',recordPane],['new',newPlacePane]]){if(!pane)continue;const button=$('exploreDiscovery-'+name),on=discoveryTab===name;button.setAttribute('aria-selected',String(on));button.tabIndex=on?0:-1;if(pane.hidden===on)pane.hidden=!on;}}
 async function renderRecordRows(request,result){
  recordPane.replaceChildren();const rows=result.rows||[];
@@ -697,7 +802,7 @@ function stopRecordLoading(){
 function syncRecordDiscovery(){
  if(!mainSearchActive()||document.hidden){stopRecordLoading();return;}
  ensureRecordDiscovery();if(!recordPane)return;
- const owner=JSON.stringify([auth?.loginId,accessState.generation]);if(recordOwner!==owner){recordOwner=owner;recordCache.clear();recordMemo=null;recordState={key:'',status:'idle'};discoveryTab='records';chooseDiscoveryQuiet();}
+ const owner=JSON.stringify([auth?.loginId,accessState.generation]);if(recordOwner!==owner){recordOwner=owner;recordCache.clear();recordMemo=null;recordState={key:'',status:'idle'};discoveryTab='new';chooseDiscoveryQuiet();}
  if(!recordDiscoveryActive()){stopRecordLoading();return;}
  if(!toolAllowed('records')){recordSeq.cancel();recordState={key:'denied',status:'idle'};recordPane.setAttribute('aria-busy','false');recordPane.replaceChildren(node('p',{className:'tiny'},'記録の利用権限を確認してください'));return;}
  const request=recordRequest();if(!request){if(recordState.key!=='missing'){recordSeq.cancel();recordState={key:'missing',status:'idle'};recordPane.setAttribute('aria-busy','false');recordPane.replaceChildren(node('p',{className:'tiny'},'天体と対象を選んでください'));}return;}
@@ -743,7 +848,7 @@ async function recordCalendar(args,scanMonth=false){
    progress?.update(i+1,days.length);
   }
   if(!current())return;draw(events);
-  for(const b of grid.querySelectorAll('[data-cal-day]'))b.onclick=()=>{if(!available())return;chooseDiscovery('records');pickDay(+b.dataset.calDay);};
+  for(const b of grid.querySelectorAll('[data-cal-day]'))b.onclick=()=>{if(!available())return;pickDay(+b.dataset.calDay);};
   status.textContent='記録の撮影地点・'+(events.size?'重なる日 '+events.size+'日':request.points.length?'この月は重なる日がありません':'記録の撮影地点がありません')+(failed?'・確認できなかった地点があります':'');
  }catch{if(current()){status.textContent='記録の撮影地点を確認できませんでした。';const retry=node('button',{type:'button',className:'chip record-calendar-scan'},'再試行');retry.onclick=startScan;status.append(retry);}}
  finally{if(recordCalendarSeq.current(calendarSeq)){if(current())grid.setAttribute('aria-busy','false');
@@ -764,20 +869,21 @@ function resumeRecordDiscovery(){
 for(const type of ['pageshow','focus'])window.addEventListener(type,resumeRecordDiscovery);
 document.addEventListener('astronotes-records-change',()=>{clearPositionNavigation();recordMemo=null;recordState.key='';queueMicrotask(()=>{syncRecordDiscovery();if(recordCalendarArgs?.isCurrent()&&mainSearchActive())recordCalendarArgs.restart();});});
 const mainCandidateWorkspace={separateRecords:true,newPlacesHost:()=>newPlacePane,calendarMonth:recordCalendar,returnScroll:()=>returnIntent?.scrollTop,epoch:()=>flowGeneration,
- previewWidth:()=>Math.max(200,Math.round(Math.min(780,mapView.clientWidth||320))),active:mainSearchActive,selectable:()=>mainSearchActive()&&!$('placeSheet').open,visible:()=>searchStarted,
+ previewWidth:()=>Math.max(200,Math.round(Math.min(780,mapView.clientWidth||320))),active:mainSearchActive,// 重なる日や地図からの候補の選択は、ポップアップが閉じた地図の段でも受ける。
+ selectable:()=>searchFlowReady()&&!$('placeSheet').open,visible:()=>searchStarted,
  beginBack(){
   if(!resultActive()||selectionPending||flowOwner!==auth?.loginId||flowGeneration!==accessState.generation)return null;
   const epoch=previewBackEpoch.ticket(),owner=flowOwner,generation=flowGeneration,saved=returnIntent;let used=false;
   return()=>{if(used)return false;used=true;
    if(!previewBackEpoch.current(epoch)||!resultActive()||selectionPending||flowOwner!==owner||flowGeneration!==generation||owner!==auth?.loginId||generation!==accessState.generation||returnIntent!==saved||document.querySelector('dialog[open]')||!$('toolsMenu').hidden&&
    $('toolsMenu').classList.contains('on'))return false;
-   showSearch();return true;
+   return goBack();
   };
  },
  reveal(){if(!mainSearchActive())return;const first=!searchStarted;searchStarted=true;$('recentCandidates').hidden=false;$('candidateSearchEmpty').hidden=true;if(first)globalThis.MyPlacesUI?.renderPickerPanel($('recentCandidates'));},
  reset(){if(searchStarted)$('candidateSearchEmpty').textContent='条件を変更しました。もう一度候補を探してください。';searchStarted=false;$('recentCandidates').hidden=true;$('candidateSearchEmpty').hidden=false;},
- restoreScroll:restoreSearchScroll,scroller:()=>document.scrollingElement};
-candidateBack.onclick=showSearch;
+ restoreScroll:restoreSearchScroll,scroller:searchScroller};
+candidateBack.onclick=goBack;
 // Conditions changed in the view: showing the result again folds them back above the view.
 document.addEventListener('click',e=>{if(e.target.closest?.('#exploreShowResult')&&resultRequested&&layout.conditions)requestAnimationFrame(()=>{if(resultRequested)foldConditions();});},true);
 document.addEventListener('astronotes-candidate-selecting',()=>{if(!positionSwitching&&mainCandidateWorkspace.selectable()){captureSearch();selectionPending=true;}});
@@ -789,7 +895,7 @@ document.addEventListener('astronotes-candidate-selected',e=>{if(selectionPendin
 const layout=AstroNotesExploreLayout.create({$,node,store,mapView,aimView,skyInfo,tabs,scene,map,aimState:()=>aim,requestAnimationFrame:cb=>requestAnimationFrame(cb),getMode:()=>mode,isAimActive:()=>viewState.aim,
  showResult,candidateChosen,addSaveAction,updateConditions,editConditions,clearComposition:()=>{globalThis.AstroNotesTrialComposition?.clear?.();$('skyMapAlignmentDetails')?.querySelector('select')?.focus({preventScroll:true});},choose,invalidate,placePins,updateSkyInfo});
 function choose(next,focus=false){
- mode='scene';
+ mode=layout.mounted&&mapStage()?'map':'scene';
  tabs.hidden=true;scene.setAttribute('aria-label','見え方');scene.removeAttribute('aria-labelledby');scene.tabIndex=-1;
  for(const [tab,pane,name] of [[sceneTab,scene,'scene'],[mapTab,map,'map']]){const on=mode===name;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;pane.hidden=!on;if(on&&focus)scene.focus({preventScroll:true});}
  mapView.dataset.exploreMode=mode;
@@ -798,7 +904,7 @@ function choose(next,focus=false){
 }
 sceneTab.onclick=()=>choose('scene');mapTab.onclick=()=>choose('map');
 // Only the first choice has to reveal the result; after that the page stays where the user put it.
-function candidateChosen(e){if(e.target.closest('[data-from-day]')&&layout.conditions?.open)showResult();}
+function candidateChosen(e){if(e.target.closest('[data-from-day]')&&searchOpen&&layout.conditions?.open)showResult();}
 tabs.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();choose(e.key==='Home'?'scene':e.key==='End'?'map':mode==='scene'?'map':'scene',true);};
 function project(s){
  aim.target=aimWithHeights(s.target);aim.body=s.body;aim.from=aimSavedFrom(s.observer);aim.dayMs=AstroNotesSkyMap.dayStart(s.at);aim.partId=s.partId;aim.limb=s.limb;aim.matchMode=s.matchMode||'overlap';
@@ -913,11 +1019,11 @@ const style=node('style');style.textContent=
 '.explore-condition-fields{padding:4px 14px 14px}.explore-conditions[open]>summary{border-bottom:1px solid var(--line)}.explore-conditions[open] #exploreConditionDetail{display:none}'+
 '.explore-show-result{width:100%;min-height:44px;margin-top:8px}'+
 ("#skyMapView.explore-mounted #skyMapRecentOpen{display:none!important}#skyMapView.explore-mounted .sky-map-head{min-height:0!important;margin-bottom:4px!important}#skyMapView.explore-mounted #skyMapTitle{-webkit-user-select:none;user-select:none;pointer-events:none}"+
-"#skyMapView[data-explore-stage=\"search\"] #exploreScenePanel,#skyMapView[data-explore-stage=\"search\"] #exploreMapPanel,#skyMapView[data-explore-stage=\"search\"] #exploreSkyInfo,"+
+"#skyMapView[data-explore-stage=\"search\"] #exploreScenePanel,#skyMapView[data-explore-stage=\"search\"] #exploreSkyInfo,"+
 "#skyMapView[data-explore-stage=\"search\"] .sky-map-candidates,#skyMapView[data-explore-stage=\"search\"] #skyMapShareRow{display:none!important}"+
 "#skyMapView[data-explore-stage=\"preview\"] #exploreSearchResults{display:none!important}#skyMapView[data-explore-stage=\"preview\"] .explore-conditions>summary{grid-template-columns:auto minmax(0,1fr) auto}"+
 "#skyMapView[data-explore-stage=\"preview\"] #exploreConditionTitle,#skyMapView[data-explore-stage=\"preview\"] #exploreConditionDetail{grid-column:2}#skyMapView[data-explore-stage=\"preview\"] .explore-condition-edit{grid-column:3}#exploreBackToCandidates{grid-column:1;grid-row:1/3;"+
-"align-self:center;width:30px;height:44px;margin:0 2px 0 -8px;padding:0;border:0;border-radius:8px;background:none;color:var(--secondary);display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}#exploreBackToCandidates:active{color:var(--text)}"+
+"align-self:center;min-height:44px;margin:0 2px 0 -8px;padding:0 4px;border:0;border-radius:8px;background:none;color:var(--accent);cursor:pointer;-webkit-tap-highlight-color:transparent}#exploreBackToCandidates:active{color:var(--text)}"+
 "#exploreBackToCandidates[hidden]{display:none}\n#skyMapView[data-explore-stage=\"search\"] #candidateWorkspaceAction{display:block}\n.explore-discovery-tabs{display:flex;gap:24px;border-bottom:1px solid var(--line);margin:12px 0 16px}\n.explore-discovery-tabs button{min-height:44px;"+
 "padding:8px 2px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--secondary);font-size:.85rem;font-weight:600}\n.explore-discovery-tabs button[aria-selected=\"true\"]{color:var(--accent);border-bottom-color:var(--accent)}"+
 "\n#exploreNewPlaces:not([hidden]){display:grid;gap:12px}\n.record-calendar-scan{min-height:44px}\n#exploreRecordedPlaces[hidden],#exploreNewPlaces[hidden]{display:none!important}\n.explore-record-row{display:grid;grid-template-columns:minmax(0,1fr) auto 14px;gap:4px 12px;align-items:center;"+
@@ -956,36 +1062,32 @@ const style=node('style');style.textContent=
 '.explore-mounted[data-explore-mode=scene] #skyMapBodyBar,.explore-mounted[data-explore-mode=scene] #shootingPins{display:none!important}'+
 'main:has(>#skyMapView.explore-mounted){max-width:1000px}';
 style.textContent+=`
-main:has(>#skyMapView[data-explore-stage="search"]){max-width:1280px}
-#skyMapView[data-explore-stage="search"] #exploreConditions{max-width:none;margin:0;border:0;border-radius:0;background:transparent;position:static}
-#skyMapView[data-explore-stage="search"] #exploreConditions>summary{display:none}
-#skyMapView[data-explore-stage="search"] .explore-condition-fields{padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#skyMapView[data-explore-dropdown].map-ws .explore-condition-fields{padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 #skyMapView[data-explore-stage="search"] .explore-section-title{font-size:1.1rem;font-weight:700;line-height:1.5;margin:0}
-#skyMapView[data-explore-stage="search"] .sky-map-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0;max-width:none}
-#skyMapView[data-explore-stage="search"] #exploreConditions .condition-field,#skyMapView[data-explore-stage="search"] #exploreConditions .condition-field:has(.condition-clear){grid-template-columns:80px minmax(0,1fr)!important;gap:10px;margin:0;max-width:none;align-items:start}
-#skyMapView[data-explore-stage="search"] .condition-field>.condition-label{display:flex;grid-column:1;grid-row:1;align-items:center;gap:6px;min-height:48px;font-size:.75rem;font-weight:600;color:var(--secondary);white-space:nowrap}
-#skyMapView[data-explore-stage="search"] .condition-field>.condition-label>svg{width:20px;height:20px;margin:0;align-self:auto;stroke-width:1.8}
-#skyMapView[data-explore-stage="search"] .condition-field>.condition-label>span{position:static;width:auto;height:auto;padding:0;margin:0;overflow:visible;clip-path:none;white-space:nowrap}
-#skyMapView[data-explore-stage="search"] .condition-field>.condition-label{width:auto}
-#skyMapView[data-explore-stage="search"] .condition-field :is(.condition-choice,.preview-body-open,.preview-target-open){height:auto;min-height:48px;border-radius:10px;font-size:16px;font-weight:600;padding:10px 12px;box-shadow:none}
-#skyMapView[data-explore-stage="search"] .condition-choice>span{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.5}
-#skyMapView[data-explore-stage="search"] .aim-say-from{margin:0;max-width:none}
-#skyMapView[data-explore-stage="search"] .aim-observer-card{background:transparent;border-radius:0}
-#skyMapView[data-explore-stage="search"] .aim-observer-card>.place-row{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 6px 0 12px;box-shadow:none}
-#skyMapView[data-explore-stage="search"] .condition-field .place-pick{min-height:48px;padding:8px 0;gap:8px}
-#skyMapView[data-explore-stage="search"] .place-row .name{font-size:16px;line-height:1.5;font-weight:600}
-#skyMapView[data-explore-stage="search"] .place-row .muted{font-size:.69rem;line-height:1.5}
-#skyMapView[data-explore-stage="search"] .explore-place-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
-#skyMapView[data-explore-stage="search"] .explore-place-tools>#skyMapObserverDetails{margin:0;padding:0;border:0}
-#skyMapView[data-explore-stage="search"] .explore-place-tools #skyMapObserverSummary{padding:0;list-style:none}
-#skyMapView[data-explore-stage="search"] .explore-place-tools #skyMapObserverSummary::-webkit-details-marker{display:none}
-#skyMapView[data-explore-stage="search"] #skyMapObserverSummary{min-height:44px;display:flex;align-items:center;font-size:.75rem;color:var(--secondary)}
-#skyMapView[data-explore-stage="search"] #skyMapAlignmentDetails{display:grid;grid-template-columns:80px minmax(0,1fr);gap:10px;margin:0;padding:0;border:0}
-#skyMapView[data-explore-stage="search"] #skyMapAlignmentDetails[hidden]{display:none!important}
+#skyMapView[data-explore-dropdown].map-ws .sky-map-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0;max-width:none}
+#skyMapView[data-explore-dropdown].map-ws #exploreConditions .condition-field,#skyMapView[data-explore-dropdown].map-ws #exploreConditions .condition-field:has(.condition-clear){grid-template-columns:80px minmax(0,1fr)!important;gap:10px;margin:0;max-width:none;align-items:start}
+#skyMapView[data-explore-dropdown].map-ws .condition-field>.condition-label{display:flex;grid-column:1;grid-row:1;align-items:center;gap:6px;min-height:48px;font-size:.75rem;font-weight:600;color:var(--secondary);white-space:nowrap}
+#skyMapView[data-explore-dropdown].map-ws .condition-field>.condition-label>svg{width:20px;height:20px;margin:0;align-self:auto;stroke-width:1.8}
+#skyMapView[data-explore-dropdown].map-ws .condition-field>.condition-label>span{position:static;width:auto;height:auto;padding:0;margin:0;overflow:visible;clip-path:none;white-space:nowrap}
+#skyMapView[data-explore-dropdown].map-ws .condition-field>.condition-label{width:auto}
+#skyMapView[data-explore-dropdown].map-ws .condition-field :is(.condition-choice,.preview-body-open,.preview-target-open){height:auto;min-height:48px;border-radius:10px;font-size:16px;font-weight:600;padding:10px 12px;box-shadow:none}
+#skyMapView[data-explore-dropdown].map-ws .condition-choice>span{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;line-height:1.5}
+#skyMapView[data-explore-dropdown].map-ws .aim-observer-card{background:transparent;border-radius:0}
+#skyMapView[data-explore-dropdown].map-ws .aim-observer-card>.place-row{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 6px 0 12px;box-shadow:none}
+#skyMapView[data-explore-dropdown].map-ws .condition-field .place-pick{min-height:48px;padding:8px 0;gap:8px}
+#skyMapView[data-explore-dropdown].map-ws .place-row .name{font-size:16px;line-height:1.5;font-weight:600}
+#skyMapView[data-explore-dropdown].map-ws .place-row .muted{font-size:.69rem;line-height:1.5}
+#skyMapView[data-explore-dropdown].map-ws .explore-place-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start}
+#skyMapView[data-explore-dropdown].map-ws .explore-place-tools>#skyMapObserverDetails{margin:0;padding:0;border:0}
+#skyMapView[data-explore-dropdown].map-ws .explore-place-tools #skyMapObserverSummary{padding:0;list-style:none}
+#skyMapView[data-explore-dropdown].map-ws .explore-place-tools #skyMapObserverSummary::-webkit-details-marker{display:none}
+#skyMapView[data-explore-dropdown].map-ws #skyMapObserverSummary{min-height:44px;display:flex;align-items:center;font-size:.75rem;color:var(--secondary)}
+#skyMapView[data-explore-dropdown].map-ws #skyMapAlignmentDetails{display:grid;grid-template-columns:80px minmax(0,1fr);gap:10px;margin:0;padding:0;border:0}
+#skyMapView[data-explore-dropdown].map-ws #skyMapAlignmentDetails[hidden]{display:none!important}
 #skyMapView #skyMapAlignmentSummary{display:flex;align-items:center;gap:6px;min-height:48px;margin:0;font-size:.75rem;font-weight:600;color:var(--secondary)}
 #skyMapView #skyMapAlignmentSummary svg{width:20px;height:20px;color:var(--accent);flex:none}
-#skyMapView[data-explore-stage="search"] #skyMapAlignmentControls .record-alignment-position>.tiny{display:none}
-#skyMapView[data-explore-stage="search"] #skyMapAlignmentControls select{min-height:48px;border-radius:10px;font-weight:600}
+#skyMapView[data-explore-dropdown].map-ws #skyMapAlignmentControls .record-alignment-position>.tiny{display:none}
+#skyMapView[data-explore-dropdown].map-ws #skyMapAlignmentControls select{min-height:48px;border-radius:10px;font-weight:600}
 #skyMapView[data-explore-stage="search"] #candidateWorkspaceAction{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:8px 0 0;padding:20px 0 0;border-top:1px solid var(--line)}
 #skyMapView[data-explore-stage="search"] #additionalCandidateSearch{display:grid;gap:8px}
 #skyMapView[data-explore-stage="search"] #candidateWorkspaceAction .aim-disclosure{grid-column:1/-1;margin:0;padding:0;border:0}
@@ -1043,9 +1145,9 @@ main:has(>#skyMapView[data-explore-stage="search"]){max-width:1280px}
 #skyMapView[data-explore-stage="search"] :is(button,summary,select):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media (hover:hover){#skyMapView[data-explore-stage="search"] :is(#candidateSearchAction,.candidate-list-actions button):hover{background:var(--sunk)}#skyMapView[data-explore-stage="search"] :is(#candidateUnifiedResults,#exploreRecordedResults)>.list-item:hover{background:var(--sunk)}}
 @media(min-width:760px){
- #skyMapView[data-explore-stage="search"] .explore-condition-fields{gap:14px}
- #skyMapView[data-explore-stage="search"] #exploreConditions .condition-field,#skyMapView[data-explore-stage="search"] #exploreConditions .condition-field:has(.condition-clear){grid-template-columns:104px minmax(0,1fr)!important;gap:16px}
- #skyMapView[data-explore-stage="search"] #skyMapAlignmentDetails{grid-template-columns:104px minmax(0,1fr);gap:16px}
+ #skyMapView[data-explore-dropdown].map-ws .explore-condition-fields{gap:14px}
+ #skyMapView[data-explore-dropdown].map-ws #exploreConditions .condition-field,#skyMapView[data-explore-dropdown].map-ws #exploreConditions .condition-field:has(.condition-clear){grid-template-columns:104px minmax(0,1fr)!important;gap:16px}
+ #skyMapView[data-explore-dropdown].map-ws #skyMapAlignmentDetails{grid-template-columns:104px minmax(0,1fr);gap:16px}
  #skyMapView[data-explore-stage="search"] .candidate-filter-fields>label{display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;align-items:center!important;gap:10px!important}
  #skyMapView[data-explore-stage="search"] .candidate-list-heading,#skyMapView[data-explore-stage="search"] :is(#candidateUnifiedResults,#exploreRecordedResults)>.list-item{grid-template-columns:minmax(0,1fr) 96px 144px!important}
 }
@@ -1083,7 +1185,7 @@ main:has(>#skyMapView[data-explore-stage="search"]){max-width:1280px}
 }
 @media(hover:hover){#skyMapView[data-explore-stage="search"] .candidate-results-action:hover{background:var(--sunk)}}
 @media(prefers-reduced-motion:reduce){
- #skyMapView[data-explore-stage="search"] #skyMapObserverDetails[open] #exploreHeightFields,#skyMapView[data-explore-stage="search"] #skyMapObserverDetails:not([open]) .height-summary-values{animation:none}
+ #skyMapView[data-explore-dropdown].map-ws #skyMapObserverDetails[open] #exploreHeightFields,#skyMapView[data-explore-dropdown].map-ws #skyMapObserverDetails:not([open]) .height-summary-values{animation:none}
 }
 
 html:has(#skyMapView[data-explore-stage="search"]),body:has(#skyMapView[data-explore-stage="search"]){overscroll-behavior-y:none}
@@ -1134,8 +1236,6 @@ document.head.append(style);
 document.addEventListener('astronotes-composition-change',()=>{clearPositionNavigation();updateConditions();});
 for(const type of ['astronotes-search-state','astronotes-composition-change','visibilitychange'])document.addEventListener(type,tryCompositionSearch);
 window.addEventListener('pagehide',cancelCompositionSearch);
-// 探すを開いた時点で塔の模型を読み始め、地点を選んだ後の待ちから外す。
-const warmModels=()=>{if(/^#\/explore/.test(location.hash)&&eligible())AstroNotesAssets.ensureModels().catch(()=>{});};addEventListener('hashchange',warmModels);setTimeout(warmModels,0);
 globalThis.TrialExplore={candidateWorkspace:()=>layout.mounted?mainCandidateWorkspace:null,active,ownsScene,render,routeChanged,
  preferMap:()=>{transferMode='map';if(active())choose('map');},sync,paintScrubTime,invalidate:invalidateScene,sceneDraw,assertScene,searchCompositionPlaces,
  camera:()=>{let timelapse=null;try{if(plan.frameKey===stamp(snapshot())&&AstroNotesTimelapse.settings(look._timelapseConfig))timelapse={...look._timelapseConfig};}catch(e){globalThis.AstroNotesErrors?.note('explore.timelapse',e);
@@ -1153,8 +1253,9 @@ function saveResume(){
   const picker=globalThis.AstroNotesCandidatePicker,s=SkyMapUI.selectionState();
   const intent=resultRequested?returnIntent:null,search=(resultRequested?intent?.searched:searchStarted)?picker?.exportSearch?.(resultRequested?intent?.candidatePlan:null):null;
   if(!search&&!resultRequested){localStorage.removeItem(RESUME_KEY);return;}
-  localStorage.setItem(RESUME_KEY,JSON.stringify({v:1,owner:auth.loginId,savedAt:Date.now(),stage:resultRequested?'preview':'search',intent,search,
-   tab:discoveryTab,view:resultRequested&&s?{rowId:lastCandidateId,at:s.at}:null,scrollTop:document.scrollingElement.scrollTop}));
+  localStorage.setItem(RESUME_KEY,JSON.stringify({v:1,owner:auth.loginId,savedAt:Date.now(),stage:resultRequested?'preview':searchOpen?'search':'map',intent,search,
+   tab:discoveryTab,from:resultRequested?previewFrom:null,view:resultRequested&&s?{rowId:lastCandidateId,at:s.at}:null,
+   scrollTop:intent?.scrollTop??(dropdownOpen?sheetScrollBeforeEdit:searchScroller().scrollTop)}));
  }catch{
   // Storage full or blocked (private mode): nothing is kept, and the page simply starts over after a reload.
   try{localStorage.removeItem(RESUME_KEY);}catch{/* the same storage is unavailable; there is nothing left to remove */}
@@ -1169,7 +1270,13 @@ function tryResume(tries=0){
  if(!ready){if(tries<600)setTimeout(()=>tryResume(tries+1),50);else resumeData=null;return;}
  resumeData=null;if(saved.owner!==auth.loginId||!/^#\/explore/.test(location.hash))return;
  const intent=saved.stage==='preview'?saved.intent:null;
- if(intent){
+ // A view opened from the map resumes with the current saved selection and keeps the map as its return.
+ if(intent&&(saved.from==='map'||(!saved.from&&!intent.searched&&!saved.search))){
+  if(Number.isFinite(saved.view?.at))SkyMapUI.setTime(saved.view.at);
+  if(saved.search&&picker.importSearch(saved.search))searchStarted=true;
+  showViewFromMap();return;
+ }
+ if(intent&&saved.search){
   const s=intent.selection;selectionPending=true;
   SkyMapUI.setTarget(s.target.id);SkyMapUI.workspaceHost()?.restoreTarget({target:s.target,custom:intent.custom,customTarget:intent.customTarget});
   const body=$('skyMapBody');body.value=s.body;body.dispatchEvent(new Event('change',{bubbles:true}));SkyMapUI.setAlignment(s.partId,s.limb,s.matchMode);SkyMapUI.setTime(s.at);
@@ -1177,6 +1284,7 @@ function tryResume(tries=0){
  }
  const imported=!!saved.search&&picker.importSearch(saved.search);
  if(imported){searchStarted=true;pendingScroll={top:saved.scrollTop||0,count:1};}
+ if(imported)searchOpen=saved.stage!=='map';
  syncWorkspace();if(saved.tab==='new')chooseDiscovery('new');
  if(!intent||!saved.view?.rowId||!imported||saved.tab!=='new')return;
  // Open the same candidate again, then go back to the time that was on the bar.

@@ -694,8 +694,8 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
   }catch(e){globalThis.AstroNotesErrors?.note('framing.composeReach',e);}}composeButton.disabled=!reach;composeButton.setAttribute("aria-pressed",String(near));{const label=near?"全体を入れる":"天体に寄る";composeButton.setAttribute("aria-label",label);composeButton.title=label;
   composeButton.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M7.5 10.5h6'+(near?"":"M10.5 7.5v6")+'"/></svg>';
   }composeButton.onclick=()=>{host._compose={mode:near?"whole":"body",apply:true,at:host._lookAt??selectedAt};host._lensKeyOffset=null;aimLookRender(host,spec);};}
-  center.onclick = () => { host._lensKeyOffset = null;const bottom=frame?H/2+frame.halfH*k:H-12,y=(bottom-groundEdge)/H;host._lensSnap={ground:!!frame&&Math.abs(y)<=1,center:true};host._lensOffset=[0,Math.max(-1,Math.min(1,y))];draw(cur); };
-  {const centre=center.onclick;center.onclick=()=>{if(host._compose?.mode==="body"){host._compose=null;aimLookRender(host,spec);return;}centre();};}
+  // 2026-11-25 右上の釦は、重ねる対象がちょうどよい大きさ（高さの6割・地面を枠の下端）になる焦点距離へ合わせて中央に戻す（ユーザー「いいサイズ感になるように飛ぶボタンに」）
+  center.onclick=()=>{host._compose={mode:"whole",apply:true,at:host._lookAt??selectedAt};host._lensKeyOffset=null;aimLookRender(host,spec);};
   if (!host._pick) { cv.onkeydown = null; cv.tabIndex = 0; }
   if (!host._pick) {
     host.querySelector("[data-look-hint]").hidden = true;

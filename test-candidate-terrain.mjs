@@ -1,3 +1,4 @@
+import './test-fixtures/candidate-bytes.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {gzipSync} from 'node:zlib';const require=createRequire(import.meta.url),T=require('./src/features/candidates/terrain-model.js');
 const observer={latitude:35,longitude:139,elevation:10,eyeM:1.5},zoom=15,world=256*2**zoom,x=Math.floor((observer.longitude+180)/360*2**zoom),y=Math.floor((1-Math.asinh(Math.tan(observer.latitude*Math.PI/180))/Math.PI)/2*2**zoom);
 const payload=cm=>{const raw=Buffer.alloc(256*256*4);for(let i=0;i<256*256;i++)raw.writeInt32LE(cm,i*4);return {zoom,tiles:[{x,y,offset:0}],heightsGzipBase64:gzipSync(raw).toString('base64')};};

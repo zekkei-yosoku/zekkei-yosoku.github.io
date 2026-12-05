@@ -22,13 +22,13 @@ test('surface data is lazy, shares one flight, and modelsReady waits for all thr
  const f=assetWorld();assert.equal(f.nodes.length,0);assert.equal(f.api.modelsReady(),false);
  const one=f.api.ensureModels(),two=f.api.ensureModels();assert.equal(f.nodes.length,3);
  const surface=f.nodes.find(n=>n.src.startsWith('astronotes-scene-hulls.js'));assert.equal(surface.integrity,'sha256-fixture');assert.equal(surface.crossOrigin,'anonymous');
- f.c.AstroNotesCityModels={};f.c.AstroNotesTowerModels={};for(const n of f.nodes.filter(n=>n!==surface))n.onload();
+ f.c.AstroNotesCityModels={tokyo:{}};f.c.AstroNotesTowerModels={};for(const n of f.nodes.filter(n=>n!==surface))n.onload();
  assert.equal(f.api.modelsReady(),false);f.c.AstroNotesTrialSurfaceHulls={};surface.onload();await Promise.all([one,two]);
  assert.equal(f.api.modelsReady(),true);await f.api.ensureModels();assert.equal(f.nodes.length,3);assert.equal(f.timers.size,0);
 });
 test('trial delayed city catalogue loads alongside and preserves saved target shapes',async()=>{
  const saved={'fav:custom':{id:'saved-catalogue'}},f=assetWorld({
-  source:'./experiments/moon-map/astronotes-assets.js',
+  source:'./astronotes-assets.js',
   beforeLoad:c=>{c.AstroNotesCityModels=saved;c.AstroNotesTowerModels={};c.AstroNotesTrialSurfaceHulls={};}
  });
  assert.equal(f.api.modelsReady(),false);
@@ -45,7 +45,7 @@ test('trial delayed city catalogue loads alongside and preserves saved target sh
  await f.api.ensureModels();assert.equal(f.nodes.length,1);
 });
 test('trial reuses identical GSI vector bytes for water and buildings and retries failed tiles',async()=>{
- const source=readFileSync(new URL('./experiments/moon-map/src/features/candidates/ui.js',import.meta.url),'utf8');
+ const source=readFileSync(new URL('./src/features/candidates/ui.js',import.meta.url),'utf8');
  const start=source.indexOf('function candidateVectorReader('),end=source.indexOf('const candidateFetch=',start);
  const create=vm.runInNewContext(source.slice(start,end)+'\ncandidateVectorReader',{Response});
  const base='https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/16/';
@@ -69,7 +69,7 @@ test('trial reuses identical GSI vector bytes for water and buildings and retrie
  await reader(noStore);await reader(noStore);assert.equal(requests.filter(u=>u===noStore).length,2);
 });
 test('new loader works with cached HTML without surface meta and retries a missing surface',async()=>{
- const f=assetWorld({legacy:true});f.c.AstroNotesCityModels={};f.c.AstroNotesTowerModels={};
+ const f=assetWorld({legacy:true});f.c.AstroNotesCityModels={tokyo:{}};f.c.AstroNotesTowerModels={};
  const first=f.api.ensureModels(),rejected=assert.rejects(first,/missing/);assert.equal(f.nodes.length,1);
  assert.equal(f.nodes[0].src,'astronotes-scene-hulls.js?v=11');assert.equal(f.nodes[0].integrity,undefined);
  f.nodes[0].onload();await rejected;assert.equal(f.api.modelsReady(),false);
@@ -79,7 +79,7 @@ test('candidate compatibility keeps the current loader API and pending requests'
  const f=assetWorld(),api=f.api,first=api.ensureModels();f.loadSource();
  assert.equal(f.c.AstroNotesAssets,api);assert.equal(f.c.SoramiAssets,api);
  const second=f.c.AstroNotesAssets.ensureModels();assert.equal(f.nodes.length,3,'reintroducing the canonical loader does not start duplicate requests');
- f.c.AstroNotesCityModels={};f.c.AstroNotesTowerModels={};f.c.AstroNotesTrialSurfaceHulls={};
+ f.c.AstroNotesCityModels={tokyo:{}};f.c.AstroNotesTowerModels={};f.c.AstroNotesTrialSurfaceHulls={};
  for(const n of f.nodes)n.onload();await Promise.all([first,second]);assert.equal(api.modelsReady(),true);
 });
 test('candidate compatibility shares legacy city/tower work, retries its failure, and adds only surface',async()=>{
@@ -91,12 +91,12 @@ test('candidate compatibility shares legacy city/tower work, retries its failure
  assert.equal(requests,1);assert.equal(f.nodes.length,1);assert.equal(f.nodes[0].src,'astronotes-scene-hulls.js?v=11');assert.equal(f.api.modelsReady(),false);
  f.c.AstroNotesTrialSurfaceHulls={};f.nodes[0].onload();fail(Error('old loader offline'));await Promise.all([oldRejected,rejected]);
  const retry=f.api.ensureModels(),joined=f.api.ensureModels();assert.equal(requests,2);assert.equal(f.nodes.length,1,'surface success survives a legacy city/tower failure');
- f.c.AstroNotesCityModels={};f.c.AstroNotesTowerModels={};finish();await Promise.all([retry,joined]);assert.equal(f.api.modelsReady(),true);
+ f.c.AstroNotesCityModels={tokyo:{}};f.c.AstroNotesTowerModels={};finish();await Promise.all([retry,joined]);assert.equal(f.api.modelsReady(),true);
 });
 test('a cached candidate with embedded hulls needs no extra surface request, and Node needs no document',async()=>{
  const f=assetWorld({beforeLoad:c=>c.AstroNotesTrialSurfaceHulls={}}),pending=f.api.ensureModels();
  assert.equal(f.nodes.length,2);assert.ok(f.nodes.every(n=>!n.src.includes('scene-hulls')));
- f.c.AstroNotesCityModels={};f.c.AstroNotesTowerModels={};for(const n of f.nodes)n.onload();await pending;assert.equal(f.api.modelsReady(),true);
+ f.c.AstroNotesCityModels={tokyo:{}};f.c.AstroNotesTowerModels={};for(const n of f.nodes)n.onload();await pending;assert.equal(f.api.modelsReady(),true);
  const c=vm.createContext({module:{exports:{}}});vm.runInContext(readFileSync(new URL('./astronotes-assets.js',import.meta.url),'utf8'),c);
  assert.equal(c.module.exports,c.AstroNotesAssets);assert.equal(c.AstroNotesAssets.modelsReady(),false);
 });

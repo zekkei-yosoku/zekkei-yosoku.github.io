@@ -44,8 +44,8 @@ const fixture={tleText:read('fixtures/iss-20260929.tle'),index:JSON.parse(read('
     const nextOptions={...options,hours:24,body:'sun'};exact(await I.transitsAsync(sat,tle,nextOptions),I.transits(sat,tle,nextOptions));
     const deps={issFromPoint:()=>center,iss:{rangeKm:300},aimPlaces:async()=>fixture.points,placeIndex:async()=>fixture.index,AstroNotesTerrain:{distanceKm:I.distanceKm,waterAt:async p=>p.map(()=>false)}};
     const stand=Function('deps','const {issFromPoint,iss,aimPlaces,placeIndex,AstroNotesTerrain}=deps;'+fixture.standCode+';return issStand;')(deps);
-    const land=await measure(control=>stand(first,control));if(!land.value)throw Error('fixture has no land candidate');
-    checks.push({operation:'land-candidates',ms:land.ms,ticks:land.ticks,yields:land.yields,maxSliceMs:land.maxSliceMs,selected:land.value.name});
+    const land=await measure(control=>stand(first,sat,tle,control));if(!land.value?.length)throw Error('fixture has no land candidate');
+    checks.push({operation:'land-candidates',ms:land.ms,ticks:land.ticks,yields:land.yields,maxSliceMs:land.maxSliceMs,selected:land.value[0].name});
     return {checks,cancelled,cancelMs,stopped,nextEqual:true};
    },{base:base.href,fixture});
    assert.equal(external,0);assert.deepEqual(errors,[]);assert.equal(result.cancelled,true);assert(result.stopped>0);assert(result.cancelMs<500);

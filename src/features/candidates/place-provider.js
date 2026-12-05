@@ -167,6 +167,22 @@ function* tileQueue(regions){const seen=new Set();for(const r of regions){const 
  const id=x+':'+y;if(seen.has(id))continue;seen.add(id);
  yield {id,bbox:[Math.max(-180,x*TILE),Math.max(-90,y*TILE),Math.min(180,(x+1)*TILE),Math.min(90,(y+1)*TILE)],regionId:r.id};
  }}}
+// Keep one ordered stream for all pages of the same search. A continuation
+// advances the unseen suffix instead of enumerating tiles it already visited.
+function prepareRegions(regions){
+ const requested=regionsFor(regions),iterator=tileQueue(requested),tiles=[];
+ let finished=false;
+ return {requested,*from(offset){
+  for(let index=Math.ceil(offset);;index++){
+   while(index>=tiles.length&&!finished){
+    const next=iterator.next();finished=!!next.done;
+    if(!finished)tiles.push(next.value);
+   }
+   if(index>=tiles.length)return;
+   yield [tiles[index],index+1];
+  }
+ }};
+}
 function sampleFeatures(features,regions,{spacingM=30,maxPoints=480,skipPoints=0,pointKinds}={}){
  const generationBudget=maxPoints+skipPoints;
  const areas=features.filter(f=>f.kind&&f.polygons.length),waters=features.filter(f=>f.water),rivers=features.filter(f=>['river','canal'].includes(f.tags.waterway)),buildings=features.filter(f=>f.building),groups=[],unknownGeometry=features.filter(f=>f.geometryIncomplete).map(f=>f.id);
@@ -370,11 +386,11 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
  if(!terrain)throw Error('terrain provider is required');
  const servers=endpoints||terrain.OVERPASS||[],cache=new Map(),heightCache=new Map(),nearbyCache=new Map();
  let endpointCursor=0,overpassRetryAfter=0,overpassNextRequest=0;
- async function load(plan,{regions=plan?.regions||plan?.searchRegions||[],isCurrent=()=>true,onProgress=()=>{},signal,deadline=Infinity,maxTiles:tileBudget=maxTiles,maxPoints:pointBudget=maxPoints,pointKinds,cursor,offset=0,retryFailed=true}={}){
+ async function load(plan,{regions=plan?.regions||plan?.searchRegions||[],isCurrent=()=>true,onProgress=()=>{},signal,deadline=Infinity,maxTiles:tileBudget=maxTiles,maxPoints:pointBudget=maxPoints,pointKinds,cursor,offset=0,retryFailed=true,regionSchedule=prepareRegions(regions)}={}){
   const wanted=pointKinds==null?null:new Set(pointKinds),pointKindsKey=wanted?JSON.stringify([...wanted].sort()):null;
   if(cursor&&typeof cursor==='object'&&'pointKindsKey'in cursor&&cursor.pointKindsKey!==pointKindsKey){cursor=null;offset=0;}
   offset=Math.max(0,Number(cursor?.offset??cursor??offset)||0);const retryTiles=Array.isArray(cursor?.retryTiles)?cursor.retryTiles:[],batchTiles=Array.isArray(cursor?.batchTiles)?cursor.batchTiles:null,pointOffset=Math.max(0,Number(cursor?.pointOffset)||0);
-  const requested=regionsFor(regions),started=Date.now(),current=()=>!signal?.aborted&&Date.now()<deadline&&providerCurrent()&&isCurrent(),controller=new AbortController();
+  const requested=regionSchedule.requested,started=Date.now(),current=()=>!signal?.aborted&&Date.now()<deadline&&providerCurrent()&&isCurrent(),controller=new AbortController();
   let timedOut=false;const cancel=()=>controller.abort(),timer=setInterval(()=>{if(!current())cancel();if(Date.now()-started>maxDurationMs){timedOut=true;cancel();}},100);signal?.addEventListener('abort',cancel,{once:true});
   const coverage={status:'partial',requestedRegions:requested,fetchedRegions:[],failedRegions:[],pendingRegions:[],missing:[],osmComplete:false,samplingComplete:false,heightComplete:false,visibilityAssessed:false,actualVisibilityGuaranteed:false,queryTileDegrees:TILE};
   const merged=new Map();let nextOffset=offset,hasPending=false;
@@ -416,14 +432,24 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
   }
   try{
    if(!requested.length)coverage.missing.push('no-search-regions');
-   let visited=0,used=0;const deferredRetries=[];
-   function* queue(){if(batchTiles){for(const tile of batchTiles)yield {...tile,page:true};return;}for(const tile of retryTiles)yield {...tile,retry:true};for(const tile of tileQueue(requested)){if(visited++<offset)continue;yield tile;}}
-   for(const tile of queue()){
+   let used=0;const deferredRetries=[];
+   function* queue(){
+    if(batchTiles){for(const tile of batchTiles)yield [{...tile,page:true}];return;}
+    for(const tile of retryTiles)yield [{...tile,retry:true}];
+    yield* regionSchedule.from(offset);
+   }
+   // The documented supplement uses an independent source and keeps the same
+   // position before dynamic points when both parts have arrived.
+   const documented=!cursor&&offset===0&&typeof loadViewpoints==='function'&&current()
+    ?Promise.resolve().then(()=>bounded(loadViewpoints(plan,{signal:controller.signal,isCurrent:current}),timeoutMs))
+     .then(data=>({points:publishedViewpoints(data,requested)})).catch(()=>({failed:true}))
+    :null;
+   for(const [tile,afterOffset] of queue()){
     if(!current()||controller.signal.aborted||used>=Math.max(1,tileBudget,batchTiles?.length||0)||used>0&&Date.now()-started>maxDurationMs*.55){coverage.pendingRegions.push(tile);hasPending=true;break;}
     // While Overpass is cooling down, a tile is left for the next page instead of failing, so one slow
     // answer does not turn the rest of a drained search into failed regions.
     if(!retryFailed&&!tile.retry&&!tile.page&&servers.length&&Date.now()<overpassRetryAfter&&!(cache.get(tile.id)&&Date.now()-cache.get(tile.id).at<86400000)){coverage.pendingRegions.push(tile);hasPending=true;coverage.retryAfterMs=overpassRetryAfter-Date.now();break;}
-    used++;if(!tile.retry&&!tile.page)nextOffset=visited;
+    used++;if(afterOffset!==undefined)nextOffset=afterOffset;
     try{const data=await acquire(tile);if(!current())break;coverage.fetchedRegions.push({...tile,timestamp:data.timestamp,endpoint:data.endpoint,cached:!!data.cached,version:data.version,fallback:!!data.fallback});for(const f of data.features)merged.set(f.id,f);}
     catch(e){coverage.failedRegions.push({...tile,reason:String(e.message||e)});}
     onProgress({phase:'places',fetched:coverage.fetchedRegions.length,failed:coverage.failedRegions.length,points:0});
@@ -448,8 +474,11 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
    // A small documented viewpoint supplement is independent of OSM availability.
    // Add once at the beginning; continuation pages only advance dynamic geometry.
    coverage.documentedViewpoints=0;
-   if(!cursor&&offset===0&&typeof loadViewpoints==='function'&&current()&&!controller.signal.aborted)try{const supplement=publishedViewpoints(await bounded(loadViewpoints(plan,{signal:controller.signal,isCurrent:current}),timeoutMs),requested);points.unshift(...supplement);
-   coverage.documentedViewpoints=supplement.length;}catch{coverage.missing.push('documented-viewpoints-unavailable');}
+   if(documented&&current()&&!controller.signal.aborted){
+    const supplement=await documented;
+    if(supplement.failed)coverage.missing.push('documented-viewpoints-unavailable');
+    else{points.unshift(...supplement.points);coverage.documentedViewpoints=supplement.points.length;}
+   }
    // Supplements are independent of the dynamic point cursor. Apply the same
    // requested kinds before their height/water reads too.
    if(wanted){
@@ -459,6 +488,11 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
    }
    // Query ground only for the sampled surfaces. GSI failures and sea sentinels
    // stay null; tileElevations() is deliberately not used (it maps failures to 0).
+   // Water uses vector tiles with DEM disabled. Start its reads together
+   // with the independent height samples and apply both to the original rows.
+   const waterLookup=points.length&&current()&&!controller.signal.aborted&&typeof terrain.waterAt==='function'
+    ?Promise.resolve().then(()=>bounded(terrain.waterAt(points,{fetchImpl:request,useDem:false}),timeoutMs+250)).catch(()=>null)
+    :null;
    terrain.resetBudget?.();
    let index=0;
    await Promise.all(Array.from({length:Math.min(4,points.length)},async()=>{while(index<points.length&&current()&&!controller.signal.aborted){const p=points[index++],k=key(p);let g=heightCache.get(k)||null;
@@ -474,8 +508,13 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
    if(!credits.some(c=>c.name==='Open-Meteo'))credits.push({name:'Open-Meteo',url:'https://open-meteo.com/en/docs/elevation-api'});}catch{/* 通信できない時は粗い標高なしで続ける */}
    // Water polygons in OSM already remove obvious water points. GSI supplies
    // additional evidence; unknown tiles do not turn into land or a global veto.
-   if(points.length&&current()&&!controller.signal.aborted&&typeof terrain.waterAt==='function')try{const water=await bounded(terrain.waterAt(points,{fetchImpl:request,useDem:false}),timeoutMs+250);
-   points.forEach((p,i)=>{p.sourceEvidence.water=water[i]===true?'water':water[i]===false?'land':'unknown';if(water[i]===true&&!p.nonTerrainStructure){p.excludedReason='water';p.standingSurfaceKnown=false;}});}catch{points.forEach(p=>{p.sourceEvidence.water='unknown';});}
+   if(waterLookup&&current()&&!controller.signal.aborted){
+    const water=await waterLookup;
+    points.forEach((p,i)=>{
+     p.sourceEvidence.water=water?.[i]===true?'water':water?.[i]===false?'land':'unknown';
+     if(water?.[i]===true&&!p.nonTerrainStructure){p.excludedReason='water';p.standingSurfaceKnown=false;}
+    });
+   }
    const kept=points.filter(p=>p.excludedReason!=='water');coverage.heightComplete=kept.every(p=>p.groundKnown&&p.standingSurfaceKnown);coverage.unknownSurfacePoints=kept.filter(p=>!p.standingSurfaceKnown).length;
    if(coverage.unknownSurfacePoints)coverage.missing.push('standing-surface-height');if(timedOut)coverage.missing.push('time-budget');if(!current())coverage.missing.push('cancelled');
    coverage.status=coverage.osmComplete&&coverage.samplingComplete&&coverage.heightComplete&&!coverage.incompleteGeometry.length&&!coverage.missing.length?'loaded':'partial';
@@ -516,7 +555,7 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
   const merged=[...new Map([...features,...extra].map(f=>[f.sourceId,f])).values()];
   const domain=movementDomain(seed,merged,{radiusM:reach});if(domain){entry.domains.set(domainKey,domain);if(entry.domains.size>4)entry.domains.delete(entry.domains.keys().next().value);}return domain;
  }
- return {load,surveyed,nearby,clear(){cache.clear();heightCache.clear();nearbyCache.clear();}};
+ return {load,surveyed,nearby,prepareRegions,clear(){cache.clear();heightCache.clear();nearbyCache.clear();}};
 }
 createPlaceProvider.parseElements=parseElements;
 createPlaceProvider.movementDomain=movementDomain;createPlaceProvider.movementPoint=movementPoint;

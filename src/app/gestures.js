@@ -29,16 +29,19 @@ document.addEventListener("touchstart", (e) => {
   const t = e.touches[0];
   const open = !$("toolsMenu").hidden && $("toolsMenu").classList.contains("on");
   const previewBack = !open && globalThis.TrialExplore?.candidateWorkspace?.()?.beginBack?.();
+  const detailBack = previewBack || (!open && globalThis.MyPlacesUI?.opportunities?.beginBack?.());
+  // 左へ伸ばした時間バーと、その上にある表示単位のボタンを同じ操作領域として扱う。
+  const onTimeline = e.target.closest("#skyMapView .sky-map-scrub");
   if (open) {
     if (!e.target.closest("#toolsMenu, #toolsScrim")) return;
-  } else if (t.clientX > SWIPE_EDGE_PX || (!previewBack && isMenuPage() && $("toolsButton").hidden) || document.querySelector("dialog[open]")
+  } else if (onTimeline || t.clientX > SWIPE_EDGE_PX || (!detailBack && isMenuPage() && $("toolsButton").hidden) || document.querySelector("dialog[open]")
              || (e.target.closest(".mapwrap, canvas, input, select:not(#sortSelect), textarea, .preview-footer-track") && !(previewBack && previewEdgeCanvas(e.target, t.clientX)))) {
     // ☰ が出ていない（使える道具が無い）ときは、なぞっても開かない
     return;
   }
   // 予測一覧は主要ページなのでメニューを開く（2026-10-31 ユーザー「予測一覧の場合はメニュー。予測の詳細の場合は一覧に戻る」）。Safariの戻るに渡さない。
-  if (!open && ((previewBack && t.clientX <= SWIPE_EDGE_PX) || (currentView === "list" && t.clientX <= 8)) && e.cancelable) e.preventDefault();
-  swipe = { x0: t.clientX, y0: t.clientY, t0: e.timeStamp, open, back: previewBack || (!open && !isMenuPage()), active: false, p: open ? 1 : 0 };
+  if (!open && ((detailBack && t.clientX <= SWIPE_EDGE_PX) || (currentView === "list" && t.clientX <= 8)) && e.cancelable) e.preventDefault();
+  swipe = { x0: t.clientX, y0: t.clientY, t0: e.timeStamp, open, back: detailBack || (!open && !isMenuPage()), active: false, p: open ? 1 : 0 };
   if (e.target.addEventListener) followDetachedTouch(e.target);
 }, { passive: false });
 let moveSwipe = null;

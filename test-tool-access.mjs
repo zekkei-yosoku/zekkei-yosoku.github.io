@@ -17,6 +17,6 @@ vm.runInContext(sourceDeclaration("loadPhotos"),f);
 const old=f.loadPhotos(),fresh=f.loadPhotos();pending[1].resolve({photos:[{id:'fresh'}]});await fresh;pending[0].reject(Error('old error'));await old;assert.equal(f.photos[0].id,'fresh','late old error cannot clear newer photos');
 const revoked=f.loadPhotos();f.auth.tools=[];f.refreshRestrictedTools();pending[2].resolve({photos:[{id:'revoked'}]});await revoked;assert.equal(f.photos.length,0,'revoked response is discarded');assert.equal(f.$('recordsView')['data-locked'],true);
 for(const [name,id] of [['openPlane','plane'],['openIss','iss'],['planeApply','plane'],['issApply','iss']]){
- const start=html.indexOf('function '+name+'(');assert.match(html.slice(start,start+170),new RegExp('(?:renderToolAccess|toolAllowed)\\("'+id+'"\\)'));
+ const start=html.indexOf('function '+name+'(');assert.match(html.slice(start,start+170),new RegExp('(?:renderToolAccess|toolAllowed)\\(["\']'+id+'["\']\\)'));
 }
 console.log('TOOL ACCESS OK: grant matrix, token required, logout, revocation and out-of-order photo responses');

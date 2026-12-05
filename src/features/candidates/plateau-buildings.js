@@ -34,14 +34,14 @@ function cityModel(b){
  return {id:'plateau-'+b.id,buildingId:b.id,heightM:b.heightM,groundM:b.groundM,vertices,geoVertices,faces,approximate:true,
   sourceLabel:'PLATEAU（加工）・LOD'+b.lod,sourceUrl:'https://www.mlit.go.jp/plateau/site-policy/'};
 }
-function create({load=null,fetchImpl=(typeof fetch==='function'?fetch.bind(root):null),base='data/building-shapes/'}={}){
+function create({load=null,loadNames=null,fetchImpl=(typeof fetch==='function'?fetch.bind(root):null),base='data/building-shapes/'}={}){
  let indexPromise=null;const parts=new Map(),ready=new Map(),attached=new Map();
  const index=()=>indexPromise||(indexPromise=(load?load('building-shapes/index.json'):fetchImpl(base+'index.json').then(r=>{if(!r.ok)throw Error('shape-index');return r.json();})).catch(e=>{indexPromise=null;throw e;}));
  async function partAt(lat,lon){
   const data=await index(),p=part(lat,lon),entry=data.parts?.[p];if(!entry)return [];
   if(!parts.has(p))parts.set(p,(async()=>{const r=await fetchImpl(base+p+'.json.gz?v='+entry[0],{signal:globalThis.AbortSignal?.timeout?.(20000)});if(!r.ok)throw Error('shape-part');
    const bytes=await r.arrayBuffer();if(!(await sha(bytes)).startsWith(entry[0]))throw Error('shape-part-version');
-   const json=JSON.parse(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+   const json=JSON.parse(await decompressCandidateBytes(bytes).text());
    const list=json.buildings.map(shape);ready.set(p,list);return list;})().catch(e=>{parts.delete(p);throw e;}));
   const wanted=parts.get(p);if(parts.size>24){const old=parts.keys().next().value;parts.delete(old);ready.delete(old);}
   return wanted;
@@ -56,6 +56,18 @@ function create({load=null,fetchImpl=(typeof fetch==='function'?fetch.bind(root)
   return list.filter(b=>b.heightM>=minHeightM).map(b=>({b,d:distance(b,lat,lon)})).filter(x=>x.d<=radiusM).sort((a,c)=>a.d-c.d||c.b.heightM-a.b.heightM).slice(0,limit)
    .map(({b,d})=>({id:b.id,name:b.name,latitude:b.latitude,longitude:b.longitude,groundM:b.groundM,heightM:b.heightM,lod:b.lod,distanceM:Math.round(d)}));
  }
+ // This ID lookup augments the editor only. Geometry and saved names do not depend on it.
+ async function namesFor(ids){
+  const result=new Map();
+  if(!loadNames||!ids.length)return result;
+  const data=await loadNames();
+  if(data?.format!=='AstroNotes OSM building name matches v1')return result;
+  for(const id of ids){
+   const row=Object.hasOwn(data.names||{},id)?data.names[id]:null;
+   if(typeof row?.[0]==='string'&&row[0].length<=200)result.set(id,row[0]);
+  }
+  return result;
+ }
  // A saved target (id "fav:…") on a PLATEAU building whose height is within 15% (5 m) of the target's takes its shape.
  function match(target){
   if(!target||!String(target.id||'').startsWith('fav:')||target.rim)return null;
@@ -66,16 +78,17 @@ function create({load=null,fetchImpl=(typeof fetch==='function'?fetch.bind(root)
  }
  // Register shapes for saved targets on this page. Returns the ids that changed.
  async function prepare(targets){
-  const changed=[],models=root.AstroNotesCityModels||(root.AstroNotesCityModels={});
+  const changed=[];
   for(const t of targets||[]){if(!String(t?.id||'').startsWith('fav:'))continue;try{await partAt(t.latitude,t.longitude);}catch{continue;}
    const b=match(t),prev=attached.get(t.id);
-   if(b&&prev?.id!==b.id){models[t.id]=cityModel(b);attached.set(t.id,b);changed.push(t.id);}
-   else if(!b&&prev){delete models[t.id];attached.delete(t.id);changed.push(t.id);}}
+   if(b&&prev?.id!==b.id){const models=root.AstroNotesCityModels||(root.AstroNotesCityModels={});
+    models[t.id]=cityModel(b);attached.set(t.id,b);changed.push(t.id);}
+   else if(!b&&prev){if(root.AstroNotesCityModels)delete root.AstroNotesCityModels[t.id];attached.delete(t.id);changed.push(t.id);}}
   return changed;
  }
  // Footprint of the building a target stands on (lat/lon rings), for leaving it out of its own sight lines.
  function footprint(targetId){const b=attached.get(targetId);return b?b.rings.map(({ring})=>ring.map(p=>b.geo(p))):null;}
- return {near,prepare,match,footprint,attachedTo:id=>attached.get(id)||null};
+ return {near,namesFor,prepare,match,footprint,attachedTo:id=>attached.get(id)||null};
 }
 return {create,part,shape,cityModel,aimPoint};
 });

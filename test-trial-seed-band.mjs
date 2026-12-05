@@ -6,7 +6,7 @@ const require=createRequire(import.meta.url);
 // The overlay sits outside src/, so give it the production siblings it would require.
 globalThis.AstroNotesCandidateDiscovery??=require('./src/features/candidates/search.js');
 globalThis.AstroNotesCandidateComposition??=require('./src/features/candidates/composition.js');
-const {bandSeeds,requestKey}=require('./experiments/moon-map/src/features/candidates/generic-search.js');
+const {bandSeeds,requestKey}=require('./src/features/candidates/generic-search.js');
 const target={latitude:35.7101,longitude:139.8107};
 const at=(bearing,km)=>{const r=Math.PI/180;return {latitude:target.latitude+km*Math.cos(bearing*r)/111.195,longitude:target.longitude+km*Math.sin(bearing*r)/(111.195*Math.cos(target.latitude*r))};};
 const band={key:'band-1',target,samples:[[240,26,.3],[241,20,.3],[250,3,.3]]};

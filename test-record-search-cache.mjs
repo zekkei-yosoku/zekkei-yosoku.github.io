@@ -18,7 +18,7 @@ test('recorded-place results use the weather at evaluation time across selected 
   MyPlacesUI:{discoveryRevision:()=>1,discoveryPoints:()=>[{place:observer}],discoverySearch:async()=>result(++calls)}});
  vm.runInContext(readFileSync(new URL('./astronotes-atmosphere.js',import.meta.url),'utf8'),context);
  const controller=readFileSync(new URL('./src/features/explore/controller.js',import.meta.url),'utf8');
- vm.runInContext(controller.slice(controller.indexOf("let discoveryTab='records'"),controller.indexOf('function chooseDiscovery(')),context);
+ vm.runInContext(controller.slice(controller.indexOf("let discoveryTab="),controller.indexOf('function chooseDiscovery(')),context);
  const atmosphere=context.AstroNotesAtmosphere;
  atmosphere.configure('auto');
  const loadWeather=async()=>{

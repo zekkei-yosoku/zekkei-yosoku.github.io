@@ -20,7 +20,7 @@ test('空欄・範囲外座標では対象を確定しない',async()=>{
  const f=fixture();await f.open();f.element('skyMapTargetTool').onclick();f.map.setCenter(35.7,139.9);f.element('skyMapTargetTool').onclick();f.element('skyMapPickHeight').valueAsNumber=100;f.element('skyMapPickLatitude').value='';await f.element('skyMapPickSave').onclick();assert.match(f.element('skyMapPickError').textContent,/緯度/);assert.equal(f.element('skyMapTargetSheet').open,true);f.element('skyMapPickLatitude').value='91';await f.element('skyMapPickSave').onclick();assert.equal(f.element('skyMapTarget').value,'');
 });
 test('日時バーはAim/Sky双方で同じ部品を使い、場所枠と精密照準を共通形状へ揃える',()=>{
- assert.match(html,/ToolDateTimeBar.decorate\(\{footer,row:dateRow/);assert.match(html,/ToolDateTimeBar.decorate\(\{footer:skyFooter/);assert.match(html,/class="place-pick" id="skyMapChoose"/);assert.match(html,/pickMode\?\[width\/2,height\/2\]/);assert.doesNotMatch(html,/ctx.arc\(x,y,14,0,Math.PI\*2\)/);assert.match(html,/ctx.lineWidth=main\?6:5/);assert.match(html,/type="hidden" id="skyMapDate"/);
+ assert.match(html,/ToolDateTimeBar.decorate\(\{footer,row:dateRow/);assert.match(html,/ToolDateTimeBar.decorate\(\{footer:skyFooter/);assert.match(html,/class="place-pick" id="skyMapChoose"/);assert.match(html,/pickMode\|\|centerEye\?\[width\/2,height\/2\]/);assert.doesNotMatch(html,/ctx.arc\(x,y,14,0,Math.PI\*2\)/);assert.match(html,/ctx.lineWidth=main\?6:5/);assert.match(html,/type="hidden" id="skyMapDate"/);
  for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);
 });
 function dom(){const nodes=[];const make=()=>{const n={dataset:{},style:{},children:[],attrs:{},classList:{add(){}},append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},setAttribute(k,v){this.attrs[k]=v},focus(){},listeners:{},addEventListener(k,f){this.listeners[k]=f},showModal(){this.open=true},close(){this.open=false;this.listeners.close?.()},querySelector(k){return this.parts[k]??=make()},parts:{}};nodes.push(n);return n;};return {nodes,document:{createElement:make,body:{append(){}}}};}
@@ -167,7 +167,7 @@ test('条件3行は構図と共通の天体・対象・撮影地点ラベル、�
 });
 test('E198: 日時の読み上げは画面と同じ表記、⋯は中身どおりの名前',()=>{
  assert.match(html,/setAttribute\('aria-label',ToolDateTimeBar\.label\(session\.at\)\)/);
- assert.match(html,/session\.scrubMode==='date'\?ToolDateTimeBar\.label\(session\.at\)/);
+ assert.match(html,/dateMode=session\.scrubMode==='date'/);assert.match(html,/dateMode\?ToolDateTimeBar\.label\(session\.at\)/);
  assert.match(html,/\$\("aimDate"\)\.value\.replaceAll\("-", "\/"\)/);
  assert.match(html,/id="skyMapTimeMore" aria-label="天体の位置と時刻"/);assert.match(html,/<strong>天体の位置と時刻<\/strong>/);
  assert.match(html,/id="skyMapEarlier">−1分<\/button>[\s\S]{0,80}id="skyMapLater">\+1分<\/button>/);
@@ -187,7 +187,8 @@ test('E198: 月・富士山の信頼度の説明で、何日先かを二重に�
 test('E198: 時刻は0を付けて桁を揃え、月丼の日付は今日と書かない',()=>{
  const S=createRequireFn('./astronotes-core.js');S.setTimezoneOffset(9*3600);
  assert.equal(S.Cal.hhmm(Date.parse('2026-10-13T05:07:30+09:00')),'05:07');assert.equal(S.Cal.hhmmRounded(Date.parse('2026-10-13T09:59:40+09:00')),'10:00');
- assert.doesNotMatch(html,/・ 今日"/);assert.match(html,/\$\("planeWeekday"\)\.textContent = S\.Cal\.relativeDay\(ms\);/);
+ assert.doesNotMatch(html,/・ 今日"/);// 2026-12-05: 月丼は共通の日時バーへ移り、独自の曜日欄はない。
+ assert.doesNotMatch(html,/planeWeekday/);assert.match(html,/ToolDateTimeBar\.playback\(\{row,footer,getAt:\(\)=>plane\.at/);
  assert.match(html,/月 方位\$\{Math\.round\(sp\.best\.moonAz\)\}°・高さ/);assert.match(html,/の方位\$\{Math\.round\(r\.azimuth\)\}°・高さ\$\{Math\.round\(r\.altitude\)\}°/);
 });
 

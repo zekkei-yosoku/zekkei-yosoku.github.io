@@ -85,12 +85,17 @@ function shapeIssue(result){
  return issues.some(x=>x.reason==='limit')?'広いため調べ切れていない場所があります。記録で線・範囲を小さく分けて再試行してください。':issues.some(x=>x.reason==='invalid')?'線・範囲の形を確認してください。':result.failed?'標高などを取得できず、調べ切れていない場所があります。再試行してください。':'';
 }
 let shapeDialog=null,shapeMap=null,shapeEdit=null;
+function rememberRecordLocation(selection){
+ sheetState.locationSelection=selection;
+ sheetState.locationKey=null;
+}
 const draftPoint=()=>Number.isFinite(sheetState?.place.latitude)&&Number.isFinite(sheetState?.place.longitude);
 function setDraftPlace(p){
  if(!sheetOwnerMatches()||!AstroNotesShooting.point(p))return;
  const existing=placeNear(p);
  if(existing){openPlace(existing,'records');return;}
  sheetState.place={...p,id:null,name:sheetState.place.name||'',elevation:p.elevation??null,eyeHeightAGL:p.eyeHeightAGL??1.5};sheetState.newPlace=true;
+ rememberRecordLocation(p);
  el('myRecordSaved').hidden=true;renderSheet();
 }
 function drawShape(ctx,project,s,{vertices=true,selected=-1}={}){
@@ -146,7 +151,7 @@ function buildShapeEditor(){
  el('shapeMove').onclick=()=>change(()=>{if(shapeEdit.selected>=0)shapeEdit.value.vertices[shapeEdit.selected]=shapeMap.center();});
  el('shapeRemove').onclick=()=>change(()=>{if(shapeEdit.selected>=0)shapeEdit.value.vertices.splice(shapeEdit.selected,1);shapeEdit.selected=-1;});
  let clearSearch=null;
- const move=p=>{if(!shapeEditorCurrent()||!AstroNotesLibrary.point(p))return;clearSearch?.();el('shapePlaceSearch').blur?.();shapeEdit.searchName=p.name||'';shapeEdit.searchPlace=structuredClone(p);shapeMap.setView(p.latitude,p.longitude,p.zoom??16);shapePointAtCenter();
+ const move=p=>{if(!shapeEditorCurrent()||!AstroNotesLibrary.point(p))return;clearSearch?.();el('shapePlaceSearch').blur?.();shapeEdit.searchPlace=structuredClone(p);shapeMap.setView(p.latitude,p.longitude,p.zoom??16);shapePointAtCenter();
  el('shapeSavedMenu').open=false;};
  clearSearch=wireSearchBox('shapePlaceSearch','shapePlaceResults',move,move,{near:()=>shapeMap.center(),isCurrent:()=>shapeEditorCurrent()&&!el('shapeLocationPanel').hidden});
  el('shapeSavedMenu').addEventListener('toggle',renderLocations);
@@ -180,7 +185,15 @@ function buildShapeEditor(){
    const nearCandidate=candidate&&AstroNotesTerrain.distanceKm(candidate.latitude,candidate.longitude,p.latitude,p.longitude)<.02;
    const eye=nearCandidate?(candidate.eyeHeightAGL??aimObserverEye(aimSavedFrom(candidate))):sheetState.place.eyeHeightAGL??1.5;
    const ground=nearCandidate?candidate.groundManualM??candidate.elevation:null;
-   sheetState.place={id:null,name:sheetState.place.name||'',latitude:p.latitude,longitude:p.longitude,elevation:ground??(p.latitude===sheetState.place.latitude&&p.longitude===sheetState.place.longitude?sheetState.place.elevation??null:null),eyeHeightAGL:eye};sheetState.newPlace=true;
+   const sameLocation=sameRecordLocation(p,sheetState.place);
+   sheetState.place={
+    id:null,name:sheetState.place.name||'',subtitle:sameLocation?sheetState.place.subtitle:undefined,
+    latitude:p.latitude,longitude:p.longitude,
+    elevation:ground??(p.latitude===sheetState.place.latitude&&p.longitude===sheetState.place.longitude?sheetState.place.elevation??null:null),
+    eyeHeightAGL:eye,
+   };
+   sheetState.newPlace=true;
+   if(!sameLocation||candidate)rememberRecordLocation(sameRecordLocation(candidate,p)?candidate:null);
   }
   sheetState.draftShape=shape;el('myRecordSaved').hidden=true;shapeDialog.close();renderSheet();
  };
@@ -297,8 +310,7 @@ function renderRecordsHub() {
   };
   // Favorites are location candidates, not records. Keep historical records
   // and explicitly saved line/area locations visible without adding bare favorites.
-  const recordedIds=new Set(records.map(r=>r.placeId));
-  const recordedPlaces=favorites.filter(f=>f.recordRegistered||recordedIds.has(f.id)||!!placeShape(f));
+  const recordedPlaces=registeredRecordPlaces(records,placeShape);
   if(recordsFilterOwner!==auth.token){recordsFilterOwner=auth.token;recordsTargetFilter='';recordsBodyFilter='';}
   if(notebookEdit){const ids=new Set(recordedPlaces.map(f=>f.id));for(const id of notebookEdit.ids)if(!ids.has(id))notebookEdit.ids.delete(id);}
   if(notebookEdit)el('notebookCount').textContent=notebookEdit.ids.size+'地点を選択中';
@@ -391,15 +403,18 @@ function dayText(at) {
   return `${y === now ? '' : y + '/'}${S.Cal.monthDay(at)}(${S.Cal.weekday(at)})`;
 }
 // Reuse the app's original Moon portrait at this candidate's time and coordinates.
-function appendCandidateMoon(host, body, at, point) {
+function appendCandidateMoon(host, body, at, point, {showPercent = true} = {}) {
   if (body !== 'moon') return;
   const phase = document.createElement('span'); phase.className = 'record-candidate-moon';
   try {
     const moon = AstroNotesAstro.moon(at, {latitude:point.latitude, longitude:point.longitude, elevation:0});
     if (!Number.isFinite(moon.illuminatedFraction)) return;
-    phase.innerHTML = moonGlyphAt(at, point);
-    phase.append(document.createTextNode(' ' + Math.round(moon.illuminatedFraction * 100) + '%'));
-    phase.setAttribute('aria-label', AstroNotesMoon.phaseOf(moon).name + '、輝面 ' + Math.round(moon.illuminatedFraction * 100) + '%');
+    phase.innerHTML = AstroNotesCalendarMoon.markup(moon);
+    const percent = Math.round(moon.illuminatedFraction * 100) + '%';
+    const label = AstroNotesMoon.phaseOf(moon).name + '、輝面 ' + percent;
+    if (showPercent) phase.append(document.createTextNode(' ' + percent));
+    else { phase.setAttribute('role','img');phase.title=label; }
+    phase.setAttribute('aria-label', label);
     host.append(phase);
   } catch { /* Keep the candidate usable without inventing a phase. */ }
 }
@@ -687,20 +702,37 @@ function showRecordEditor(){if(!sheetOwnerMatches())return;el('myTargetPicker').
 function discardDraft(){if(draftChanged()&&!confirm('変更を保存せず閉じますか？'))return false;return true;}
 function registrationChanges(place,before,after,now=Date.now()){return AstroNotesLibrary.registrationChanges(place,before,after,now);}
 const recordCoordinates=p=>`${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`;
+const sameRecordLocation=(a,b)=>AstroNotesLibrary.point(a)&&AstroNotesLibrary.point(b)&&recordCoordinates(a)===recordCoordinates(b);
 const recordPlaceName=s=>(s.place.name||'').trim()||s.locationName||recordCoordinates(s.place);
+function recordLocationName(name,address){
+ const label=typeof name==='string'?name.trim():'';
+ const normalized=text=>text.normalize('NFKC').replace(/[\s,、・]/g,'');
+ if(!label||normalized(label)===normalized(address)||AstroNotesTerrain.parseLatLon(label))return '';
+ return /^(?:現在地|地図で(?:選んだ|置いた)地点|緯度経度)(?:$|\s)/.test(label)?'':label;
+}
 function ensureRecordLocation(){
  if(!draftPoint())return;
  const s=sheetState,key=recordCoordinates(s.place);
  if(s.locationKey===key)return;
- s.locationAbort?.abort();s.locationKey=key;s.locationName=key;s.locationLabel=key;s.locationPending=true;
+ s.locationAbort?.abort();s.locationKey=key;s.locationPending=true;
+ const selected=sameRecordLocation(s.locationSelection,s.place)?s.locationSelection:null;
+ const address=selected?.address||selected?.savedPlace?.subtitle||selected?.subtitle||'';
+ const selectedName=(selected?.scope||selected?.locationScope)==='area'?'':recordLocationName(selected?.name,address);
+ s.locationLabel=address||key;s.locationSuggestion=selectedName;s.locationName=selectedName||s.locationLabel;
+ if(!s.place.id&&address)s.place.subtitle=address;
  const controller=new AbortController();s.locationAbort=controller;
+ const current=()=>sheetState===s&&sheetOwnerMatches()&&sheet.open&&s.locationKey===key&&s.locationAbort===controller;
  const timer=setTimeout(()=>controller.abort(),5000);
  nearName(s.place.latitude,s.place.longitude,{signal:controller.signal}).then(near=>{
-  if(sheetState!==s||!sheetOwnerMatches()||!sheet.open||s.locationKey!==key)return;
-  s.locationName=near.name||key;s.locationLabel=[near.area,near.name].filter((x,i,a)=>x&&a.indexOf(x)===i).join(' ・ ')||key;
- }).catch(()=>{/* 座標を代替名として保持する。 */}).finally(()=>{
+  if(!current())return;
+  const area=near.area||address;
+  s.locationLabel=area||key;
+  s.locationSuggestion=recordLocationName(selectedName,area)||recordLocationName(near.name,area);
+  s.locationName=s.locationSuggestion||area||key;
+  if(!s.place.id&&area)s.place.subtitle=area;
+ }).catch(()=>{/* 取得済みの施設名と住所で編集を続ける。 */}).finally(()=>{
   clearTimeout(timer);
-  if(sheetState!==s||!sheetOwnerMatches()||!sheet.open||s.locationKey!==key)return;
+  if(!current())return;
   s.locationPending=false;renderSheet();
  });
 }
@@ -735,7 +767,7 @@ function buildSheet() {
   el('myRecordTarget').onchange=()=>addDraftTarget(resolveTarget(el('myRecordTarget').value));
   el('myRecordSave').onclick=saveRecord;
   el('myShapeEdit').onclick=()=>openShapeEditor();
-  el('myNewPlaceName').oninput=()=>{if(sheetOwnerMatches()){sheetState.place.name=el('myNewPlaceName').value;el('myRecordSaved').hidden=true;el('myRecordSave').disabled=!draftPoint()||!!sheetState.locationPending||!draftChanged();}};
+  el('myNewPlaceName').oninput=()=>{if(sheetOwnerMatches()){sheetState.nameEdited=true;sheetState.place.name=el('myNewPlaceName').value;el('myRecordSaved').hidden=true;el('myRecordSave').disabled=!draftPoint()||!!sheetState.locationPending||!draftChanged();}};
   sheet.addEventListener('close', () => { sheetState?.locationAbort?.abort();sheetToken++; undoRec = null; });
   for (const body of AstroNotesBodies.definitions) {
     const label=document.createElement('label'),check=document.createElement('input');
@@ -761,7 +793,7 @@ function openPlace(place, ctx, targetKey = null, options = {}) {
   place=place||{id:null,name:'',latitude:null,longitude:null};
   const current = ctx === 'sky' ? skySession?.target?.id : aim.target?.id;
   const initialTargets=savedTargets(place.id),initialShape=shapeFor(place);
-  sheetState = {planningOnly:!!options.planningOnly,initialName:(place.name||'').trim(),targetDrafts:[],initialShape,draftShape:initialShape,shapeBaseline:shapeKey(initialShape),initialTargets,baseline:targetSetKey(initialTargets),draftTargets:initialTargets.map(t=>({...t})),place:{...place,
+  sheetState = {locationSelection:place.id?null:place,planningOnly:!!options.planningOnly,initialName:(place.name||'').trim(),targetDrafts:[],initialShape,draftShape:initialShape,shapeBaseline:shapeKey(initialShape),initialTargets,baseline:targetSetKey(initialTargets),draftTargets:initialTargets.map(t=>({...t})),place:{...place,
   name:place.id?place.name:''},ctx, ownerToken: auth?.token, bodies:ctx==='records'?(recordSavedBodies(place)||[aim.body]):[ctx === 'sky' ? (skySession?.body || 'sun') : aim.body], planningRequested:false };
   if(el('myRecordBodies'))el('myRecordBodies').open=false;
   el('myPlaceTitle').textContent = initialTargets.length?'記録を編集':'記録を追加';
@@ -786,7 +818,9 @@ function renderSheet() {
   el('myPlaceSub').textContent=[place.subtitle,finite(place.latitude)&&finite(place.longitude)?`${place.latitude.toFixed(5)}, ${place.longitude.toFixed(5)}`:'',finite(place.elevation)?`標高 ${place.elevation}m`:'標高不明',recordHeightText(place)].filter(Boolean).join(' ・ ');
   const recs=el('myPlaceRecords');recs.replaceChildren();
   ensureRecordLocation();
-  el('myNewPlaceNameLabel').hidden=!draftPoint();el('myPlaceName').hidden=false;el('myNewPlaceName').value=place.name||'';
+  el('myNewPlaceNameLabel').hidden=!draftPoint();el('myPlaceName').hidden=false;
+  const nameField=el('myNewPlaceName'),name=place.id||sheetState.nameEdited?place.name||'':sheetState.locationSuggestion||'';
+  if(nameField.value!==name)nameField.value=name;
   el('myPlaceName').textContent=draftPoint()?(sheetState.locationLabel||recordCoordinates(place)):'撮影地点を選ぶ';
   el('myPlaceName').setAttribute('aria-label',draftPoint()?'撮影地点：'+el('myPlaceName').textContent+'、地図で変更':'撮影地点を選ぶ');el('myPlaceName').classList.toggle('is-empty',!draftPoint());
   el('myShapeEdit').hidden=!draftPoint();el('myShapeEdit').disabled=false;el('myShapeEdit').textContent=shapeName(sheetState.draftShape)+' ・ 地図で編集';el('myShapeSummary').textContent=sheetState.draftShape?sheetState.draftShape.vertices.length+'点をつないだ'+shapeName(sheetState.draftShape):'';
@@ -822,6 +856,9 @@ function renderSheet() {
     b.disabled = true;sub.textContent = '計算しています…';
     pending=pending.then(()=>{
       if(token!==sheetToken || !sheet.open || !sheetOwnerMatches())return;
+      return opportunityOutsideOrbit({place,target:t,body,...matchOpts(t)}).then(outside=>{
+      if (token !== sheetToken || !sheet.open || !sheetOwnerMatches()) return;
+      if(outside){sub.textContent='天体の軌道がこの方角に届きません';return;}
       return nextFor(place, t, body, matchOpts(t)).then((row) => {
       if (token !== sheetToken || !sheet.open || !sheetOwnerMatches()) return;
       sub.textContent = row ? `${dayText(row.at)} ${sideName(body, row.side)} ${S.JstCal.hhmm(row.at)}` : '400日以内には重なりません';
@@ -833,7 +870,7 @@ function renderSheet() {
         const current=statusOf(place.id,r.target.key);if(!current || current.id!==r.id || current.result==='hidden'){renderSheet();return;}
         if (ctx !== 'records') sheet.close();openWith(place, t, {...row,body}, ctx);
       };
-      }).catch(() => { if (token === sheetToken) sub.textContent = '計算できませんでした。もう一度探してください'; });
+      });}).catch(() => { if (token === sheetToken) sub.textContent = '計算できませんでした。もう一度探してください'; });
     });
   }
 }
@@ -862,13 +899,15 @@ function renderShapeDates(host,pairs,token){
     openWith(point,target,{...row.event,body,shapeType:shape.type},state.ctx);
    }}).catch(error=>{if(current()){status.textContent='候補の表示を完了できませんでした。再試行してください。';globalThis.AstroNotesErrors?.note('records.shape-date-rows',error);}});
    const last=page.cursor>page.origin?new Date(page.cursor-1+9*3600000).toISOString().slice(0,10).replaceAll('-','/'):'';
-   status.textContent=!target?'この対象は構図に使えません。':page.loading?'線上・範囲内を計算しています…':page.partial==='elevation'?'標高を取得できず、確認できていない位置があります。':page.partial==='invalid'?'線・範囲を編集して形を確認してください。':page.partial==='limit'?'広いため調べ切れていません。線・範囲を小さく分けて再試行してください。':page.partial?'候補を確認できませんでした。再試行してください。':(last?last+
+   status.textContent=!target?'この対象は構図に使えません。':page.outside?'天体の軌道がこの範囲から見た対象に届きません。':page.loading?'線上・範囲内を計算しています…':page.partial==='elevation'?'標高を取得できず、確認できていない位置があります。':page.partial==='invalid'?'線・範囲を編集して形を確認してください。':page.partial==='limit'?'広いため調べ切れていません。線・範囲を小さく分けて再試行してください。':page.partial?'候補を確認できませんでした。再試行してください。':(last?last+
    (page.unconfirmed.length?'まで探索（未確認日あり）。':'まで探索済み。'):'')+(!page.rows.length?'探索済みの期間では候補が見つかっていません。':'候補を押すと地図で位置を確認できます。');
-   more.disabled=page.loading||!target||page.partial==='invalid';skip.hidden=!target||page.loading||!page.partial||page.partial==='invalid';skip.textContent='この日を未確認のまま次の日から探す';more.hidden=page.cursor>=aimCandidateSearchEnd();more.textContent=page.loading?'計算中…':page.partial?'再試行':'さらに先の候補を探す';
+   more.disabled=page.loading||!target||page.partial==='invalid';skip.hidden=!target||page.loading||!page.partial||page.partial==='invalid';skip.textContent='この日を未確認のまま次の日から探す';more.hidden=page.outside||page.cursor>=aimCandidateSearchEnd();more.textContent=page.loading?'計算中…':page.partial?'再試行':'さらに先の候補を探す';
   }
   async function search(){
    if(!current()||page.loading||!target)return;page.loading=true;page.partial=null;if(page.cursor>=page.end)page.end=aimCandidatePageEnd(page.cursor);draw();
    try{
+    page.outside=await opportunityOutsideOrbit({place,target,body,...opts});
+    if(!current()||page.outside)return;
     const result=await AstroNotesShapePlanner.search({target,body,...opts}, {place,record},{from:page.cursor,end:page.end,limit:4,cache:page.cache,isCurrent:current,align:AstroNotesAlign,isMountain:aimIsMountain,observerAt:(f,g)=>aimObserverAt(aimSavedFrom(f),g),elevationAt:candidateElevation,
     viewFor:(obs,p)=>aimShootingView(obs,p.target,p.body,p.partId,p.matchMode),ensure:b=>AstroNotesBodies.ensure(b),onProgress:p=>{if(current())status.textContent='線上・範囲内を確認中… '+dayText(p.day)+' ・ '+p.checked+'位置';}});
     if(!current()||result.cancelled)return;
@@ -1068,13 +1107,17 @@ style.textContent+=`
 .record-opportunity-date{position:relative;display:grid;place-items:center;min-width:0;height:44px;font-size:16px;font-weight:600;white-space:nowrap;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .record-opportunity-date input{position:absolute;inset:0;width:100%;height:44px;min-width:0;margin:0;opacity:0;font-size:16px;cursor:pointer}
 .record-opportunity-date:focus-within{outline:2px solid var(--accent);outline-offset:2px}
-.record-opportunity-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.record-opportunity-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .record-opportunity-filter{display:grid;gap:4px;min-width:0;font-size:12px;color:var(--secondary)}
 .record-opportunity-filters .record-opportunity-select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;font-size:16px;margin:0;background-color:var(--card)}
 .record-opportunity-scope{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0}
 .record-opportunity-scope[hidden]{display:none}#recordsView[data-place-list] #notebookTabs{display:none}#recordOpportunities :is([data-candidate-address],[data-place-kind]){display:none}
-.record-opportunity-scope span{min-width:0;overflow-wrap:anywhere;font-size:17px;font-weight:700}
+#recordOpportunityScopeName{min-width:0;overflow-wrap:anywhere;font-size:17px;font-weight:700}
 .record-opportunity-scope .chip{min-height:44px;padding:4px 12px;font-size:14px;white-space:nowrap}
+@media(max-width:360px){
+ .record-opportunity-scope{grid-template-columns:1fr auto;grid-template-areas:'back all' 'name name';gap:4px 8px}
+ #recordOpportunityScopeBack{grid-area:back;justify-self:start}#recordOpportunityScopeClear{grid-area:all}#recordOpportunityScopeName{grid-area:name}
+}
 .record-opportunity-select{text-align:left;position:relative;padding:10px 30px 10px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);border:1px solid var(--line);border-radius:10px}
 .record-opportunity-select::after{content:'';position:absolute;right:13px;top:17px;width:7px;height:7px;border-right:2px solid var(--secondary);border-bottom:2px solid var(--secondary);transform:rotate(45deg)}
 .record-opportunity-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -1091,13 +1134,14 @@ style.textContent+=`
 .record-opportunity-picker-foot #recordOpportunityPickerApply{min-width:96px;background:var(--accent);color:var(--accent-ink,var(--bg))}
 :is(#recordOpportunityStatus,#recordOpportunityNotice){margin:12px 0;color:var(--secondary)}:is(#recordOpportunityStatus,#recordOpportunityNotice):empty{display:none}
 #recordOpportunityList:not(:empty){margin-top:12px;border-top:1px solid var(--line)}
-.record-opportunity-day{margin:0;padding:12px 0 5px;font-size:14px;color:var(--secondary)}
+.record-opportunity-day{margin:0;padding:10px 0 0;font-size:14px;color:var(--secondary)}#recordOpportunityList .record-opportunity-row{padding:8px 0!important;row-gap:2px!important;min-height:0!important}#recordOpportunityList [data-candidate-meta]{align-items:center}
 .record-opportunity-through{margin:10px 0 0;color:var(--secondary)}
 .record-opportunity-through:empty{display:none}
 #recordOpportunityMore{min-height:44px}
 .record-progress-count{margin-inline-start:6px;color:var(--secondary);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .record-opportunity-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}.record-opportunity-actions:has(>button:not([hidden])){padding-bottom:4px}
 .record-opportunity-row:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.record-opportunity-moon-time{display:inline-flex;align-items:center;justify-content:flex-end}
 `;
 style.textContent+=`
 #myRecordHeight{min-width:0;border:0;border-block:1px solid var(--line);padding:14px 0;margin:14px 0}
@@ -2714,6 +2758,7 @@ const opportunityBounds=date=>{const [y,m,d]=date.split('-').map(Number),start=D
 const opportunityPageRows=8;
 const opportunityPageEnd=start=>Math.max(start,Math.min(aimCandidateSearchEnd(),start+7*DAY));
 let opportunityDateChosen=false;
+let opportunityEntry=null;
 let opportunityOwner=null,opportunityOwnerId=null,opportunityEpoch=AstroNotesLibrary.gate(),opportunityJob=null,opportunityHost=null,opportunityDom=null,opportunityReturn=null,opportunityOpenSeq=AstroNotesLibrary.gate(),opportunityInputEpoch=AstroNotesLibrary.gate();
 // 2026-11-13 重なる日は天体と対象で絞る（ユーザー「この撮影地点より対象で絞れた方がいいんじゃないの」。10/26採用の方向性「自分の撮影地点と撮りたい対象から次の撮影機会を見つける」）。
 // 地点は撮影地点の一覧の「重なる日」から来たときだけ placeId で1つに絞り、一覧の上の「〇〇から ×」で外す。対象は撮影地点の一覧の絞り込みと引き継ぐ
@@ -2739,12 +2784,23 @@ function opportunityWarmup(){
  opportunityGeometryHook();
  if(opportunityAllowed()&&!document.hidden&&opportunityServer.state.enabled===false)opportunityDeviceBackground();
  if(!opportunityAllowed()||document.hidden||opportunityWarmupFlight)return;
- const key=JSON.stringify([auth?.token,auth?.loginId,accessState.generation,opportunityDateAt(Date.now()),opportunityAirKey(true)]);
+ const key=JSON.stringify([auth?.token,auth?.loginId,accessState.generation,opportunityDateAt(Date.now()),opportunityAirKey(true),version]);
  if(opportunityWarmupKey===key)return;opportunityWarmupKey=key;
- const owner=auth.token,generation=accessState.generation;
- opportunityWarmupFlight=(async()=>{try{const prefs=await opportunityServer.ready();if(owner!==auth?.token||generation!==accessState.generation||!opportunityAllowed())return;if(!prefs.enabled)opportunityDeviceBackground();
- else await apiTransport('POST','/overlaps/ensure',{environment:'trial',intent:'background',startDay:opportunityDateAt(Date.now()),bodies:['sun','moon'],placeIds:null,sourceRev:prefs.sourceRev});
- opportunityWarmupKey=JSON.stringify([auth?.token,auth?.loginId,accessState.generation,opportunityDateAt(Date.now()),opportunityAirKey(true)]);}catch{/* The visible list reports failures and offers retry. */}finally{opportunityWarmupFlight=null;if(opportunityActive())renderOpportunities();}})();
+ const owner=auth.token,generation=accessState.generation,revision=version;
+ opportunityWarmupFlight=(async()=>{try{
+  const prefs=await opportunityServer.ready();
+  const live=()=>owner===auth?.token&&generation===accessState.generation&&opportunityAllowed()&&!document.hidden;
+  if(!live())return;
+  if(!prefs.enabled){opportunityDeviceBackground();return;}
+  const signature=opportunitySignature(),current=()=>live()&&version===revision;
+  const {pairs}=opportunityPairSet(signature,['sun','moon']);
+  const result=await opportunityFilterOrbit(pairs,current);
+  if(result?.remaining.length&&!result.excluded.length&&signature===opportunitySignature()){
+   await apiTransport('POST','/overlaps/ensure',{environment:'trial',intent:'background',startDay:opportunityDateAt(Date.now()),bodies:['sun','moon'],placeIds:null,sourceRev:prefs.sourceRev});
+  }
+ }catch{/* The visible list reports failures and offers retry. */}
+ finally{opportunityWarmupFlight=null;if(opportunityActive())renderOpportunities();else if(version!==revision)setTimeout(opportunityWarmup,0);}
+ })();
 }
 // Device geometric engine: the same extracted bundle as the server, in a
 // hidden same-origin frame. Complete results persist per account, engine,
@@ -3202,9 +3258,13 @@ function opportunityDeviceBackground(){
  let restart=false;
  opportunityBackgroundFlight=(async()=>{
   try{
-   const state=await opportunityEngineOpen();await opportunityDbPrune(owner,state.engine);
    const signature=opportunitySignature(),{pairs}=opportunityPairSet(signature,['sun','moon']),[start]=opportunityBounds(opportunityDateAt(Date.now()));
-   const tasks=[];for(let i=0;i<7;i++)for(const pair of pairs)tasks.push([pair,start+i*86400000]);
+   const revision=version;
+   const filtered=await opportunityFilterOrbit(pairs,()=>live()&&revision===version);
+   if(!filtered||signature!==opportunitySignature()){restart=live();return;}
+   if(!filtered.remaining.length)return;
+   const state=await opportunityEngineOpen();await opportunityDbPrune(owner,state.engine);
+   const tasks=[];for(let i=0;i<7;i++)for(const pair of filtered.remaining)tasks.push([pair,start+i*86400000]);
    let next=0;
    const lane=async()=>{
     for(let task;(task=tasks[next++]);){
@@ -3220,6 +3280,73 @@ function opportunityDeviceBackground(){
   finally{opportunityBackgroundFlight=null;if(restart&&live())setTimeout(opportunityDeviceBackground,0);}
  })();
 }
+// Geometry belongs to the registered pair. Cache by its effective geometry
+// and the refraction context, so edits and late sync cannot reuse a stale veto.
+const opportunityReachMemo=new Map();
+function opportunityOutsideOrbit(pair){
+ const {place,target,body}=pair,S=AstroNotesShooting,limit=S.reachLimit(body);
+ if(limit===null||!S.point(place)||!S.point(target))return Promise.resolve(false);
+ const signature=JSON.stringify([place.latitude,place.longitude,place.elevation,place.groundManualM,place.eyeHeightAGL,
+  place.eyeHeightRangeAGL,place.shape,target,body,pair.partId,pair.matchMode,AstroNotesAtmosphere.dataKey()]);
+ return recordBounded(opportunityReachMemo,signature,()=>{
+  const check=async()=>{
+   const range=RecordHeight.range(place.eyeHeightRangeAGL),eye=place.eyeHeightAGL??1.5;
+   if((place.eyeHeightRangeAGL&&!range)||!Number.isFinite(eye)||eye<0||eye>700)return false;
+   const stored=place.groundManualM??place.elevation;
+   const groundKnown=Number.isFinite(stored)&&stored>=-500&&stored<=9000;
+   const shape=place.shape?S.cleanShape(place.shape):null;
+   if(place.shape&&!shape)return false;
+   const opts=S.searchOptions(pair,aimIsMountain);
+   // A legacy or explicit point contact uses the selected part coordinate.
+   if(opts.pointOnly||!opts.broad&&opts.partId!=='__whole'&&!target.rim){
+    const part=target.parts?.find(p=>p.id===opts.partId)||target.parts?.[0];
+    if(!part)return false;
+    const groundMin=shape||!groundKnown?-1000:stored,groundMax=shape||!groundKnown?10000:stored;
+    return S.pointOutsideOrbit(body,shape?.vertices||[place],groundMin+(range?.min??eye),groundMax+(range?.max??eye),
+     {latitude:part.latitude??target.latitude,longitude:part.longitude??target.longitude,m:part.m});
+   }
+   // Entire outlines depend on the view. The registered point can share the
+   // same silhouette/cap with the normal solver. For line/area and height
+   // ranges a single outline is insufficient to rule out the whole region.
+   if(shape||range||!groundKnown)return false;
+   const obs=aimObserverAt(aimSavedFrom({...place,stand:'ground',standAglM:eye,groundManualM:stored}),stored);
+   const geometry=AstroNotesAlign.geometryFrom(obs,target,{eyeM:obs.eyeM,partId:opts.partId});
+   if(!geometry||!Number.isFinite(geometry.angle)||geometry.distanceKm>200||
+    Math.abs(S.directionDeclination(obs.latitude,geometry.azimuth,geometry.angle))<=limit)return false;
+   if(aimIsMountain(target)){
+    let cap=null;
+    if(target.id==='fuji')try{cap=await aimIndexedCap(obs,obs.elevation+obs.eyeM,target);}catch{/* Full ridge source below. */}
+    if(!cap){
+     const ridge=await aimLookRidge(obs,obs.elevation+obs.eyeM,target,{exactSearch:target.id==='fuji'});
+     cap=aimSummitCap(ridge,obs,obs.elevation+obs.eyeM,target);
+     if(!cap)return false;
+    }
+    if(!Number.isFinite(cap.base)||!Array.isArray(cap.ridge)||!cap.ridge.length)return false;
+    const outline=cap.ridge.concat([[cap.ridge[0][0],cap.base],[cap.ridge.at(-1)[0],cap.base]]);
+    return S.outlineOutsideOrbit(body,obs.latitude,geometry.azimuth,outline);
+   }
+   await AstroNotesAssets.ensureModels();
+   const outline=recordSilhouette(obs,target,{eyeM:obs.eyeM});
+   return !!outline&&S.outlineOutsideOrbit(body,obs.latitude,geometry.azimuth,outline.polygon);
+  };
+  const pending=check().catch(()=>{
+   if(opportunityReachMemo.get(signature)===pending)opportunityReachMemo.delete(signature);
+   return false;
+  });
+  return pending;
+ }
+ ,256);
+}
+
+async function opportunityFilterOrbit(pairs,live){
+ const remaining=[],excluded=[];
+ for(const pair of pairs){
+  if(!live())return null;
+  (await opportunityOutsideOrbit(pair)?excluded:remaining).push(pair);
+ }
+ return live()?{remaining,excluded}:null;
+}
+
 function opportunityPairs(bodies){
  const {groups,shapes}=recordSearchIndex(),pairs=[],unavailable=[];
  for(const favorite of favorites){
@@ -3257,7 +3384,8 @@ function opportunityPairSet(signature,bodies){
 function opportunityRemember(job){
  if(!job?.scan||job.signature!==opportunitySignature())return;
  const {state}=job.scan;
- opportunityCache.set(job.key,job.remote?{remote:true,through:state.through}:{...state,rows:state.rows.slice(),pending:state.pending.slice(),failures:state.failures.slice()});
+ const air=job.verify?{key:job.verifyAir,verify:new Map(job.verify),airRows:job.airRows.slice(),probed:new Set(job.probed),probeFailures:new Set(job.probeFailures)}:null;
+ opportunityCache.set(job.key,job.remote?{remote:true,through:state.through,air}:{state:{...state,rows:state.rows.slice(),pending:state.pending.slice(),failures:state.failures.slice()},air});
  while(opportunityCache.size>4)opportunityCache.delete(opportunityCache.keys().next().value);
 }
 function opportunityCancel(clear=false){if(clear)opportunityClosePicker();if(!clear)opportunityRemember(opportunityJob);opportunityJob?.scan?.cancel?.();opportunityJob?.controller?.abort();opportunityEpoch.cancel();opportunityJob=null;if(clear){opportunityPairMemo=null;opportunityCache.clear();
@@ -3268,21 +3396,24 @@ job.air===opportunityAirKey(job.remote);
 function opportunityNode(tag,attrs={},text=''){const n=document.createElement(tag);Object.assign(n,attrs);n.textContent=text;return n;}
 function opportunityClosePicker(){const picker=opportunityPicker;if(!picker)return;opportunityPicker=null;if(picker.dialog.open)picker.dialog.close();picker.dialog.remove();picker.trigger.setAttribute('aria-expanded','false');
 if(picker.trigger.isConnected&&opportunityActive())picker.trigger.focus({preventScroll:true});}
-function opportunityPickerOptions(kind){return kind==='bodies'?AstroNotesBodies.definitions.filter(b=>opportunityPermittedBodies.includes(b.id)).map(b=>[b.id,b.name]):opportunityTargets;}
+function opportunityPickerOptions(kind){return kind==='bodies'?AstroNotesBodies.definitions.filter(b=>opportunityPermittedBodies.includes(b.id)).map(b=>[b.id,b.name]):kind==='places'?opportunityPlaces:opportunityTargets;}
+// 2026-11-26 trial（段階③）: 重なる日に「地点」の絞り込みを足す（天体・対象と同じ選択画面）。kind ごとの選択の持ち場所。
+const OPPORTUNITY_KINDS={bodies:['bodies','allBodies','天体','天体'],targets:['targets','allTargets','対象','対象'],places:['places','allPlaces','地点','地点']};
+const opportunityIds=kind=>opportunityFilters[OPPORTUNITY_KINDS[kind][0]]||[],opportunityAll=kind=>!!opportunityFilters[OPPORTUNITY_KINDS[kind][1]];
 function opportunityFilterLabel(kind){
- const options=opportunityPickerOptions(kind),all=kind==='bodies'?opportunityFilters.allBodies:opportunityFilters.allTargets,ids=kind==='bodies'?opportunityFilters.bodies:opportunityFilters.targets,selected=options.filter(([id])=>ids.includes(id));
+ const options=opportunityPickerOptions(kind),all=opportunityAll(kind),ids=opportunityIds(kind),selected=options.filter(([id])=>ids.includes(id));
  if(all)return 'すべて';
  if(!selected.length)return '選び直してください';
  if(selected.length===1)return selected[0][1];
- return kind==='bodies'&&selected.length===2?selected[0][1]+'・'+selected[1][1]:selected.length+(kind==='bodies'?'天体':'対象');
+ return kind==='bodies'&&selected.length===2?selected[0][1]+'・'+selected[1][1]:selected.length+OPPORTUNITY_KINDS[kind][3];
 }
 function opportunityPickerKey(kind){return JSON.stringify([auth?.loginId,accessState.generation,version,favorites,load(),shapeData(),aimTargetList(),auth?.tools,opportunityPickerOptions(kind)]);}
 function opportunityOpenPicker(kind,trigger){
  if(!opportunityActive())return;opportunityClosePicker();opportunityNotice='';if(opportunityJob)opportunityDraw(opportunityJob);
- const options=opportunityPickerOptions(kind),ids=kind==='bodies'?opportunityFilters.bodies:opportunityFilters.targets,all=kind==='bodies'?opportunityFilters.allBodies:opportunityFilters.allTargets;
- const draft=new Set(all?options.map(([id])=>id):ids.filter(id=>options.some(([key])=>key===id))),dialog=opportunityNode('dialog',{id:'recordOpportunityPicker',className:'record-opportunity-picker'}),heading=opportunityNode('h2',{id:'recordOpportunityPickerTitle'},kind==='bodies'?'天体':'対象'),
+ const options=opportunityPickerOptions(kind),ids=opportunityIds(kind),all=opportunityAll(kind);
+ const draft=new Set(all?options.map(([id])=>id):ids.filter(id=>options.some(([key])=>key===id))),dialog=opportunityNode('dialog',{id:'recordOpportunityPicker',className:'record-opportunity-picker'}),heading=opportunityNode('h2',{id:'recordOpportunityPickerTitle'},OPPORTUNITY_KINDS[kind][2]),
  close=opportunityNode('button',{type:'button',className:'chip',id:'recordOpportunityPickerClose'},'取消'),header=opportunityNode('div',{className:'record-opportunity-picker-head'});dialog.setAttribute('aria-labelledby',heading.id);header.append(heading,close);
- const search=opportunityNode('input',{type:'search',id:'recordOpportunityPickerSearch',className:'fav-in',placeholder:'対象の名前で検索'});search.setAttribute('aria-label','対象を名前で検索');search.hidden=kind!=='targets'||options.length<=8;
+ const search=opportunityNode('input',{type:'search',id:'recordOpportunityPickerSearch',className:'fav-in',placeholder:'対象の名前で検索'});search.placeholder=kind==='places'?'地点の名前で検索':'対象の名前で検索';search.setAttribute('aria-label',kind==='places'?'地点を名前で検索':'対象を名前で検索');search.hidden=kind==='bodies'||options.length<=8;
  const tools=opportunityNode('div',{className:'record-opportunity-picker-tools'}),selectAll=opportunityNode('button',{type:'button',className:'chip',id:'recordOpportunitySelectAll'},'全選択'),clear=opportunityNode('button',{type:'button',className:'chip',id:'recordOpportunityClearAll'},'全解除');
  tools.append(selectAll,clear);
  const list=opportunityNode('div',{className:'record-opportunity-picker-list',id:'recordOpportunityPickerList'}),footer=opportunityNode('div',{className:'record-opportunity-picker-foot'}),count=opportunityNode('span',{className:'tiny',id:'recordOpportunityPickerCount'}),
@@ -3290,10 +3421,10 @@ function opportunityOpenPicker(kind,trigger){
  const update=()=>{count.textContent=draft.size+' / '+options.length+'件を選択';apply.disabled=!draft.size;selectAll.disabled=!options.length||draft.size===options.length;clear.disabled=!draft.size;};
  const draw=()=>{list.replaceChildren();const query=search.value.trim().normalize('NFKC').toLocaleLowerCase('ja');for(const [id,name]of options){if(query&&!name.normalize('NFKC').toLocaleLowerCase('ja').includes(query))continue;
  const label=opportunityNode('label',{className:'record-opportunity-picker-item'}),input=opportunityNode('input',{type:'checkbox',value:id,checked:draft.has(id)});input.onchange=()=>{if(input.checked)draft.add(id);else draft.delete(id);update();};label.append(input,opportunityNode('span',{},name));
- list.append(label);}if(!list.firstChild)list.append(opportunityNode('p',{className:'tiny'},options.length?'該当する対象がありません':'選択できる項目がありません'));update();};
+ list.append(label);}if(!list.firstChild)list.append(opportunityNode('p',{className:'tiny'},options.length?(kind==='places'?'該当する地点がありません':'該当する対象がありません'):'選択できる項目がありません'));update();};
  selectAll.onclick=()=>{for(const [id]of options)draft.add(id);draw();};clear.onclick=()=>{draft.clear();draw();};search.oninput=draw;close.onclick=opportunityClosePicker;dialog.addEventListener('cancel',e=>{e.preventDefault();opportunityClosePicker();});
  apply.onclick=()=>{if(!opportunityPicker||opportunityPicker.signature!==opportunityPickerKey(opportunityPicker.kind)||!opportunityActive()){opportunityClosePicker();opportunityNotice='登録内容や利用条件が変わりました。選択を開き直してください。';renderOpportunities();return;
- }const chosen=options.map(([id])=>id).filter(id=>draft.has(id));if(!chosen.length)return;const patch=kind==='bodies'?{bodies:chosen,allBodies:chosen.length===options.length}:{targets:chosen,allTargets:chosen.length===options.length};opportunityClosePicker();
+ }const chosen=options.map(([id])=>id).filter(id=>draft.has(id));if(!chosen.length)return;const [idsKey,allKey]=OPPORTUNITY_KINDS[kind],patch={[idsKey]:chosen,[allKey]:chosen.length===options.length};opportunityClosePicker();
  // 撮影地点の一覧の対象の絞り込みへも引き継ぐ（1つならその対象、それ以外はすべて）
  if(kind==='targets'){const next=chosen.length===1?chosen[0]:'';if(next!==recordsTargetFilter){recordsTargetFilter=next;renderRecordsHub();}opportunityTargetSync=recordsTargetFilter;}
  if(Object.entries(patch).every(([key,value])=>JSON.stringify(opportunityFilters[key])===JSON.stringify(value)))return;opportunitySet(patch);};
@@ -3309,17 +3440,19 @@ function opportunityBuild(){
  today.onclick=()=>opportunitySet({date:opportunityDateAt(Date.now())});const dateWrap=opportunityNode('label',{className:'record-opportunity-date'}),dateLabel=opportunityNode('span');dateLabel.setAttribute('aria-hidden','true');dateWrap.append(dateLabel,date);
  period.append(dateWrap,today);
  const filters=opportunityNode('div',{className:'record-opportunity-filters'}),body=opportunityNode('button',{type:'button',id:'recordOpportunityBody',className:'fav-in record-opportunity-select'}),target=opportunityNode('button',{type:'button',id:'recordOpportunityTarget',
- className:'fav-in record-opportunity-select'});
- for(const [control,label,kind]of [[body,'天体','bodies'],[target,'対象','targets']]){const wrap=opportunityNode('div',{className:'record-opportunity-filter'}),caption=opportunityNode('span',{id:control.id+'Label'},label);control.setAttribute('aria-labelledby',caption.id+' '+control.id);
+ className:'fav-in record-opportunity-select'}),place=opportunityNode('button',{type:'button',id:'recordOpportunityPlace',className:'fav-in record-opportunity-select'});
+ for(const [control,label,kind]of [[body,'天体','bodies'],[target,'対象','targets'],[place,'地点','places']]){const wrap=opportunityNode('div',{className:'record-opportunity-filter'}),caption=opportunityNode('span',{id:control.id+'Label'},label);control.setAttribute('aria-labelledby',caption.id+' '+control.id);
  control.setAttribute('aria-haspopup','dialog');control.setAttribute('aria-expanded','false');control.onclick=()=>opportunityOpenPicker(kind,control);wrap.append(caption,control);filters.append(wrap);}
  const scope=opportunityNode('div',{id:'recordOpportunityScope',className:'record-opportunity-scope',hidden:true}),scopeName=opportunityNode('span',{id:'recordOpportunityScopeName'}),
  scopeClear=opportunityNode('button',{type:'button',id:'recordOpportunityScopeClear',className:'chip'},'すべての地点');
- const scopeBack=opportunityNode('button',{type:'button',id:'recordOpportunityScopeBack',className:'chip'},'‹');
+ const scopeBack=opportunityNode('button',{type:'button',id:'recordOpportunityScopeBack'},'戻る');
+ scopeBack.dataset.backControl='';
  // 2026-11-25 撮影地点の「重なる日」から来たら、その地点の今日からの一覧を見出し付きで出し、日付の操作は出さない（ユーザー「その記録の地点の一覧が見たい」「日付が邪魔」）
- scopeBack.setAttribute('aria-label','撮影地点へ戻る');scopeBack.onclick=()=>{const id=opportunityFilters.placeId;setNotebookTab('points');requestAnimationFrame(()=>document.querySelector(`[data-notebook-place="${CSS.escape(id)}"]`)?.scrollIntoView({block:'center'}));};
+ scopeBack.setAttribute('aria-label','撮影地点へ戻る');scopeBack.onclick=returnFromOpportunityList;
  scopeClear.setAttribute('aria-label','撮影地点の絞り込みを外す');scopeClear.onclick=()=>{opportunitySet({placeId:''});requestAnimationFrame(()=>el('recordOpportunityTarget')?.focus({preventScroll:true}));};scope.append(scopeBack,scopeName,scopeClear);
  const notice=opportunityNode('p',{id:'recordOpportunityNotice',className:'tiny'});notice.setAttribute('role','status');
- const modelNotice=opportunityNode('p',{id:'recordOpportunityModelNotice',className:'tiny',hidden:true},'軌道上の候補。大気差は見え方で確認');
+ const modelNotice=opportunityNode('p',{id:'recordOpportunityModelNotice',className:'tiny',hidden:true},'軌道で拾った候補を、大気差込みで確かめてから確定します');
+ const reachNotice=opportunityNode('p',{id:'recordOpportunityReachNotice',className:'tiny',hidden:true});
  const status=opportunityNode('div',{id:'recordOpportunityStatus',className:'tiny'});status.setAttribute('role','status');
  const list=opportunityNode('div',{id:'recordOpportunityList'}),pending=opportunityNode('div',{id:'recordOpportunityPending'}),actions=opportunityNode('div',{className:'record-opportunity-actions'});
  const through=opportunityNode('p',{id:'recordOpportunityThrough',className:'tiny record-opportunity-through'});
@@ -3328,15 +3461,22 @@ function opportunityBuild(){
  retry.onclick=()=>{
   const job=opportunityJob;if(!job||!opportunityCurrent(job)||job.scan.state.running)return;
   if(job.displayError){job.displayError=false;opportunityNotice='';opportunityDom.rendered=NaN;opportunityDraw(job);return;}
-  opportunityNotice='';if(job.remote&&(!job.scan.state.error||job.scan.state.error.code==='overlap_plan_failed')&&job.scan.retry?.()){opportunityDom.rendered=-1;void opportunityAdvance(job);return;}const end=job.scan.state.end;opportunityCancel();opportunityCache.delete(job.key);
+  opportunityNotice='';
+  if(globalThis.AstroNotesOpportunityAir!=='off'&&opportunityAirFailed(job)&&!job.scan.state.failures.length&&!job.scan.state.error){
+   for(const [id,result] of job.verify)if(result.state==='unknown')job.verify.delete(id);
+   for(const key of job.probeFailures)job.probed.delete(key);
+   job.probeFailures.clear();job.airTries.clear();job.verifyRev=(job.verifyRev||0)+1;
+   opportunityDraw(job);return;
+  }
+  if(job.remote&&(!job.scan.state.error||job.scan.state.error.code==='overlap_plan_failed')&&job.scan.retry?.()){opportunityDom.rendered=-1;void opportunityAdvance(job);return;}const end=job.scan.state.end;opportunityCancel();opportunityCache.delete(job.key);
   renderOpportunities(end);
  };
  more.onclick=()=>{
   const job=opportunityJob;if(!job||!opportunityCurrent(job))return;
   if(job.scan.extend(opportunityPageEnd(job.scan.state.through),opportunityPageRows))void opportunityAdvance(job);
  };
- actions.append(retry,more);controls.append(scope,period,filters);host.append(controls,modelNotice,notice,status,list,pending,through,actions);
- opportunityDom={host,period,date,dateLabel,today,body,target,scope,scopeName,modelNotice,notice,status,list,pending,through,retry,more,rendered:0,lastDay:null};return true;
+ actions.append(retry,more);controls.append(scope,period,filters);host.append(controls,modelNotice,reachNotice,notice,status,list,pending,through,actions);
+ opportunityDom={host,period,date,dateLabel,today,body,target,place,scope,scopeName,modelNotice,reachNotice,notice,status,list,pending,through,retry,more,rendered:0,lastDay:null};return true;
 }
 function opportunitySet(patch){
  if(!opportunityAllowed())return;opportunityClosePicker();
@@ -3351,9 +3491,16 @@ function opportunityRenderRows(box,rows,job,confirmed){
  async function flushOpportunityRows(){
   try{while(current()&&job.rowRequest){const request=job.rowRequest;job.rowRequest=null;
    await AstroNotesCandidatePicker.renderRecorded(box,request.rows,null,{current,context:true,rowClass:'record-opportunity-row',rowId:r=>r.id,heightRows:job.pairs,
-    heading:r=>dayText(r.spatialWindow?.fromAt??r.event.at)+(request.confirmed.has(r)?'':'（確認中）'),select:r=>openOpportunity(r,job),
+    heading:r=>dayText(r.spatialWindow?.fromAt??r.event.at)+(request.confirmed.has(r)?'':job.verify?.get(r.id)?.state==='unknown'?'（大気差未確認）':'（確認中）'),select:r=>openOpportunity(r,job),
     // 地点の一覧では地点名・住所・種類は見出しで分かるので、行は「天体 × 対象」と時刻を主にする
-    decorate:job.placeMode?button=>{const title=button.querySelector('[data-candidate-place]'),pair=button.querySelector('[data-candidate-context]');if(title&&pair){title.textContent=pair.textContent;pair.hidden=true;}}:null
+    // 2026-11-25 仰角と通過する部位は1行にまとめて詰める（ユーザー「余白を詰めて」）
+    decorate:(button,row)=>{const meta=button.querySelector('[data-candidate-meta]'),passage=button.querySelector('[data-candidate-passage]');if(meta&&passage&&passage.parentElement!==meta)meta.append(passage);
+     if(row.body==='moon'&&!button.querySelector('.record-opportunity-moon-time')){
+      const clock=button.querySelector('[data-candidate-time]'),stamp=opportunityNode('span',{className:'record-opportunity-moon-time'});
+      clock.before(stamp);stamp.append(clock);
+      appendCandidateMoon(stamp,row.body,opportunityRowAt(row),row.place,{showPercent:false});
+     }
+     if(!job.placeMode)return;const title=button.querySelector('[data-candidate-place]'),pair=button.querySelector('[data-candidate-context]');if(title&&pair){title.textContent=pair.textContent;pair.hidden=true;}}
    });
   }}catch(error){if(current()){job.rowRequest=null;job.displayError=true;opportunityNotice='候補の表示を完了できませんでした。再試行してください。';globalThis.AstroNotesErrors?.note('records.opportunity-rows',error);}
   }finally{job.rendering=false;if(current())opportunityDraw(job);}
@@ -3367,32 +3514,144 @@ function opportunityProgress(job,s){
  if(job.remote){job.progressUi.update(s.checked,s.total);return;}
  const n=job.pairs.length;job.progressUi.update(Math.max(0,Math.min(n,s.index|0)),n,dayText(s.day)+'を確認中');
 }
+// 2026-11-26 trial（段階③b）: 2段の計算。1段目（サーバー/端末の軌道、大気差0）で拾った行を、その地点×対象×天体×記録の重ね方で
+// その日を大気込みの判定（discoverySearch＝見え方・探すと同じ）で確かめる。確かめる前は「確認中」、重なれば大気込みの時刻で確定、
+// 外れたら消す。大気差で日がずれる分は、軌道の行の前後の日も同じ判定で確かめて足す（足した行からさらに外へ最大3日）。
+// 利用者には選ばせない。
+const OPPORTUNITY_AIR_NEAR=2*3600000,OPPORTUNITY_AIR_DEPTH=3,opportunityAirMemo=new Map();
+const opportunityRowAt=r=>r.spatialWindow?.fromAt??r.event.at;
+// サーバーの行の pairId は端末の組の id と同じとは限らないので、地点・対象・天体・立ち位置でも引き当てる
+function opportunityAirPair(job,row){
+ if(row.airPairId)return job.pairs.find(p=>p.id===row.airPairId)||null;
+ const same=p=>p.sourcePlaceId===(row.sourcePlaceId??row.place?.id)&&p.target?.id===row.target?.id&&p.body===row.body;
+ const exact=job.pairs.find(p=>p.id===row.pairId);if(exact)return exact;
+ // 立ち位置が違う組が複数あるときは近いものだけ（50m以内）。決められなければ判定しない（未確認）
+ const near=job.pairs.filter(same).map(p=>[p,AstroNotesTerrain.distanceKm(p.place.latitude,p.place.longitude,row.place.latitude,row.place.longitude)+Math.abs((p.place.eyeHeightAGL??1.5)-(row.place.eyeHeightAGL??1.5))/1000]).sort((a,b)=>a[1]-b[1]);
+ return near.length===1||near[0]?.[1]<=.05?near[0][0]:null;
+}
+function opportunityAirReset(job){const key=AstroNotesAtmosphere.dataKey();if(job.verifyAir===key&&job.verify)return;job.verifyAir=key;job.verify=new Map();job.airRows=[];job.probed=new Set();job.probeFailures=new Set();job.airTries=new Map();}
+function opportunityVisibleRows(job){
+ const s=job.scan.state,v=job.verify;
+ return [...s.rows.filter(r=>v?.get(r.id)?.state!=='gone').map(r=>v?.get(r.id)?.row||r),...(job.airRows||[])].sort((a,b)=>opportunityRowAt(a)-opportunityRowAt(b));
+}
+function opportunityAirOwns(job,row){return job.scan.state.rows.includes(row)&&job.verify?.get(row.id)?.state!=='gone'||job.airRows?.includes(row)||[...(job.verify?.values()||[])].some(v=>v.row===row);}
+async function opportunityAirCheck(job,pair,day){
+ job.airSignature??=recordHash(job.signature);const memo=recordHash(JSON.stringify([job.airSignature,job.air,AstroNotesAtmosphere.dataKey(),store.get('sorami.aimHeights',{}),pair.id,day]));
+ if(opportunityAirMemo.has(memo))return opportunityAirMemo.get(memo);
+ const value=await opportunityAirSolve(job,pair,day);
+ if(value&&!value.cancelled){opportunityAirMemo.set(memo,value);while(opportunityAirMemo.size>600)opportunityAirMemo.delete(opportunityAirMemo.keys().next().value);}
+ return value;
+}
+async function opportunityAirSolve(job,pair,day){
+ const plan=AstroNotesShooting.conditions({target:pair.target,body:pair.body,partId:pair.partId??null,limb:pair.limb,matchMode:pair.matchMode,at:day});
+ if(!plan)return null;
+ const search=globalThis.MyPlacesUI?.discoverySearch||discoverySearch;
+ const r=await search({...plan,observer:null},[{place:pair.place,record:pair.record||{result:'seen'}}],()=>opportunityCurrent(job));
+ if(!r||r.cancelled)return {cancelled:true};
+ return r.failed?null:{rows:(r.rows||[]).filter(f=>Number.isFinite(f?.event?.at))};
+}
+// 見え方で開くときの重ね方は行の event から読むので、大気込みの event にも記録の重ね方を残す
+// 線・範囲の地点や高さの範囲では、大気込みの結果が自分の立ち位置を持つ。見え方はその立ち位置で開く
+function opportunityAirPlace(template,f){return f.place?{...template,...f.place,name:template?.name??f.place.name,id:template?.id??f.place.id}:template;}
+function opportunityAirEvent(pair,base,f){return {...f.event,partId:f.event.partId??base?.partId??pair.partId??null,limb:f.event.limb||base?.limb||pair.limb||'center',matchMode:f.event.matchMode||base?.matchMode||pair.matchMode||'overlap'};}
+function opportunityAirAdd(job,pair,template,found,depth,dir){
+ const own=[...job.scan.state.rows.filter(r=>job.verify.get(r.id)?.state!=='gone'&&opportunityAirPair(job,r)?.id===pair.id).map(r=>job.verify.get(r.id)?.row||r),...job.airRows.filter(r=>r.airPairId===pair.id)];
+ for(const f of found){
+  if(own.some(r=>Math.abs(r.event.at-f.event.at)<=OPPORTUNITY_AIR_NEAR))continue;
+  const row={...template,id:JSON.stringify([pair.id,f.event.at,'air']),place:opportunityAirPlace(template.place,f),event:opportunityAirEvent(pair,template.event,f),spatialWindow:f.spatialWindow,heightSearch:f.heightSearch??template.heightSearch,airOnly:true,airPairId:pair.id,airDepth:depth,airDir:dir};
+  job.airRows.push(row);own.push(row);
+ }
+}
+function opportunityAirTask(job){
+ const s=job.scan.state,day=at=>AstroNotesShooting.day(at);
+ const row=s.rows.find(r=>!job.verify.has(r.id));
+ if(row)return {row};
+ const inRange=d=>d>=job.start&&d<s.through;
+ const probe=(r,pairId,dir,depth)=>{const d=day(r.event.at)+dir*86400000,key=pairId+'|'+d;if(job.probed.has(key)||!inRange(d))return null;
+  if(s.rows.some(x=>day(x.event.at)===d&&opportunityAirPair(job,x)?.id===pairId))return null;return {probe:{pairId,template:r,day:d,dir,depth,key}};};
+ for(const r of s.rows){const v=job.verify.get(r.id),pair=opportunityAirPair(job,r);if(v?.state==='unknown'||!pair)continue;for(const dir of [-1,1]){const t=probe(v.row||r,pair.id,dir,1);if(t)return t;}}
+ for(const r of job.airRows){if(r.airDepth>=OPPORTUNITY_AIR_DEPTH)continue;const t=probe(r,r.airPairId,r.airDir,r.airDepth+1);if(t)return t;}
+ return null;
+}
+// 2段目で減った分も、1段目と同じく31日分までは自動で先へ進める（全部外れても見つかるまで）
+function opportunityAirExtend(job){
+ const st=job.scan.state;if(!st.done||st.running||st.error||st.failures.length||!job.pairs.length||st.through>=aimCandidateSearchEnd())return;
+ // 1段目より先へは31日分まで（大気込みで系統的に外れる組で、検索の終わりまで判定を続けない）
+ const n=opportunityVisibleRows(job).length;if(n>=opportunityPageRows||st.through>=job.start+31*DAY)return;
+ if(job.scan.extend(opportunityPageEnd(st.through),opportunityPageRows)){job.autoMore=true;void opportunityAdvance(job);}
+}
+// 見え方から戻った時などは、確かめた結果も一緒に戻す（全行が確認中に戻ってスクロールの位置がずれないように）
+function opportunityAirRestore(job,air){if(!air||air.key!==AstroNotesAtmosphere.dataKey())return;Object.assign(job,{verifyAir:air.key,verify:new Map(air.verify),airRows:air.airRows.slice(),probed:new Set(air.probed),probeFailures:new Set(air.probeFailures),airTries:new Map()});}
+function opportunityAirFailed(job){
+ return !!job.probeFailures?.size||Array.from(job.verify?.values()||[]).some(result=>result.state==='unknown');
+}
+function opportunityVerify(job){
+ if(job.verifying||!opportunityCurrent(job))return;
+ opportunityAirReset(job);
+ const task=opportunityAirTask(job);if(!task){opportunityAirExtend(job);return;}
+ job.verifying=true;
+ void (async()=>{
+  let retry=false;
+  try{
+   if(task.row){
+    const row=task.row,pair=opportunityAirPair(job,row);
+    if(!pair){job.verify.set(row.id,{state:'unknown'});return;}
+    const r=await opportunityAirCheck(job,pair,AstroNotesShooting.day(row.event.at));if(r?.cancelled||!opportunityCurrent(job)){retry=true;return;}
+    if(!r){job.verify.set(row.id,{state:'unknown'});return;}
+    const near=r.rows.filter(f=>Math.abs(f.event.at-row.event.at)<=OPPORTUNITY_AIR_NEAR).sort((a,b)=>Math.abs(a.event.at-row.event.at)-Math.abs(b.event.at-row.event.at))[0];
+    job.verify.set(row.id,near?{state:'ok',row:{...row,place:opportunityAirPlace(row.place,near),event:opportunityAirEvent(pair,row.event,near),spatialWindow:near.spatialWindow??row.spatialWindow,heightSearch:near.heightSearch??row.heightSearch}}:{state:'gone'});
+    opportunityAirAdd(job,pair,row,r.rows,0,0);
+   }else{
+    const t=task.probe,pair=job.pairs.find(p=>p.id===t.pairId);if(!pair){job.probed.add(t.key);return;}
+    const r=await opportunityAirCheck(job,pair,t.day);if(r?.cancelled||!opportunityCurrent(job)){retry=true;return;}
+    job.probed.add(t.key);if(r)opportunityAirAdd(job,pair,t.template,r.rows,t.depth,t.dir);else job.probeFailures.add(t.key);
+   }
+  }catch(error){if(task.row)job.verify.set(task.row.id,{state:'unknown'});else{job.probed.add(task.probe.key);job.probeFailures.add(task.probe.key);}globalThis.AstroNotesErrors?.note('records.opportunity-air',error);}
+  finally{
+   job.verifying=false;
+   // 中止された判定は数回までだけやり直す（同じ行で回り続けない）
+   const key=task.row?task.row.id:task.probe.key,tries=retry?(job.airTries.get(key)||0)+1:0;if(retry)job.airTries.set(key,tries);
+   if(tries>3){if(task.row&&!job.verify.has(key))job.verify.set(key,{state:'unknown'});if(task.probe){job.probed.add(key);job.probeFailures.add(key);}}
+   if(opportunityCurrent(job)){job.verifyRev=(job.verifyRev||0)+1;opportunityDraw(job);}
+  }
+ })();
+}
 // Confirmed and pending rows commit together. A fast scan queues only the newest
 // projection while one render completes; progress cannot repeatedly cancel it.
 function opportunityDraw(job){
  if(!opportunityCurrent(job)||!opportunityDom)return;
- const d=opportunityDom,s=job.scan.state,rows=s.rows;
- d.modelNotice.hidden=false;
- d.host.setAttribute('aria-busy',String(s.running&&!s.done||!!job.rendering||!!job.autoMore));
+ const d=opportunityDom,s=job.scan.state;
+ // 検査で一覧の仕組みだけを確かめる時は2段目を止める（'off'）。利用者の切替ではない
+ const air=globalThis.AstroNotesOpportunityAir!=='off';if(air)opportunityVerify(job);
+ const rows=air?opportunityVisibleRows(job):s.rows,drawn=s.rows.length+'|'+(air?job.verifyRev||0:'off');
+ d.modelNotice.hidden=!job.pairs.length||job.prechecking;
+ d.reachNotice.hidden=!job.excluded?.length||!job.pairs.length;
+ if(!d.reachNotice.hidden)d.reachNotice.textContent=`天体の軌道が届かない ${job.excluded.length}組は探索を省きました。`;
+ d.host.setAttribute('aria-busy',String(s.running&&!s.done||!!job.rendering||!!job.autoMore||!!job.verifying));
  if(d.rendered<0){d.list.replaceChildren();d.rendered=0;d.lastDay=null;}
  const pending=!s.done&&!job.remote?s.pending||[]:[];
- if(d.rendered!==s.rows.length||job.pendingDrawn!==pending.length){d.rendered=s.rows.length;job.pendingDrawn=pending.length;
-  opportunityRenderRows(d.list,[...s.rows,...pending],job,new Set(s.rows));}
+ if(d.rendered!==drawn||job.pendingDrawn!==pending.length){d.rendered=drawn;job.pendingDrawn=pending.length;
+  opportunityRenderRows(d.list,[...rows,...pending],job,new Set(air?rows.filter(r=>r.airOnly||job.verify?.get(r.id)?.state==='ok'):rows));}
  const failures=s.failures.length+job.unavailable;
+ const airFailed=air&&opportunityAirFailed(job),airPending=air&&job.verifying;
  d.notice.textContent=opportunityNotice;
  if(s.error){job.progressUi=null;d.status.textContent=s.error.message||'サーバーに接続できません。再試行してください。';}
+ else if(job.prechecking){job.progressUi=null;d.status.textContent='天体が届く方角か確認しています…';}
  else if(!s.done&&(job.remote||job.pairs.length)){
   if(job.progressUi?.node.parentNode!==d.status)job.progressUi=showRecordProgress(d.status,job.remote?'サーバーで確認中':'確認中','組');
   opportunityProgress(job,s);
  }else{
   job.progressUi=null;d.status.textContent=!job.pairs.length?(!opportunityFilters.allTargets&&!opportunityFilters.targets.length?'対象を選び直してください。':job.unavailable?(job.policyUnavailable?'撮影地点の高さや重ね方を確認してください。':job.accessUnavailable===job.unavailable?'現在の権限では、この組み合わせを確認できません':'対象の登録を確認してください。'):
+  job.excluded?.length?`${[...new Set(job.excluded.map(p=>AstroNotesBodies.definition(p.body).name))].join('・')}の軌道が対象に届く範囲にないため、重なる日はありません。`:
   'この組み合わせで確認できる記録がありません'):
   failures?(s.failures.length?'確認できなかった組み合わせがあります':job.accessUnavailable===job.unavailable?'現在の権限では確認できない組み合わせがあります':'対象の登録を確認してください。'):
+  airPending?'大気差を確認しています…':airFailed?'大気差を確認できなかった日があります':
   rows.length?'':'確認した期間に重なる組み合わせはありません';
  }
- d.through.textContent=job.pairs.length&&s.through>job.start?opportunityDateAt(s.through-1).replaceAll('-','/')+(failures?'まで探索（未確認あり）':'まで確認'):'';
- d.retry.hidden=!s.done||(!s.failures.length&&!s.error&&!job.displayError);
- d.more.hidden=!job.pairs.length||s.done&&s.through>=aimCandidateSearchEnd();
+ const coverage=failures||s.error||airFailed?'まで探索':airPending?'まで探索（大気差を確認中）':'まで確認';
+ d.through.textContent=job.pairs.length&&s.through>job.start?opportunityDateAt(s.through-1).replaceAll('-','/')+coverage:'';
+ d.retry.hidden=!s.done||airPending||(!s.failures.length&&!s.error&&!job.displayError&&!airFailed);
+ d.more.hidden=job.prechecking||!job.pairs.length||s.done&&s.through>=aimCandidateSearchEnd();
  d.more.disabled=!s.done||s.running||!!s.error;d.more.textContent=s.running?'計算中…':'さらに先を探す';
  // 2026-11-13 戻した位置は少しの間覚えておく。戻した直後に一覧が作り直されると、一瞬短くなったページにブラウザが位置を詰めていた（WebKitで292→220）
  if(opportunityRestore!==null&&opportunityRestoreUntil&&performance.now()>opportunityRestoreUntil){opportunityRestore=null;opportunityRestoreUntil=0;}
@@ -3416,8 +3675,10 @@ function renderOpportunities(retryEnd){
  recordSearchReset();
  const owner=auth?.token;
  if(opportunityOwner!==owner||opportunityOwnerId!==auth?.loginId){if(opportunityOwnerId&&opportunityOwnerId!==auth?.loginId){opportunityBackgroundFlight=null;opportunityDeviceFlights.clear();opportunityDeviceForget();}opportunityCancel(true);opportunityServer.cancel();opportunityWarmupKey='';
- opportunityOwner=owner;opportunityOwnerId=auth?.loginId;opportunityDateChosen=false;opportunityTargetSync=null;opportunityFilters={date:opportunityDateAt(Date.now()),bodies:['sun','moon'],allBodies:false,targets:[],allTargets:true,placeId:''};}
- if(!opportunityActive()){el('recordsView')?.removeAttribute('data-place-list');if(opportunityAllowed())setTimeout(opportunityWarmup,0);opportunityClosePicker();if(opportunityJob)opportunityCancel();if(opportunityHost?.firstChild){opportunityHost.replaceChildren();opportunityDom=null;}return;}
+ opportunityOwner=owner;opportunityOwnerId=auth?.loginId;opportunityDateChosen=false;opportunityEntry=null;opportunityTargetSync=null;opportunityFilters={date:opportunityDateAt(Date.now()),bodies:['sun','moon'],allBodies:false,targets:[],allTargets:true,places:[],allPlaces:true,placeId:''};}
+ if(!opportunityActive()){
+ if(!document.hidden&&!opportunityHasReturn())opportunityEntry=null;
+ el('recordsView')?.removeAttribute('data-place-list');if(opportunityAllowed())setTimeout(opportunityWarmup,0);opportunityClosePicker();if(opportunityJob)opportunityCancel();if(opportunityHost?.firstChild){opportunityHost.replaceChildren();opportunityDom=null;}return;}
  if(!opportunityDateChosen){opportunityFilters.date=opportunityDateAt(Date.now());opportunityDateChosen=true;}
  if(!opportunityBuild())return;
  opportunityPermittedBodies=AstroNotesBodies.definitions.filter(b=>aimTargetList().some(t=>AstroNotesAccess.canFrame(toolAllowed,t.id,b.id))).map(b=>b.id);if(opportunityFilters.allBodies)opportunityFilters.bodies=opportunityPermittedBodies.slice();
@@ -3428,58 +3689,120 @@ function renderOpportunities(retryEnd){
  if(opportunityTargetSync!==recordsTargetFilter){opportunityTargetSync=recordsTargetFilter;const one=recordsTargetFilter&&opportunityTargets.some(([id])=>id===recordsTargetFilter);opportunityFilters={...opportunityFilters,targets:one?[recordsTargetFilter]:[],allTargets:!one};}
  if(opportunityFilters.allTargets)opportunityFilters.targets=opportunityTargets.map(([id])=>id);else opportunityFilters.targets=opportunityFilters.targets.filter(id=>opportunityTargets.some(([key])=>key===id));
  if(opportunityFilters.placeId&&!opportunityPlaces.some(([id])=>id===opportunityFilters.placeId))opportunityFilters.placeId='';
+ opportunityPlaces.sort((a,b)=>String(a[1]).localeCompare(String(b[1]),'ja'));if(!Array.isArray(opportunityFilters.places))opportunityFilters={...opportunityFilters,places:[],allPlaces:true};
+ if(!opportunityFilters.allPlaces){const kept=opportunityFilters.places.filter(id=>opportunityPlaces.some(([key])=>key===id));opportunityFilters={...opportunityFilters,places:kept,allPlaces:!kept.length};}
+ if(opportunityFilters.allPlaces)opportunityFilters.places=opportunityPlaces.map(([id])=>id);
  const scopeName=opportunityPlaces.find(([id])=>id===opportunityFilters.placeId)?.[1];d.scope.hidden=!scopeName;d.period.hidden=!!scopeName;
  d.host.classList.toggle('record-opportunity-place-mode',!!scopeName);el('recordsView')?.toggleAttribute('data-place-list',!!scopeName);d.scopeName.textContent=scopeName?scopeName+'の重なる日':'';
  d.body.textContent=opportunityFilterLabel('bodies');d.target.textContent=opportunityFilterLabel('targets');d.body.dataset.values=JSON.stringify(opportunityFilters.bodies);d.target.dataset.values=JSON.stringify(opportunityFilters.targets);d.body.disabled=!opportunityPermittedBodies.length;
- d.target.disabled=!opportunityTargets.length;
+ d.target.disabled=!opportunityTargets.length;d.place.textContent=opportunityFilterLabel('places');d.place.dataset.values=JSON.stringify(opportunityFilters.places);d.place.disabled=!opportunityPlaces.length;d.place.closest('.record-opportunity-filter').hidden=!!scopeName;
  d.date.value=opportunityFilters.date;d.dateLabel.textContent=opportunityFilters.date.replaceAll('-','/')+'から';d.date.min='1900-01-01';d.date.max='2100-12-31';d.today.hidden=opportunityFilters.date===opportunityDateAt(Date.now());
  const [start]=opportunityBounds(opportunityFilters.date),end=Number.isFinite(retryEnd)?retryEnd:opportunityPageEnd(start),key=JSON.stringify([signature,opportunityFilters]);
  if(opportunityJob?.key===key&&opportunityCurrent(opportunityJob)){opportunityDraw(opportunityJob);return;}
  opportunityCancel();d.list.replaceChildren();d.rendered=-1;
- const includesPlace=p=>opportunityFilters.targets.includes(p.target?.id??p.targetKey)&&(!opportunityFilters.placeId||(p.sourcePlaceId??p.placeId)===opportunityFilters.placeId),pairs=allPairs.filter(includesPlace),missing=unavailable.filter(includesPlace).length;
+ const includesPlace=p=>opportunityFilters.targets.includes(p.target?.id??p.targetKey)&&(opportunityFilters.placeId?(p.sourcePlaceId??p.placeId)===opportunityFilters.placeId:opportunityFilters.allPlaces||opportunityFilters.places.includes(p.sourcePlaceId??p.placeId)),pairs=allPairs.filter(includesPlace),missing=unavailable.filter(includesPlace).length;
  const scanStart=start,job={remote:opportunityServer.state.enabled!==false,key,signature,owner,loginId:auth?.loginId,generation:accessState.generation,epoch:opportunityEpoch.ticket(),inputEpoch:opportunityInputEpoch.ticket(),revision:version,
  air:opportunityAirKey(opportunityServer.state.enabled!==false),pairs,unavailable:missing,accessUnavailable:unavailable.filter(p=>includesPlace(p)&&p.reason==='access').length,policyUnavailable:unavailable.filter(p=>includesPlace(p)&&['height','alignment'].includes(p.reason)).length,
- start:scanStart,placeMode:!!opportunityFilters.placeId};opportunityJob=job;
+ start:scanStart,placeMode:!!opportunityFilters.placeId,prechecking:!!pairs.length,excluded:[]};opportunityJob=job;
  job.controller=new AbortController();
  job.scan={state:{day:start,end,through:start,rows:[],pending:[],failures:[],checked:0,total:0,done:false,running:true,error:null},cancel:()=>job.controller.abort()};
  opportunityDraw(job);void opportunityStart(job,end,retryEnd);
 }
 async function opportunityStart(job,end,retryEnd){
  try{
+  const resolveOrbit=()=>opportunityFilterOrbit(job.pairs,()=>opportunityCurrent(job));
+  const finishOutside=filtered=>{
+   if(filtered.remaining.length||!filtered.excluded.length)return false;
+   job.pairs=[];job.excluded=filtered.excluded;job.prechecking=false;job.remote=false;
+   Object.assign(job.scan.state,{done:true,running:false});opportunityDraw(job);return true;
+  };
+  // Immutable target heights do not depend on the server preferences.
+  let filtered=null;
+  if(job.pairs.length&&job.pairs.every(p=>!p.target.parts?.some(part=>part.adjustable))){
+   filtered=await resolveOrbit();
+   if(!filtered||finishOutside(filtered))return;
+  }
   const prefs=await opportunityServer.ready();if(opportunityJob!==job||job.controller.signal.aborted||!opportunityActive()||job.owner!==auth?.token||job.loginId!==auth?.loginId||job.generation!==accessState.generation)return;
   // Applying an existing account preference can change targets and the cache
   // signature. Rebuild pair metadata before accepting any server results.
   if(job.signature!==opportunitySignature()){opportunityCancel();renderOpportunities(retryEnd);return;}
-  job.remote=prefs.enabled;job.air=opportunityAirKey(job.remote);
-  if(job.remote){const cached=opportunityCache.get(job.key);if(cached?.remote){job.restoreThrough=cached.through;opportunityCache.delete(job.key);
-  }job.scan=createServerOpportunityScan({api:(...args)=>apiTransport(...args),start:job.start,end,bodies:opportunityFilters.bodies.slice(),placeIds:opportunityFilters.placeId?[opportunityFilters.placeId]:null,
+  filtered??=await resolveOrbit();
+  if(!filtered||finishOutside(filtered))return;
+  job.pairs=filtered.remaining;job.excluded=filtered.excluded;job.prechecking=false;
+  job.remote=prefs.enabled&&!job.excluded.length;job.air=opportunityAirKey(job.remote);
+  if(job.remote){const cached=opportunityCache.get(job.key);if(cached?.remote){job.restoreThrough=cached.through;opportunityAirRestore(job,cached.air);opportunityCache.delete(job.key);
+  }job.scan=createServerOpportunityScan({api:(...args)=>apiTransport(...args),start:job.start,end,bodies:opportunityFilters.bodies.slice(),placeIds:opportunityFilters.placeId?[opportunityFilters.placeId]:opportunityFilters.allPlaces?null:opportunityFilters.places.slice(),
   targetIds:opportunityFilters.allTargets?null:opportunityFilters.targets.slice(),sourceRev:prefs.sourceRev,isCurrent:()=>opportunityCurrent(job),
   onStart:()=>opportunityDraw(job),onDay:()=>opportunityDraw(job),onProgress:()=>opportunityDraw(job)});}
   else{
    const solve=(pair,day,isCurrent)=>opportunityDeviceSolve(pair,day,{isCurrent});
    job.scan=createOpportunityScan({pairs:job.pairs,start:job.start,end,notBefore:job.start,pageRows:Number.isFinite(retryEnd)?Infinity:opportunityPageRows,solve,ahead:()=>opportunityEngineSlots()*2,isCurrent:()=>opportunityCurrent(job),yieldTask:recordSearchYield,onStart:()=>opportunityDraw(job),
    onDay:()=>opportunityDraw(job),onProgress:s=>{if(!opportunityCurrent(job))return;opportunityProgress(job,s);if(s.pending.length!==job.pendingDrawn)opportunityDraw(job);}});
-   const cached=opportunityCache.get(job.key);if(cached){opportunityCache.delete(job.key);Object.assign(job.scan.state,cached,{running:false,cancelled:false});opportunityDraw(job);}
+   const cached=opportunityCache.get(job.key);if(cached?.state){opportunityCache.delete(job.key);Object.assign(job.scan.state,cached.state,{running:false,cancelled:false});opportunityAirRestore(job,cached.air);opportunityDraw(job);}
   }
   if(!job.scan.state.done)void opportunityAdvance(job);
  }catch(error){
   if(opportunityJob!==job||job.controller.signal.aborted||!opportunityActive()||job.owner!==auth?.token||job.loginId!==auth?.loginId||job.generation!==accessState.generation||!opportunityEpoch.current(job.epoch)||!opportunityInputEpoch.current(job.inputEpoch)||job.revision!==version)return;
   // The GET may have applied the account's target heights before a migration
   // CAS failed. Keep that error visible instead of leaving the old key loading.
-  job.air=opportunityAirKey(job.remote);job.signature=opportunitySignature();Object.assign(job.scan.state,{running:false,done:true,error});opportunityDraw(job);
+  job.air=opportunityAirKey(job.remote);job.signature=opportunitySignature();job.prechecking=false;Object.assign(job.scan.state,{running:false,done:true,error});opportunityDraw(job);
  }
 
 }
-function openOpportunityList(placeId='',bodies=null){
+function returnFromOpportunityList(){
+ if(!opportunityActive())return false;
+ const id=opportunityFilters.placeId,entry=opportunityEntry,owner=auth?.token,generation=accessState.generation;
+ if(!id&&!entry?.external)return false;
+ opportunityEntry=null;
+ if(entry?.external){navigationHistory.goBack();return true;}
+ opportunityFilters={...opportunityFilters,placeId:''};
+ setNotebookTab('points');
+ requestAnimationFrame(()=>{
+  if(!viewState.records||el('recordsView').dataset.tab!=='points'||auth?.token!==owner||accessState.generation!==generation)return;
+  const row=document.querySelector(`[data-notebook-place="${CSS.escape(id)}"]`);
+  if(entry?.placeId!==id){row?.scrollIntoView({block:'center'});return;}
+  window.scrollTo(0,entry.top);
+  const saved=entry.detail&&placeOf(id);
+  if(saved){
+   openPlace(saved,'records');
+   sheetState.bodies=entry.detail.bodies;
+   for(const check of sheet.querySelectorAll('[data-planning-body]'))check.checked=sheetState.bodies.includes(check.value);
+   el('myPlaceDetails').open=entry.detail.details;
+   el('myPlacePlanning').open=true;
+   sheet.scrollTop=entry.detail.top;
+   el('myPlaceFind').focus({preventScroll:true});
+  }else row?.parentElement.querySelector('.journey-place-find')?.focus({preventScroll:true});
+ });
+ return true;
+}
+function beginOpportunityBack(){
+ const entry=opportunityEntry,id=opportunityFilters.placeId,owner=auth?.token,generation=accessState.generation;
+ if(!opportunityActive()||(!id&&!entry?.external))return null;
+ return ()=>opportunityActive()&&opportunityEntry===entry&&opportunityFilters.placeId===id&&auth?.token===owner&&
+  accessState.generation===generation&&!document.querySelector('dialog[open],#toolsMenu.on:not([hidden])')&&returnFromOpportunityList();
+}
+function openOpportunityList(placeId='',bodies=null,{targets=null,date=null}={}){
  if(!opportunityAllowed())return;
  // 地点から来たときは、その地点に絞る。対象は撮影地点の一覧の絞り込みのまま（次の描画で引き継ぐ）
- opportunityOpenSeq.cancel();opportunityNotice='';opportunityTargetSync=null;opportunityFilters={...opportunityFilters,placeId:placeId||'',...(placeId?{date:opportunityDateAt(Date.now())}:{}),
- ...(bodies?.length?{bodies:bodies.filter(b=>AstroNotesBodies.definition(b)),allBodies:false}:{})};opportunityCancel();
- if(sheet?.open)sheet.close();setNotebookTab('opportunities');if(!viewState.records)navigationHistory.pushRoute('#/records');renderOpportunities();
+ // 2026-11-26 trial（段階③）: 探すからは今の条件（天体・対象・日）で絞って開く。地点はすべて
+ const validDate=typeof date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(date);
+ // 持ち主が替わった直後の描画で既定に戻されないよう、先にその切り替えを済ませておく
+ if(opportunityOwner!==auth?.token||opportunityOwnerId!==auth?.loginId)renderOpportunities();
+ // 対象1つで来たときは、撮影地点の一覧の対象も合わせる（選択画面で選んだときと同じ）
+ if(targets?.length===1&&recordsTargetFilter!==targets[0]){recordsTargetFilter=targets[0];renderRecordsHub();}
+ opportunityOpenSeq.cancel();opportunityNotice='';opportunityTargetSync=targets?.length?recordsTargetFilter:null;opportunityFilters={...opportunityFilters,placeId:placeId||'',...(placeId?{date:opportunityDateAt(Date.now())}:{}),
+ ...(bodies?.length?{bodies:bodies.filter(b=>AstroNotesBodies.definition(b)),allBodies:false}:{}),...(targets?.length?{targets:targets.slice(),allTargets:false,places:[],allPlaces:true}:{}),...(validDate?{date}:{})};
+ if(validDate)opportunityDateChosen=true;opportunityCancel();
+ const external=!viewState.records;
+ const detail=placeId&&sheet?.open&&sheetState.ctx==='records'&&sheetState.place.id===placeId
+  ?{bodies:sheetState.bodies.slice(),details:el('myPlaceDetails').open,top:sheet.scrollTop}:null;
+ const entry=external||placeId?{external,placeId,top:scrollY,detail}:null;
+ if(sheet?.open)sheet.close();setNotebookTab('opportunities');if(external)navigationHistory.pushRoute('#/records');
+ opportunityEntry=entry;renderOpportunities();
  requestAnimationFrame(()=>{el('recordOpportunities')?.scrollIntoView({block:'start'});el(placeId?'recordOpportunityScopeClear':'recordOpportunityTarget')?.focus({preventScroll:true});});
 }
 async function openOpportunity(row,job){
- if(!opportunityCurrent(job)){renderOpportunities();return;}if(!job.scan.state.rows.includes(row)&&!job.scan.state.pending?.includes(row)||!AstroNotesAccess.canFrame(toolAllowed,row.target.id,row.body))return;
+ if(!opportunityCurrent(job)){renderOpportunities();return;}if(!opportunityAirOwns(job,row)&&!job.scan.state.pending?.includes(row)||!AstroNotesAccess.canFrame(toolAllowed,row.target.id,row.body))return;
  opportunityNotice='';const ticket=opportunityOpenSeq.next(),owner=auth?.token,loginId=auth?.loginId,generation=accessState.generation,signature=job.signature,top=scrollY;
  try{
   await AstroNotesAssets.ensureModels();
@@ -3498,7 +3821,7 @@ function opportunityHasReturn(){return !!opportunityReturn&&opportunityReturn.ow
 function opportunityReturnFromPreview(){if(!opportunityHasReturn()||!globalThis.TrialExplore?.active())return false;opportunityRestore=opportunityReturn.top;opportunityRestoreUntil=0;opportunityReturn=null;navigationHistory.goBack();return true;}
 for(const type of ['pointerdown','wheel','touchstart','keydown'])el('recordOpportunities').addEventListener(type,()=>{opportunityRestore=null;opportunityRestoreUntil=0;},{passive:true});
 const opportunityWatch=new MutationObserver(()=>{renderOpportunities();});opportunityWatch.observe(el('recordsView'),{attributes:true,attributeFilter:['hidden','data-tab']});
-document.addEventListener('astronotes-records-change',()=>{setTimeout(()=>{if(opportunityAllowed()&&!document.hidden&&opportunityServer.state.enabled===false)opportunityDeviceBackground();},0);if(opportunityJob?.remote&&opportunityJob.signature===opportunitySignature())return;
+document.addEventListener('astronotes-records-change',()=>{if(!opportunityActive())setTimeout(opportunityWarmup,0);if(opportunityJob?.remote&&opportunityJob.signature===opportunitySignature())return;
 opportunityInputEpoch.cancel();if(opportunityActive())renderOpportunities();});document.addEventListener('visibilitychange',renderOpportunities);document.addEventListener('astronotes-opportunity-input',()=>{if(opportunityApplyingPreferences)return;
 if(opportunityJob?.remote&&opportunityJob.air===opportunityAirKey(true))return;opportunityInputEpoch.cancel();if(opportunityActive())renderOpportunities();});document.addEventListener('astronotes-opportunity-settings',()=>{if(opportunityApplyingPreferences)return;
 const key=JSON.stringify(opportunityListSettings()),changed=key!==opportunityListSettingsKey;opportunityListSettingsKey=key;if(changed)opportunityServer.changed();if(!changed&&opportunityServer.state.enabled===true)return;opportunityInputEpoch.cancel();opportunityWarmupKey='';
@@ -3506,7 +3829,11 @@ if(opportunityActive())renderOpportunities();else opportunityWarmup();});window.
 window.addEventListener('pagehide',()=>{if(opportunityJob)opportunityCancel();});window.addEventListener('pageshow',renderOpportunities);
 window.addEventListener('hashchange',()=>{if(viewState.records&&opportunityHasReturn()){opportunityRestore=opportunityReturn.top;opportunityRestoreUntil=0;opportunityReturn=null;}else if(!viewState.records&&!globalThis.TrialExplore?.active())opportunityReturn=null;renderOpportunities();});
 setTimeout(()=>{startupSessionReady.then(opportunityWarmup);},0);
-const opportunities={render:renderOpportunities,open:openOpportunityList,hasReturn:opportunityHasReturn,returnFromPreview:opportunityReturnFromPreview};
+// 2026-11-26 trial（段階③）: 探すの入口が、その天体・対象で確かめられる記録の組があるかを先に知るため。
+let opportunityCoverMemo={key:'',value:false};
+function opportunityCovers(targetId,body){if(!auth?.token||!opportunityAllowed())return false;const key=JSON.stringify([auth.loginId,accessState.generation,version,auth.tools,targetId,body,aimTargetList().map(t=>[t.id,t.latitude,t.longitude])]);
+ if(opportunityCoverMemo.key!==key)opportunityCoverMemo={key,value:opportunityPairSet(opportunitySignature(),[body]).pairs.some(p=>p.target?.id===targetId)};return opportunityCoverMemo.value;}
+const opportunities={render:renderOpportunities,open:openOpportunityList,covers:opportunityCovers,beginBack:beginOpportunityBack,hasReturn:opportunityHasReturn,returnFromPreview:opportunityReturnFromPreview};
 
 renderRecordsHub();
 
@@ -3527,19 +3854,34 @@ function discoveryPoints(){
  }
  return out;
 }
+function registeredRecordPlaces(records,getShape){
+ const ids=new Set(records.map(r=>r.placeId));
+ return favorites.filter(f=>f.recordRegistered||ids.has(f.id)||getShape(f));
+}
+function mapPickerPlaces(){
+ if(!auth?.token||!toolAllowed('records'))return [];
+ const {records,shapes}=recordSearchIndex();
+ return registeredRecordPlaces(records,f=>recordSearchShape(f,shapes)).filter(AstroNotesShooting.point);
+}
 function discoveryRevision(){return version;}
 // The saved shooting places, as positions and standing heights only: 探す（新しい撮影地点）leaves out the places that are
 // already here (candidate-picker.js inRecords, 2026-11-14).
 function savedPlaces(){
  if(!auth?.token||!toolAllowed('records'))return [];
- return favorites.filter(f=>Number.isFinite(f.latitude)&&Number.isFinite(f.longitude)).map(f=>({latitude:f.latitude,longitude:f.longitude,elevation:f.elevation,groundManualM:f.groundManualM,eyeHeightAGL:f.eyeHeightAGL}));
+ const {groups,shapes}=recordSearchIndex();
+ return favorites.filter(f=>{
+  if(!Number.isFinite(f.latitude)||!Number.isFinite(f.longitude))return false;
+  // A target registered as a building may also be an observation point. Only
+  // skip new places near this address when it is actually saved for shooting.
+  return !Number.isFinite(f.targetHeightM)||f.recordRegistered||groups.has(f.id)||!!recordSearchShape(f,shapes);
+ }).map(f=>({latitude:f.latitude,longitude:f.longitude,elevation:f.elevation,groundManualM:f.groundManualM,eyeHeightAGL:f.eyeHeightAGL}));
 }
 async function discoverySearch(plan,points,isCurrent,terrainCache,onProgress){
  if(!terrainCache){const value=await recordEngineDiscover(plan,points,isCurrent,onProgress);if(value)return value;}
  return recordSearch(plan,points,{isCurrent,terrainCache,onProgress});
 }
 
-window.MyPlacesUI = { discoveryPoints,discoverySearch,discoveryRevision,savedPlaces,alignmentText:RecordAlignment.text,
+window.MyPlacesUI = { discoveryPoints,discoverySearch,discoveryRevision,savedPlaces,mapPickerPlaces,alignmentText:RecordAlignment.text,
   recordSortControl,sortRecordPlaces, eyeAdjustmentFor, opportunities,recordProgress:showRecordProgress, backupState:()=>({observations:load(),shapes:shapeData()}),imported:()=>{notebookNotice='';version++;candidateCache.clear();changed();
 },selectShape, resetShapePicker, shapeFor, withShape, drawShape, renderAim, renderPickerPanel, skyDraw, skyRender, skyPreview, skyOverlap:s=>{if(s===skySession&&skyOwner===auth?.token)checkOverlap(s);}, leaveSky, pickSky, badge, openPlace, recordFor, quickRecord, load, renderRecordsHub };
 // 読み込みより先に構図が描かれていたら、ここで一覧を出す

@@ -1,3 +1,4 @@
+import './test-fixtures/candidate-bytes.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -600,12 +601,13 @@ test('archived terrain keeps each supplied altitude while partial and unknown ar
    if(r.endpoint)angles.push(r.altitude);
    // The archive port's margin/hit contract depends on altitude, unlike the
    // native endpoint port. Even a complete earlier read is not interchangeable.
-   const hit=mode==='blocked'&&r.endpoint&&r.altitude!==0?{distanceM:200,terrainM:80,rayM:79}:null;
+   const hit=mode==='blocked'&&r.endpoint&&r.altitude===10?{distanceM:200,terrainM:80,rayM:79}:null;
    return {checked:mode==='unknown'?0:1,missing:mode==='partial'?1:0,hit,minMarginM:r.altitude};
   }};
   const model=createGeneric({align:fixtureAlign,bodies,geo:G,terrain,staticTerrain,heights:openHeights,yieldTask:async()=>{}});
   const result=await model.evaluate({...plan,target:fixtureTarget},point,{});
-  assert.deepEqual(angles,[0,10],mode+' must evaluate both supplied altitudes');
+  // The archive line follows the target top's actual slope (2026-12 trial fix), not the horizon.
+  assert.equal(angles.length,2,mode+' must evaluate both supplied altitudes');assert(angles[0]>0&&angles[0]<10,mode+' uses the target slope');assert.equal(angles[1],10);
   assert.equal(nativeEndpoints,['partial','unknown'].includes(mode)?1:0,mode+' retains native-only endpoint reuse');
   if(mode==='blocked')assert.equal(result.recommend,false,'a later archive hit cannot reuse the earlier clear ray');
   else {assert(result.recommend);assert.equal(result.visibility.target.terrain.minMarginM,mode==='complete'?10:99);}
@@ -716,7 +718,7 @@ test('recommended duplicate owner cannot reset an active batch or replace its ca
 function trialPreparation(createOptions){
  const module={exports:{}};
  const discovery=require('./src/features/candidates/search.js');
- const script=readFileSync(new URL('./experiments/moon-map/src/features/candidates/generic-search.js',import.meta.url),'utf8');
+ const script=readFileSync(new URL('./src/features/candidates/generic-search.js',import.meta.url),'utf8');
  runInNewContext(script,{module,AbortController,setTimeout,clearTimeout,AstroNotesCandidateDiscovery:{...discovery},
   AstroNotesCandidateComposition:{...C,inverseSeeds:async()=>({seeds:[]})}});
  return module.exports.createGenericSearch({yieldTask:async()=>{},provider:{load:async()=>({points:recommendedPoints(1),coverage:{nextCursor:null}})},
@@ -724,7 +726,7 @@ function trialPreparation(createOptions){
 }
 
 test('trial persists rows and compact coverage without retrying confirmed sources',()=>{
- const source=readFileSync(new URL('./experiments/moon-map/src/features/candidates/ui.js',import.meta.url),'utf8');
+ const source=readFileSync(new URL('./src/features/candidates/ui.js',import.meta.url),'utf8');
  const start=source.indexOf('const pendingSourceCount='),end=source.indexOf('AstroNotesCandidatePicker.importSearch=',start);
  assert(start>=0&&end>start);
  const picker={};

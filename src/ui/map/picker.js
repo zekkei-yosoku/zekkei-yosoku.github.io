@@ -18,15 +18,25 @@ const MAP_LAYERS = {
 };
 const MAP_ICON_LAYERS = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.5 8 12 13l9.5-5L12 3Z"/><path d="m2.5 12.5 9.5 5 9.5-5"/><path d="m2.5 16.5 9.5 5 9.5-5" opacity=".55"/></svg>`;
 const MAP_ICON_LOCATE = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m21 3-7 18-3-8-8-3Z"/></svg>`;
+const mapIconZoom = zoomIn => '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">'
+  + '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.2 15.2 5.3 5.3M7.3 10.5h6.4"/>'
+  + (zoomIn ? '<path d="M10.5 7.3v6.4"/>' : '') + '</svg>';
 /// 現在地（どの地図でも共通）。{ latitude, longitude, accuracyM }
 let myPos = null;
-const MAP_VIEWS = new Set();          // 現在地が変わったら描き直す地図
+const MAP_LAYER_KEY = "sorami.mapLayer";
+const DEFAULT_MAP_LAYER = "map";
+const MAP_VIEWS = new Set();          // 現在地と地図の種類を共有する地図
+window.addEventListener("storage", event => {
+  if (event.key !== MAP_LAYER_KEY) return;
+  const next = store.get(MAP_LAYER_KEY, DEFAULT_MAP_LAYER);
+  for (const view of MAP_VIEWS) view.setLayer(next);
+});
 function locateMe({ quiet = false } = {}) {
   return new Promise((resolve) => {
     if (!navigator.geolocation) { resolve(null); return; }
     navigator.geolocation.getCurrentPosition((pos) => {
       myPos = { latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracyM: pos.coords.accuracy, at: Date.now() };
-      for (const redraw of MAP_VIEWS) redraw();
+      for (const view of MAP_VIEWS) view.redraw();
       resolve(myPos);
     }, () => resolve(null), { enableHighAccuracy: !quiet, timeout: 10000, maximumAge: 60000 });
   });
@@ -81,6 +91,7 @@ function mountMapShell(wrap, ids, redraw) {
   }
 
   if(ids.canvas==='skyMapCanvas'){const button=wrap.querySelector('.sky-map-expand');wireMapKeyboard(wrap,button,()=>wrap.classList.contains('sky-map-wide'),()=>button.click(),false);return;}
+  if(ids.canvas==='targetEditorCanvas')return;
   const expand=document.createElement('button');expand.type='button';expand.className='map-ctl sky-map-expand';
   expand.innerHTML=document.getElementById('skyMapExpand').innerHTML;wrap.append(expand);
   const selectionOnly=['mapCanvas','shapeCanvas'].includes(ids.canvas);
@@ -102,9 +113,6 @@ function mountMapShell(wrap, ids, redraw) {
         relocate(document.getElementById('shapeLocationPanel'),search);
         const note=document.getElementById('shapeApply').nextElementSibling;
         for(const id of ['shapeHelp','shapeVertexTools','shapeStatus','shapeApply'])relocate(document.getElementById(id),footer);relocate(note,footer);
-      }else if(ids.canvas==='targetEditorCanvas'){
-        const editor=wrap.closest('[data-target-editor]');relocate(editor.querySelector('.target-location-search'),search);relocate(document.getElementById('targetPlaceResults'),search);
-        const done=document.createElement('button');done.type='button';done.className='fav-btn primary';done.textContent='この位置にする';done.onclick=()=>setWide(false);footer.append(done);
       }
       if(['mapCanvas','shapeCanvas'].includes(ids.canvas)){const cancel=document.createElement('button');cancel.type='button';cancel.className='chip shared-map-cancel';cancel.textContent='戻る';cancel.onclick=()=>dialog.querySelector('.page-back')?.click();footer.append(cancel);}
       search.hidden=!search.children.length;footer.hidden=!footer.children.length;
@@ -124,14 +132,15 @@ function mountMapShell(wrap, ids, redraw) {
   window.addEventListener('hashchange',()=>{if(!dialog||!dialog.open)setWide(false);});
   wireMapKeyboard(wrap,expand,()=>wide,()=>selectionOnly?leaveSelection():setWide(false));
   wrap._mapShell={setWide,isWide:()=>wide};
-  if(['mapCanvas','shapeCanvas','targetEditorCanvas','aimLineCanvas'].includes(ids.canvas))setWide(true);
+  if(['mapCanvas','shapeCanvas','aimLineCanvas'].includes(ids.canvas))setWide(true);
 }
 
 function createMapView(ids) {
   const TILE = 256;
-  let layer = "map";
+  let layer = DEFAULT_MAP_LAYER;
   const URL = (src, z, x, y) => `https://cyberjapandata.gsi.go.jp/xyz/${src.key}/${z}/${x}/${y}.${src.ext}`;
-  const MIN_Z = 5;
+  const MIN_Z = ids.minTileZoom ?? 5;
+  const minViewZoom = ids.minViewZoom ?? MIN_Z;
   // タイルの配信上限より2段階先まで拡大できるようにする。
   // z19・20 は z18 タイルを拡大表示するため、細部は増えないが地点を合わせやすくなる。
   const maxZoom = () => MAP_LAYERS[layer].maxZ;
@@ -183,6 +192,7 @@ function createMapView(ids) {
     if (!cv || !ctx) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
     if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
       cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     }
@@ -193,8 +203,14 @@ function createMapView(ids) {
     const scale = 2 ** (view.zoom - z);
     const size = TILE * scale;
     const cx = lonToX(view.lon, z) * scale, cy = latToY(view.lat, z) * scale;
-    const b = bearing * Math.PI / 180, c = Math.abs(Math.cos(b)), s = Math.abs(Math.sin(b));
+    const b = bearing * Math.PI / 180, cos = Math.cos(b), sin = Math.sin(b);
+    const c = Math.abs(cos), s = Math.abs(sin);
     const hw = bearing ? (w * c + h * s) / 2 : w / 2, hh = bearing ? (w * s + h * c) / 2 : h / 2;
+    // Overlay points share the size and projection of the tiles painted in this frame.
+    const projectFrame = (lat, lon) => {
+      const dx = lonToX(lon, z) * scale - cx, dy = latToY(lat, z) * scale - cy;
+      return [dx * cos + dy * sin + w / 2, dy * cos - dx * sin + h / 2];
+    };
     const x0 = Math.floor((cx - hw) / size), x1 = Math.floor((cx + hw) / size);
     const y0 = Math.floor((cy - hh) / size), y1 = Math.floor((cy + hh) / size);
     if (bearing) { ctx.save(); ctx.translate(w / 2, h / 2); ctx.rotate(-b); ctx.translate(-w / 2, -h / 2); }
@@ -221,8 +237,8 @@ function createMapView(ids) {
     }
     if (bearing) ctx.restore();
     if (ids.coord) $(ids.coord).textContent = `${view.lat.toFixed(5)}, ${view.lon.toFixed(5)}`;
-    if (overlay) { try { overlay(ctx, { project, view, width: w, height: h }); } catch { /* 重ね描きで落とさない */ } }
-    drawMyPos(ctx, project, view);
+    if (overlay) { try { overlay(ctx, { project:projectFrame, view, width: w, height: h }); } catch { /* 重ね描きで落とさない */ } }
+    drawMyPos(ctx, projectFrame, view);
     if (onChange) onChange({ latitude: view.lat, longitude: view.lon, zoom: view.zoom });
   }
   const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
@@ -236,7 +252,7 @@ function createMapView(ids) {
     view.lat = Math.max(-85, Math.min(85, view.lat));
     schedule();
   }
-  const zoomBy = (d) => { view.zoom = Math.max(MIN_Z, Math.min(maxViewZoom(), view.zoom + d)); schedule(); };
+  const zoomBy = (d) => { view.zoom = Math.max(minViewZoom, Math.min(maxViewZoom(), view.zoom + d)); schedule(); };
 
   function coordinateAt(x,y) {
     if (!cv) return null;
@@ -278,7 +294,7 @@ function createMapView(ids) {
         }
         if (pinch.base === null) { pinch.base = dist; pinch.baseZoom = view.zoom; return; }
         if (dist > 0 && pinch.base > 0) {
-          view.zoom = Math.max(MIN_Z, Math.min(maxViewZoom(), pinch.baseZoom + Math.log2(dist / pinch.base)));
+          view.zoom = Math.max(minViewZoom, Math.min(maxViewZoom(), pinch.baseZoom + Math.log2(dist / pinch.base)));
           schedule();
         }
         return;
@@ -292,7 +308,7 @@ function createMapView(ids) {
       const tap=e.type==='pointerup'&&drag&&e.pointerId===drag.id&&!drag.moved&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<=6;
       if (pinch) { pinch.points.delete(e.pointerId); if (pinch.points.size < 2) pinch = null; }
       if (drag && e.pointerId === drag.id) drag = null;
-      if(tap&&['shapeCanvas','targetEditorCanvas','aimLineCanvas'].includes(ids.canvas)&&scrollMap()){cv.closest('.mapwrap')._mapShell?.setWide(true);return;}
+      if(tap&&['shapeCanvas','aimLineCanvas'].includes(ids.canvas)&&scrollMap()){cv.closest('.mapwrap')._mapShell?.setWide(true);return;}
       if(tap&&onPick){const double=lastTap&&Number.isFinite(e.timeStamp)&&e.timeStamp-lastTap.at>=0&&e.timeStamp-lastTap.at<500&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<=6;lastTap=double?null:{at:e.timeStamp,x:e.clientX,y:e.clientY};if(!double){const r=cv.getBoundingClientRect();
       onPick(coordinateAt(e.clientX-r.left,e.clientY-r.top),{x:e.clientX-r.left,y:e.clientY-r.top});}}
     };
@@ -301,11 +317,16 @@ function createMapView(ids) {
     cv.onlostpointercapture = release;
     cv.onwheel = (e) => { if(scrollMap()&&!e.ctrlKey&&!e.metaKey)return;e.preventDefault(); zoomBy(e.deltaY > 0 ? -0.5 : 0.5); };
     cv.ondblclick = (e) => { e.preventDefault(); if(onDoubleTap)onDoubleTap();zoomBy(1); };
-    if (ids.zoomIn) $(ids.zoomIn).onclick = () => zoomBy(1);
-    if (ids.zoomOut) $(ids.zoomOut).onclick = () => zoomBy(-1);
+    const wrap = cv.closest(".mapwrap");
+    const showZoomIcons = wrap.matches(".tool-map-surface, .sky-map-wrap");
+    for (const [id, direction] of [[ids.zoomIn, 1], [ids.zoomOut, -1]]) {
+      if (!id) continue;
+      const button = $(id);
+      button.onclick = () => zoomBy(direction);
+      if (showZoomIcons) button.innerHTML = mapIconZoom(direction > 0);
+    }
     // 地図の上に、種類の切り替え（右上）と現在地（右下、＋の上）を置く。どの地図も同じ部品（2026-10-02 ユーザー「地図、写真ってどっちも地図じゃん。
     // こういうボタンを用意して地図モードを変えられるように」「現在地マークをおいといた方が良い」）
-    const wrap = cv.closest(".mapwrap");
     wrap.insertAdjacentHTML("beforeend", `<button class="map-ctl map-layers-btn" aria-label="地図の種類" aria-haspopup="true" aria-expanded="false">${MAP_ICON_LAYERS}</button>
       <div class="map-layer-menu" role="menu" aria-label="地図の種類" hidden>${Object.entries(MAP_LAYERS).map(([k, l]) =>
         `<button role="menuitemradio" data-layer="${k}" aria-checked="false">${esc(l.label)}</button>`).join("")}</div>
@@ -313,6 +334,7 @@ function createMapView(ids) {
     wrap.querySelector(".mapzoom").insertAdjacentHTML("afterbegin", `<button class="map-locate" aria-label="現在地">${MAP_ICON_LOCATE}</button>`);
     const menu = wrap.querySelector(".map-layer-menu:not([data-shape-menu])"), menuBtn = wrap.querySelector(".map-layers-btn");
     const showMenu = (on) => { menu.hidden = !on; menuBtn.setAttribute("aria-expanded", String(on)); };
+    if(ids.canvas==='targetEditorCanvas')wireMapKeyboard(wrap,menuBtn,()=>!menu.hidden,()=>showMenu(false),false);
     menuBtn.onclick = (e) => { e.stopPropagation(); showMenu(menu.hidden); };
     for (const b of menu.querySelectorAll("[data-layer]")) b.onclick = () => { setLayer(b.dataset.layer, true); showMenu(false); };
     document.addEventListener("pointerdown", (e) => { if (!menu.hidden && !e.target.closest(".map-layer-menu, .map-layers-btn")) showMenu(false); });
@@ -334,18 +356,21 @@ function createMapView(ids) {
     };
     if(!wrap.querySelector('.mapattr'))wrap.insertAdjacentHTML('beforeend','<div class="mapattr">国土地理院</div>');
     mountMapShell(wrap,ids,schedule);
-    MAP_VIEWS.add(schedule);
+    MAP_VIEWS.add({redraw:schedule,setLayer});
     window.addEventListener("resize", schedule);
   }
   /// 種類を替える。選んだ種類はどの地図でも次から使う（写真で置く人は次も写真で置く）
   function setLayer(next, remember = false) {
-    if (!MAP_LAYERS[next]) next = "map";
+    if (!Object.hasOwn(MAP_LAYERS, next)) next = DEFAULT_MAP_LAYER;
     layer = next;
-    if (remember) store.set("sorami.mapLayer", next);
+    if (remember) {
+      store.set(MAP_LAYER_KEY, next);
+      for (const map of MAP_VIEWS) if (map.setLayer !== setLayer) map.setLayer(next);
+    }
     view.zoom = Math.min(view.zoom, maxViewZoom());
     const wrap = cv && cv.closest(".mapwrap");
     if (wrap) for (const b of wrap.querySelectorAll("[data-layer]")) b.setAttribute("aria-checked", String(b.dataset.layer === next));
-    schedule();
+    if (cv) schedule();
   }
 
   function open(from, zoom = 15) {
@@ -353,11 +378,12 @@ function createMapView(ids) {
     // 位置情報が許されていれば、開いたときから現在地の点を出す（地図は動かさない）。許されていなければ聞かない（現在地の釦を押したときだけ聞く）
     locateIfAllowed();
     view = { lat: from.latitude, lon: from.longitude, zoom };
-    setLayer(store.get("sorami.mapLayer", "map"));
+    setLayer(store.get(MAP_LAYER_KEY, DEFAULT_MAP_LAYER));
     if (ids.sheet) showSheet($(ids.sheet));
-    if(['mapCanvas','shapeCanvas','targetEditorCanvas','aimLineCanvas'].includes(ids.canvas))cv.closest('.mapwrap')._mapShell?.setWide(true);
+    if(['mapCanvas','shapeCanvas','aimLineCanvas'].includes(ids.canvas))cv.closest('.mapwrap')._mapShell?.setWide(true);
     // dialog が開いてから測る（閉じている間は幅が 0）
-    requestAnimationFrame(() => { draw(); requestAnimationFrame(draw); });
+    schedule();
+    if (ids.sheet) requestAnimationFrame(schedule);
   }
   return { open, attach, setLayer, layer: () => layer, redraw: schedule, project, coordinateAt, rotation: () => bearing, setRotation: (deg) => { bearing = ((deg % 360) + 360) % 360; schedule(); }, allowRotate: (on) => { canRotate = !!on; if (!on) bearing = 0; schedule(); }, onPick:fn=>{onPick=fn;
   },onDoubleTap:fn=>{onDoubleTap=fn;},
@@ -368,7 +394,7 @@ function createMapView(ids) {
            setCenter: (lat, lon) => { view.lat = lat; view.lon = lon; schedule(); },
            setView: (lat, lon, zoom) => {
              view.lat = lat; view.lon = lon;
-             if (Number.isFinite(zoom)) view.zoom = Math.max(MIN_Z, Math.min(maxViewZoom(), zoom));
+             if (Number.isFinite(zoom)) view.zoom = Math.max(minViewZoom, Math.min(maxViewZoom(), zoom));
              schedule();
            } };
 }

@@ -13,40 +13,16 @@ import {versionAssets,hashCsp} from './release-html.mjs';
 
 const experiment='experiments/moon-map/';
 const allowed=new Map([
- // 2026-12-01 Celestial events have a dedicated route alongside Home.
- ['src/features/home/controller.js',false],['astronotes-almanac-dashboard.js',false],['astronotes-almanac-home.css',false],['src/app/overlays.js',false],
- ['src/domain/navigation/routes.js',false],['src/features/forecast/view.js',false],
- ['src/index.html',true],['src/features/aircraft/controller.js',true],['astronotes-plane.js',true],
- ['astronotes-routes.js',true],['astronotes-datetime-ui.css',true],['src/source-manifest.json',false],
- // 2026-11-25 重なる日の一覧の詰め方と、見え方の「対象に合わせる」釦（trialで試す）
- ['astronotes-myplaces.js',false],['src/features/framing/scene/render.js',false],['src/features/framing/presentation.js',false],
- // 2026-11-26 探すを全画面地図にする段階①（trialで試す）
- ['src/features/explore/controller.js',false],['src/features/explore/map-presentation.js',false],['astronotes-map-workspace.js',false],['astronotes-map-workspace.css',false],
- // 2026-11-26 段階②: 目標物が中心から探す新しい地点は、探索の種を重なる範囲（帯）に絞る
- ['src/features/candidates/ui.js',false],['src/features/candidates/generic-search.js',false],['src/features/candidates/composition.js',false],['astronotes-assets.js',false],
- // 2026-11-26 段階④: 点天体の夜間条件を地図と候補の最終判定で共有する
- ['astronotes-shooting.js',false],
- ['astronotes-align.js',false],
- // 2026-11-27 対象を追加する入口を試用版の共通対象選択に出す
- ['astronotes-target-ui.js',false],['src/features/plans/controller.js',false],
- // 時刻バーのラベルを左端のフェードに掛けない
- ['astronotes-scroll-timeline.js',false],
- // Shared height inputs and browser-independent candidate bytes in the trial.
- ['src/ui/presentation-helpers.js',false],
- ['src/features/framing/observer.js',false],
- ['src/features/candidates/entry.inc',false],
- ['src/features/candidates/generic-evaluator.js',false],
- ['src/features/candidates/composition-ui.js',false],
- ['src/features/candidates/place-provider.js',false],
- ['astronotes-terrain.js',false],
- ['src/features/candidates/building-model.js',false],
- ['src/features/candidates/terrain-model.js',false],
- ['src/features/candidates/height-grid.js',false],
- ['src/features/candidates/plateau-buildings.js',false],
- ['src/features/candidates/osm-places.js',false],
- ['src/features/candidates/tree-heights.js',false],
- ['src/app/gestures.js',false],['src/ui/panel-controls.js',false],
- ['src/features/satellites/controller.js',false],['src/features/satellites/state.js',false],['astronotes-iss.js',false],['src/features/places/search.js',false],['src/ui/map/picker.js',false]
+ // 2026-12-05 The rest of the trial was promoted to production; only the celestial-events route remains here.
+ ['src/features/home/controller.js',false],
+ ['astronotes-almanac-dashboard.js',false],
+ ['astronotes-almanac-home.css',false],
+ ['src/app/overlays.js',false],
+ ['src/domain/navigation/routes.js',false],
+ ['src/features/forecast/view.js',false],
+ ['src/index.html',true],
+ ['src/features/satellites/controller.js',false],
+ ['astronotes-iss.js',false]
 ]);
 const guarded=['index.html','app-version.txt',...allowed.keys()];
 const digest=value=>createHash('sha256').update(value).digest('hex');

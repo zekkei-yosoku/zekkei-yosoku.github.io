@@ -67,4 +67,62 @@ document.addEventListener("visibilitychange", () => {
   themeTimer = setTimeout(applyTheme, 2000);
 });
 
-export {$,RANK_COLOR,S,TINT,esc,getThemePreference,setThemePreference};
+const observerHeightBounds = {
+  ground: { min: -500, max: 9000, label: '標高' },
+  eye: { min: 0, max: 700, label: '地上から' }
+};
+
+function isObserverHeight(kind, value) {
+  const { min, max } = observerHeightBounds[kind];
+  return Number.isFinite(value) && value >= min && value <= max;
+}
+
+function setObserverHeightInput(input, value, { keepFocus = false } = {}) {
+  const text = Number.isFinite(value) ? String(value) : '';
+  input.dataset.validValue = text;
+  if (!keepFocus || document.activeElement !== input) input.value = text;
+}
+
+function wireObserverHeightInput(input, kind, { commit, error, enabled = () => true, allowEmpty = false }) {
+  const { min, max, label } = observerHeightBounds[kind];
+  input.min = String(min);
+  input.max = String(max);
+  const apply = () => {
+    if (input.disabled || !enabled()) return;
+    const previous = input.dataset.validValue || '';
+    const empty = input.value.trim() === '';
+    const value = empty ? null : input.valueAsNumber;
+    const valid = !input.validity.badInput && (empty ? allowEmpty : isObserverHeight(kind, value));
+    error.hidden = valid;
+    error.textContent = valid ? '' : `${label}は${String(min).replace('-', '−')}〜${max.toLocaleString('ja-JP')}mで入力してください。`;
+    if (!valid) { input.value = previous; return; }
+    if (input.value !== previous) commit(value);
+  };
+  input.onchange = apply;
+  input.onkeydown = event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    apply();
+    input.blur();
+  };
+}
+
+// Keep full-screen maps between the masthead and the shared date/time footer.
+function bindToolMapLayout(view, footer, redraw) {
+  const masthead = document.querySelector('main>.masthead');
+  function layout() {
+    if (view.hidden || view.hasAttribute('data-locked')) return;
+    const top = Math.max(0, masthead?.getBoundingClientRect().bottom || 0);
+    const bottom = Math.max(0, innerHeight - footer.getBoundingClientRect().top);
+    view.style.setProperty('--tool-map-top', Math.round(top) + 'px');
+    view.style.setProperty('--tool-map-bottom', Math.round(bottom) + 'px');
+    redraw();
+  }
+  const observer = new ResizeObserver(layout);
+  observer.observe(footer);
+  if (masthead) observer.observe(masthead);
+  addEventListener('resize', layout);
+  return layout;
+}
+
+export {bindToolMapLayout,$,RANK_COLOR,S,TINT,esc,getThemePreference,isObserverHeight,setObserverHeightInput,setThemePreference,wireObserverHeightInput};

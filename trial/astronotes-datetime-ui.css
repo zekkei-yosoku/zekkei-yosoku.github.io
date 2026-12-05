@@ -60,4 +60,8 @@
 .dates-collapsed .aim-days.strip, .dates-collapsed .candidate-dates > :not(.candidate-heading) { display:none !important; }
 .dates-collapsed .candidate-heading { align-self:center; }
 
+/* 人工衛星の地図の下の日時バー（地図の操作に場所を譲る狭い版） */
+#issTimeFooter .tool-datetime-row{grid-template-columns:40px max-content 40px 72px 40px 40px}
+#issTimeFooter .tool-datetime-row>.tool-datetime-nav{width:40px;min-width:40px}
+#issTimeFooter .tool-datetime-clock{width:72px;min-width:72px}
 .tool-date-calendar .aim-cal-nav select.fav-in{padding:0 24px 0 8px;background-position-x:calc(100% - 14px),calc(100% - 9px)}

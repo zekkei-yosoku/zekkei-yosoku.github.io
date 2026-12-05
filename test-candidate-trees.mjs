@@ -1,3 +1,4 @@
+import './test-fixtures/candidate-bytes.mjs';
 // 線上の木の高さ（2026-11-13 ユーザー「新宿御苑から東京タワーは見えないよ」→「必要ならば全部やって」）。
 // Meta・WRIの樹高地図v2と同じ形（Web Mercator、512画素のDEFLATE区画、uint8のm）の小さなCOGを作って読む。
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {deflateSync} from 'node:zlib';

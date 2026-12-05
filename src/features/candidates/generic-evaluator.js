@@ -97,10 +97,12 @@ function standingMetadata(position,data,seed){
 // model key). Callers only read the outline.
 function memoOutlines(align){
  if(!align?.towerOutline||align.__memoOutlines)return align;
- const memo=new Map(),models=()=>globalThis.AstroNotesCityModels||null,ids=new WeakMap();let nextId=0;
- const modelKey=target=>{const m=models()?.[target?.id];if(!m)return 0;if(!ids.has(m))ids.set(m,++nextId);return ids.get(m);};
+ const memo=new Map(),ids=new WeakMap();let nextId=0;
+ const modelKey=model=>{if(!model)return 0;if(!ids.has(model))ids.set(model,++nextId);return ids.get(model);};
  const towerOutline=(observer,target,options={})=>{
-  const key=JSON.stringify([observer?.latitude,observer?.longitude,observer?.elevation,observer?.eyeM,target?.id,target?.latitude,target?.longitude,target?.groundM,target?.parts,target?.heightM,options,modelKey(target),!!globalThis.AstroNotesTowerModels,!!globalThis.AstroNotesCityModels]),
+  const city=globalThis.AstroNotesCityModels?.[target?.id],tower=globalThis.AstroNotesTowerModels?.[target?.id];
+  const key=JSON.stringify([observer?.latitude,observer?.longitude,observer?.elevation,observer?.eyeM,target?.id,target?.latitude,target?.longitude,target?.groundM,target?.parts,target?.heightM,options,
+   modelKey(city),modelKey(tower),root.AstroNotesAtmosphere?.targetK?.()]),
   now=Date.now(),hit=memo.get(key);
   if(hit&&now-hit.at<3000){memo.delete(key);memo.set(key,hit);return hit.value;}
   const value=align.towerOutline(observer,target,options);memo.set(key,{at:now,value});while(memo.size>32)memo.delete(memo.keys().next().value);return value;
@@ -110,6 +112,12 @@ function memoOutlines(align){
 function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=null,trees=null,staticTerrain=null,sidewalks=null,angularPrefilter=false,yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const align=memoOutlines(rawAlign);
  const visibilityCache=new Map(),targetLines=new Map();
+ let buildingScope=null;
+ const buildingMemoFor=key=>{
+  if(typeof key!=='string'||!key)return null;
+  if(buildingScope?.key!==key)buildingScope={key,reads:new Map()};
+  return buildingScope.reads;
+ };
  const upperQuality=async(observer,target,options)=>{
   const k=root.AstroNotesAtmosphere?.targetK?.()??7/6,weather=weatherKey();
   const result=await (TowerQuality?.check(observer,target,{...options,align,terrain,heights,trees,yieldTask,refractionK:k})
@@ -122,23 +130,31 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
   if(!ridgeScope||ridgeScope.key!==key){ridgeScope?.context.retire();ridgeScope={key,context:Composition.createRidgeContext()};}
   return ridgeScope.context.forOwner(current);
  };
- // Only the current point evaluation owns these reads. Its precheck and event
- // check may share a confirmed endpoint ray, never a sky ray or an unknown read.
+ // The precheck and event check share exact confirmed endpoint reads.
+ // Building rays that cross the same endpoint can also share complete
+ // classification within the search, even between duplicate standing points.
  // Endpoint readers derive altitude from endpoint height; the supplied altitude
  // is immaterial there. Bearing, foot height, model and weather still must match.
  async function targetRead(kind,observer,ray,options,read,usable){
-  const memo=options.targetReads,end=ray.endpoint;
+  const shared=kind==='buildings'?options.buildingReads:null;
+  const memo=shared||options.targetReads,end=ray.endpoint;
   if(!memo||!end||![end.latitude,end.longitude,end.elevation,ray.maxM].every(Number.isFinite))return read();
   const key=JSON.stringify([kind,observer.latitude,observer.longitude,observer.elevation,observer.eyeM??1.5,end.latitude,end.longitude,end.elevation,
    ray.azimuth,ray.maxM,ray.refractionK,ray.targetKey,kind==='trees'?ray.footM:null,!!options.skipTrees,!!options.preview,weatherKey()]);
   const city=root.AstroNotesCityModels?.[ray.targetKey],towers=root.AstroNotesTowerModels,hit=memo.get(key);
-  if(hit&&hit.city===city&&hit.towers===towers)return hit.value;
+  if(hit&&hit.city===city&&hit.towers===towers){if(shared){memo.delete(key);memo.set(key,hit);}return hit.value;}
   const value=await read();
-  if(options.isCurrent?.()!==false&&usable(value)&&city===root.AstroNotesCityModels?.[ray.targetKey]&&towers===root.AstroNotesTowerModels)memo.set(key,{city,towers,value});
+  if(options.isCurrent?.()!==false&&!options.signal?.aborted&&usable(value)&&city===root.AstroNotesCityModels?.[ray.targetKey]&&towers===root.AstroNotesTowerModels){
+   memo.set(key,{city,towers,value});
+   if(shared&&memo.size>1024)memo.delete(memo.keys().next().value);
+  }
   return value;
  }
+ // A model's boundary classification can be reused; it stays unconfirmed.
+ // A missing tile, network failure, or unread height may recover on retry.
  const heightTrace=(observer,ray,options)=>targetRead('buildings',observer,ray,options,
-  ()=>heights.trace(observer,ray,{isCurrent:options.isCurrent,skipTrees:!!options.skipTrees}),r=>r?.status==='clear'&&!r.partial);
+  ()=>heights.trace(observer,ray,{isCurrent:options.isCurrent,skipTrees:!!options.skipTrees}),r=>r?.status==='clear'&&!r.partial||
+   r?.status==='unknown'&&r.source==='plateau-grid'&&(r.reason==='near-building'||r.reason==='within-margin')&&Number.isFinite(r.hit?.distanceM));
  // Whether the place was surveyed as seeing this target (and not merely some other one).
  const surveyedFor=(place,target)=>!!target?.id&&Array.isArray(place?.surveyedTargets)&&place.surveyedTargets.includes(target.id);
  // What hides the lower part of the target on its line (2026-11-12, user: name it, not a distance).
@@ -253,29 +269,44 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
  }
  const weatherKey=()=>root.AstroNotesAtmosphere?.dataKey?.()??null;
  async function visibility(plan,solution,options={},eventSky){
+  if(options.isCurrent?.()===false||options.signal?.aborted)throw Error('candidate-cancelled');
   const obs=solution.observer,g=solution.geometry,at=solution.event.at,eye={...obs,elevation:obs.elevation+obs.eyeM};
-  const weather=weatherKey();
+  const weather=weatherKey(),city=root.AstroNotesCityModels?.[plan.target.id],towers=root.AstroNotesTowerModels;
   // Terrain tracing can yield while new atmosphere data are installed.
   const state=eventSky?.weather===weather?eventSky.state:bodies.state(plan.body,at,eye);
   if(eventSky&&eventSky.weather!==weather){eventSky.weather=weather;eventSky.state=state;}
   const target=solution.anchor||plan.target,distance=g.distanceKm*1000,k=root.AstroNotesAtmosphere?.targetK?.()??7/6;
   const stateKey=[state.azimuth,state.apparentAltitude,state.angularRadius,state.upperAltitude,state.lowerAltitude];
   const cacheKey=JSON.stringify([obs,at,plan.body,plan.target,plan.partId,target,g,plan.atmosphere,weather,stateKey,k]);
-  if(visibilityCache.has(cacheKey))return visibilityCache.get(cacheKey);
+  const matching=entry=>entry&&entry.city===city&&entry.towers===towers;
+  const current=()=>options.isCurrent?.()!==false&&!options.signal?.aborted&&weather===weatherKey()&&
+   city===root.AstroNotesCityModels?.[plan.target.id]&&towers===root.AstroNotesTowerModels;
+  const visible=visibilityCache.get(cacheKey);
+  if(matching(visible))return visible.value;
   const targetRay={azimuth:g.azimuth,altitude:g.angle,maxM:distance,endpoint:{...target,elevation:g.topM},footM:target.groundM,targetKey:plan.target.id,refractionK:k};
   // Events of one point share their line to the target's anchor; it decides before any sky line can.
-  const lineKey=JSON.stringify([obs.latitude,obs.longitude,obs.elevation,obs.eyeM,targetRay.endpoint.latitude,targetRay.endpoint.longitude,targetRay.endpoint.elevation,distance,k,plan.target.id]);
-  let line=targetLines.get(lineKey);
   // A surveyed place (place-provider.js): the survey stands for its sight line to the target, so buildings and trees are
   // not asked (an observation room's own walls would stop it); the ground still is, for the body beside the target.
   const surveyed=surveyedFor(obs,plan.target);
-  if(!line&&surveyed){line={tg:await terrainRay(obs,targetRay,options),tb:{status:'surveyed'}};targetLines.set(lineKey,line);}
-  if(!line){const tb=await buildingRay(obs,targetRay,options),tg=tb.status==='blocked'?{status:'not-needed'}:await terrainRay(obs,targetRay,options);line={tg,tb};targetLines.set(lineKey,line);while(targetLines.size>400)targetLines.delete(targetLines.keys().next().value);}
+  const lineKey=JSON.stringify([obs.latitude,obs.longitude,obs.elevation,obs.eyeM,targetRay.endpoint.latitude,targetRay.endpoint.longitude,targetRay.endpoint.elevation,
+   targetRay.azimuth,targetRay.altitude,targetRay.footM,distance,k,plan.target.id,surveyed,weather]);
+  const saved=targetLines.get(lineKey);
+  let line=matching(saved)?saved.value:null;
+  if(!line){
+   const tb=surveyed?{status:'surveyed'}:await buildingRay(obs,targetRay,options);
+   const tg=tb.status==='blocked'?{status:'not-needed'}:await terrainRay(obs,targetRay,options);
+   line={tg,tb};
+   // A missing tile or a read interrupted by a budget can recover on the next evaluation.
+   if(current()&&(tb.status==='blocked'||(tb.status==='model-clear'||surveyed)&&tg.status==='model-clear'&&!tg.missing&&!tg.partial)){
+    targetLines.set(lineKey,{city,towers,value:line});
+    while(targetLines.size>400)targetLines.delete(targetLines.keys().next().value);
+   }
+  }
   const {tg,tb}=line;
   if(!surveyed&&(tg.hit||tb.status==='blocked'))return {status:'blocked',target:{terrain:tg,buildings:tb},reason:'target-obstructed'};
   // An unconfirmed line to the target cannot make the event confirmed, whatever the sky lines show.
   if(!surveyed&&(tg.status!=='model-clear'||tb.status!=='model-clear'))return {status:'unknown',target:{terrain:tg,buildings:tb},rays:[],reason:'target-line-unconfirmed',treesModeled:false,actualVisibilityGuaranteed:false};
-  const outline=align.towerOutline?.(obs,plan.target,{eyeM:obs.eyeM}),outlineAvailable=!!(outline?.known&&!outline.schematic),polygons=outline?.polygons||[outline?.hitPoints||outline?.points||[]];
+  const outline=align.towerOutline?.(obs,plan.target,{eyeM:obs.eyeM,ringsOnly:true}),outlineAvailable=!!(outline?.known&&!outline.schematic),polygons=outline?.polygons||[outline?.hitPoints||outline?.points||[]];
   const projection=align.viewProjector(state.azimuth,state.apparentAltitude),unproject=align.viewUnprojector(state.azimuth,state.apparentAltitude);
   const projected=outlineAvailable?polygons.filter(r=>r.length>=3).map(r=>r.map(p=>projection(p[0],p[1]))).filter(r=>r.every(p=>p?.every(Number.isFinite))):[],knownOutline=outlineAvailable&&projected.length>0||!!plan.target.rim;
   // A mountain's shape is the terrain model itself: a ray it blocks is blocked, one it clears is clear.
@@ -296,11 +327,12 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
   const clear=rays.filter(r=>r.status==='model-clear').length,unknown=rays.filter(r=>r.status==='unknown').length;
   const result={status:!clear&&!unknown?'blocked':(surveyed||tg.status==='model-clear'&&tb.status==='model-clear')&&clear?'model-clear':'unknown',surveyed,
    target:{terrain:tg,buildings:tb},rays,visibleSamples:clear,unknownSamples:unknown,totalSamples:rays.length,shapeKnown:knownOutline,treesModeled:false,actualVisibilityGuaranteed:false,datumUncertainty:true};
-  if(result.status!=='unknown')visibilityCache.set(cacheKey,result);while(visibilityCache.size>150)visibilityCache.delete(visibilityCache.keys().next().value);
+  if(result.status!=='unknown'&&current())visibilityCache.set(cacheKey,{city,towers,value:result});
+  while(visibilityCache.size>150)visibilityCache.delete(visibilityCache.keys().next().value);
   return result;
  }
  async function evaluate(plan,point,data,options={}){
-  options={...options,targetReads:new Map(),upperReads:new Map()};
+  options={...options,targetReads:new Map(),upperReads:new Map(),buildingReads:buildingMemoFor(plan.requestKey)};
   const ridgeContext=options.isCurrent?.()===false?null:ridgeContextFor(plan.requestKey,options.isCurrent);
   if(point.access==='no'||point.access==='private')return {status:'excluded',recommend:false,reason:'access-restricted'};
   if(point.standingSurfaceKnown!==true||point.nonTerrainStructure&&![point.surfaceElevationM,point.surfaceAglM,point.surfaceHeightM].some(Number.isFinite))return {status:'unknown',recommend:false,reason:'standing-height-unknown'};
@@ -328,7 +360,11 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
    for(let step=0;Number.isFinite(top);step++){
     if(options.isCurrent?.()===false)throw Error('candidate-cancelled');
     const inv=geo.inverse(obs.latitude,obs.longitude,plan.target.latitude,plan.target.longitude);if(!(inv.km>0))break;
-    const line={azimuth:inv.azimuth,altitude:0,maxM:inv.km*1000,endpoint:{latitude:plan.target.latitude,longitude:plan.target.longitude,elevation:top},footM:plan.target.groundM,targetKey:plan.target.id,refractionK:k};
+    const maxM=inv.km*1000,eye=obs.elevation+obs.eyeM;
+    // Archived terrain follows the supplied altitude. Use the same parabolic
+    // ray to the target's tip as the buildings reader, including curvature.
+    const altitude=Math.atan2(top-eye-maxM*maxM/(2*R*k),maxM)/D;
+    const line={azimuth:inv.azimuth,altitude,maxM,endpoint:{latitude:plan.target.latitude,longitude:plan.target.longitude,elevation:top},footM:plan.target.groundM,targetKey:plan.target.id,refractionK:k};
     // Buildings and terrain first (local data); the trees' walk only for a line they leave open.
     const lineUnverified=pre=>({status:'unverified',recommend:false,heightUnknown:missingHeights(pre),nearBuilding:pre.reason==='near-building',obstacle:['trees','elevated-structure'].includes(pre.reason),reason:'target-line-unverified',partial:true});
     const pre=await heightTrace(obs,line,{...options,skipTrees:!!trees});
@@ -424,7 +460,7 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
   lastUnverified.target?.buildings?.status,lastUnverified.target?.buildings?.reason],rays:(lastUnverified.rays||[]).map(r=>r.intentionalTarget?'target':[r.status,r.terrain?.reason||r.terrain?.status,r.buildings?.reason||r.buildings?.status].join('/'))}:null,partial:solved.partial,
   reason:solved.reason,...(lastUnverified?.upperQuality?{upperQuality:lastUnverified.upperQuality}:{})};
  }
- return {evaluate,visibility:(plan,solution,options={})=>visibility(plan,solution,options),hiddenView,skylineView,clear:()=>{visibilityCache.clear();targetLines.clear();ridgeScope?.context.retire();ridgeScope=null;}};
+ return {evaluate,visibility:(plan,solution,options={})=>visibility(plan,solution,options),hiddenView,skylineView,clear:()=>{visibilityCache.clear();targetLines.clear();buildingScope=null;ridgeScope?.context.retire();ridgeScope=null;}};
 }
 Model.createGeneric=createGeneric;Model.standingMetadata=standingMetadata;Model.lensCheck=lensCheck;Model.photographability=photographability;Model.skyRange=skyRange;
 if(typeof module==='object'&&module.exports)module.exports={createGeneric,lensCheck,photographability,skyRange,angularDistance,standingMetadata};

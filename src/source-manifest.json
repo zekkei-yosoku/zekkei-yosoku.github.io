@@ -938,7 +938,9 @@
         "layer": "presentation",
         "scope": "classic-composition",
         "provides": [],
-        "requires": ["AstroNotesAccountSync"]
+        "requires": [
+          "AstroNotesAccountSync"
+        ]
       },
       {
         "path": "src/startup/runtime-effects.js",
@@ -1433,6 +1435,7 @@
           "src/features/framing/controller.js",
           "src/features/framing/observer.js",
           "src/features/places/search.js",
+          "src/app/gestures.js",
           "src/features/account/library-transfer.js",
           "src/features/plans/controller.js",
           "src/features/framing/presentation.js",
@@ -1452,7 +1455,6 @@
         ],
         "readers": [
           "src/ui/map/picker.js",
-          "src/features/satellites/controller.js",
           "src/features/framing/scene/render.js"
         ],
         "purpose": "既存browser APIの明示adapter",
@@ -1580,6 +1582,7 @@
         "readers": [
           "src/features/account/status.js",
           "src/features/account/sync-bridge.js",
+          "src/features/plans/controller.js",
           "src/features/framing/presentation.js"
         ],
         "purpose": "旧公開API/互換alias/同期compositionとの既存接続を維持",
@@ -1642,9 +1645,10 @@
           "astronotes-map-workspace.js"
         ],
         "readers": [
-          "src/features/explore/map-presentation.js"
+          "src/features/explore/map-presentation.js",
+          "src/features/candidates/ui.js"
         ],
-        "purpose": "地図の作業画面の接続点。未読込でも地図は動く",
+        "purpose": "地図の作業画面の接続点。未読込でも地図は動く（trial 2026-11-26: 候補UIが目標物中心の帯を新規探索の種の範囲として読む）",
         "retireWhen": "本体へ採用して直接呼び出せるようにした時"
       },
       {
@@ -1785,10 +1789,23 @@
           "astronotes-align.js"
         ],
         "readers": [
-          "src/features/candidates/scene-surface.js"
+          "src/features/candidates/scene-surface.js",
+          "src/features/candidates/composition.js"
         ],
         "purpose": "探す（新しい地点・重なる日時）の部品どうしを結ぶ公開名。2026-11-11 試用版から本番へ移した時に登録",
         "retireWhen": "この名前の利用先をimport/exportまたは注入で結べた時（AstroNotesAlign）"
+      },
+      {
+        "name": "AstroNotesBodies",
+        "category": "existing-public-bridge",
+        "owner": [
+          "astronotes-bodies.js"
+        ],
+        "readers": [
+          "src/features/candidates/composition.js"
+        ],
+        "purpose": "提供された天体計算がアプリと同一の場合に限り重なり判定を再利用する",
+        "retireWhen": "天体計算と判定の再利用条件を同じ依存注入で管理できた時"
       },
       {
         "name": "AstroNotesAtmosphere",
@@ -2191,6 +2208,7 @@
         "AstroNotesCalendarMoon",
         "AstroNotesCameraUI",
         "AstroNotesCandidatePicker",
+        "AstroNotesErrors",
         "AstroNotesExif",
         "AstroNotesExploreLayout",
         "AstroNotesFuji",
@@ -2524,14 +2542,22 @@
         "surfaces": [
           "ホーム",
           "探す・見え方",
-          "旧構図"
+          "旧構図",
+          "月丼",
+          "人工衛星"
         ],
         "contract": "同じ日時バーの配置・DOM・所有権を維持。表示投影は共通、時刻状態は各host。",
         "checks": [
           "test-datetime-component.mjs",
-          "tools/check-datetime-direct-ui.cjs"
+          "tools/check-datetime-direct-ui.cjs",
+          "tools/test-moon-map-browser.cjs"
         ],
         "consumers": [
+          {
+            "path": "src/features/aircraft/controller.js",
+            "scope": "openPlane",
+            "count": 1
+          },
           {
             "path": "src/features/explore/map-presentation.js",
             "scope": "<top-level>",
@@ -2545,6 +2571,11 @@
           {
             "path": "src/features/home/controller.js",
             "scope": "renderAlmanac",
+            "count": 1
+          },
+          {
+            "path": "src/features/satellites/controller.js",
+            "scope": "wireIssTime",
             "count": 1
           }
         ]
@@ -2562,14 +2593,22 @@
         "surfaces": [
           "ホーム",
           "探す・見え方",
-          "撮影候補の日時入力"
+          "撮影候補の日時入力",
+          "月丼",
+          "人工衛星"
         ],
         "contract": "暦日選択・親画面の寿命・権限/取消を共通管理。呼出元の時刻を確定。",
         "checks": [
           "test-calendar.mjs",
-          "tools/check-datetime-direct-ui.cjs"
+          "tools/check-datetime-direct-ui.cjs",
+          "tools/test-moon-map-browser.cjs"
         ],
         "consumers": [
+          {
+            "path": "src/features/aircraft/controller.js",
+            "scope": "openPlane",
+            "count": 1
+          },
           {
             "path": "src/features/candidates/ui.js",
             "scope": "syncCandidateDate",
@@ -2583,6 +2622,11 @@
           {
             "path": "src/features/home/controller.js",
             "scope": "renderAlmanac",
+            "count": 1
+          },
+          {
+            "path": "src/features/satellites/controller.js",
+            "scope": "wireIssTime",
             "count": 1
           }
         ]
@@ -2790,14 +2834,16 @@
           "記録追加の名前候補",
           "構図/地図の撮影地点",
           "対象の住所",
-          "航空の地点"
+          "航空の地点",
+          "月丼"
         ],
         "contract": "One nearby lookup policy: keep facility names; use street/kaido aliases or numbered national/prefectural roads when supplied; otherwise use available address. Do not guess fame, borrow adjacent street names, overwrite explicit saved names, or classify a line as road. Cache successful lookups; preserve caller cancellation and draft identity.",
         "checks": [
           "test-place-context.mjs",
           "test-record-entry.mjs",
           "test-ui-intuition.mjs",
-          "tools/test-place-map-return.cjs"
+          "tools/test-place-map-return.cjs",
+          "tools/test-moon-map-browser.cjs"
         ],
         "consumers": [
           {
@@ -2808,6 +2854,11 @@
           {
             "path": "src/features/aircraft/controller.js",
             "scope": "openPlane",
+            "count": 1
+          },
+          {
+            "path": "src/features/aircraft/controller.js",
+            "scope": "planeRefreshHere",
             "count": 1
           },
           {
@@ -2867,6 +2918,60 @@
             "path": "src/features/candidates/candidate-picker.js",
             "scope": "formatRow",
             "count": 1
+          }
+        ]
+      },
+      {
+        "id": "observer-height-input",
+        "name": "撮影地点の高さ入力",
+        "owner": {
+          "path": "src/ui/presentation-helpers.js",
+          "symbol": "wireObserverHeightInput"
+        },
+        "calls": [
+          "wireObserverHeightInput",
+          "setObserverHeightInput"
+        ],
+        "surfaces": [
+          "構図",
+          "探す",
+          "月丼"
+        ],
+        "contract": "標高と地上高の範囲、入力の確定・復元、エラー表示を共通にする。自動値への復帰と旧データ、計算と保存は各画面が所有。",
+        "checks": [
+          "test-moon-map-trial-build.mjs",
+          "tools/test-moon-map-browser.cjs"
+        ],
+        "consumers": [
+          {
+            "path": "src/features/aircraft/controller.js",
+            "scope": "openPlane",
+            "count": 2
+          },
+          {
+            "path": "src/features/aircraft/controller.js",
+            "scope": "planeApply",
+            "count": 2
+          },
+          {
+            "path": "src/features/explore/map-presentation.js",
+            "scope": "<top-level>",
+            "count": 1
+          },
+          {
+            "path": "src/features/explore/map-presentation.js",
+            "scope": "renderObserverHeight",
+            "count": 1
+          },
+          {
+            "path": "src/features/framing/observer.js",
+            "scope": "<top-level>",
+            "count": 2
+          },
+          {
+            "path": "src/features/framing/observer.js",
+            "scope": "aimRenderObserverHeight",
+            "count": 4
           }
         ]
       }

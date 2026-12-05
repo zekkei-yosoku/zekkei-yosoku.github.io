@@ -1,3 +1,4 @@
+import './test-fixtures/candidate-bytes.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -16,8 +17,7 @@ const load=path=>{
  vm.runInNewContext(readFileSync(new URL(path,import.meta.url),'utf8'),context);
  return {createGeneric:module.exports.createGeneric,context};
 };
-const base='./src/features/candidates/generic-evaluator.js';
-const trial='./experiments/moon-map/src/features/candidates/generic-evaluator.js';
+const trial='./src/features/candidates/generic-evaluator.js';
 const observer={latitude:35.68626,longitude:139.73068,elevation:29.4,eyeM:1.5,groundM:19.38,surfaceElevationM:29.4,
  standingSurfaceKnown:true,nonTerrainStructure:true,surfaceId:'hongo-bridge',placeKind:'viewpoint'};
 const target={id:'fixture-tower',latitude:35.710063,longitude:139.8107,groundM:2,parts:[{id:'tip',m:637}]};
@@ -40,8 +40,6 @@ test('archive checks the actual tower-tip slope on the Hongo bridge before the e
  assert(staticTerrain.trace(observer,{...direct,altitude:0}).hit);
  assert.equal(staticTerrain.trace(observer,direct).hit,null);
  const inputs={align,bodies,geo,terrain:live,heights,staticTerrain,yieldTask:async()=>{}};
- const old=await load(base).createGeneric(inputs).evaluate(plan,observer,{});
- assert.equal(old.reason,'target-line-terrain');
  const changed=await load(trial).createGeneric(inputs).evaluate(plan,observer,{});
  assert.equal(changed.recommend,true);
  assert.equal(changed.event.at,0);

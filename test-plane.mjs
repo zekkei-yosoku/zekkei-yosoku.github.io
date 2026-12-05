@@ -10,18 +10,19 @@ const P = require("./astronotes-plane.js");
 let pass = 0, fail = 0;
 const ok = (c, name, extra = "") => { c ? pass++ : fail++; console.log(`  ${c ? "ok  " : "FAIL"} ${name}`, extra); };
 const jst = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(11, 16);
+const windOf = (k) => RT.OPERATIONS[k]?.wind ?? null;
 const day = (s) => Date.parse(`${s}T00:00:00+09:00`);
 
 console.log("== 運用の向きは風で決まる ==");
 {
-  ok(RT.operationFor(0) === "north" && RT.operationFor(340) === "north", "北寄りの風は北風運用");
-  ok(RT.operationFor(180) === "south" && RT.operationFor(200) === "south", "南寄りの風は南風運用");
+  ok(windOf(RT.operationFor(0)) === "north" && windOf(RT.operationFor(340)) === "north", "北寄りの風は北風運用");
+  ok(windOf(RT.operationFor(180)) === "south" && windOf(RT.operationFor(200)) === "south", "南寄りの風は南風運用");
   // 滑走路の軸は 330°/150°。**真横（60°/240°）がちょうど境目**で、
   // そこを1度でも越えると 34 には追い風になる
-  ok(RT.operationFor(59) === "north", "60°の手前までは北風運用");
-  ok(RT.operationFor(61) === "south", "60°を越えると 34 には追い風なので南風運用");
-  ok(RT.operationFor(239) === "south" && RT.operationFor(241) === "north", "反対側の境目も同じ");
-  ok(RT.operationFor(150) === "south", "真南東は南風運用");
+  ok(windOf(RT.operationFor(59)) === "north", "60°の手前までは北風運用");
+  ok(windOf(RT.operationFor(61)) === "south", "60°を越えると 34 には追い風なので南風運用");
+  ok(windOf(RT.operationFor(239)) === "south" && windOf(RT.operationFor(241)) === "north", "反対側の境目も同じ");
+  ok(windOf(RT.operationFor(150)) === "south", "真南東は南風運用");
   ok(RT.operationFor(null) === null, "風が無ければ決めない");
 }
 
@@ -80,7 +81,7 @@ console.log("== 見え方の良し悪し ==");
 console.log("== 狙い目 ==");
 {
   // 2026-11-24 は満月に近い（輝面99%）。北風運用の到着を狙う
-  const r = P.findSpots(day("2026-11-24"), P.pathsFor("north", { landing: true }), { limit: 5 });
+  const r = P.findSpots(day("2026-11-24"), P.pathsFor("dnfi1", { landing: true }), { limit: 5 });
   ok(r.spots.length === 5, "候補が出る", `${r.spots.length}件`);
   ok(r.illuminated > 0.9, "満月に近い日", `${Math.round(r.illuminated * 100)}%`);
   const top = r.spots[0];
@@ -93,14 +94,14 @@ console.log("== 狙い目 ==");
   ok(r.spots.every((s) => s.latitude < RT.RJTT.latitude), "北風運用の狙い目は羽田の南");
 
   // 月が出ない日は空になる（高度の窓を極端に狭めて確かめる）
-  const none = P.findSpots(day("2026-11-24"), P.pathsFor("north", { landing: true }),
+  const none = P.findSpots(day("2026-11-24"), P.pathsFor("dnfi1", { landing: true }),
     { minMoonAlt: 88, maxMoonAlt: 89 });
   ok(none.spots.length === 0 && none.samples === 0, "条件に合う月が無ければ空");
 }
 
 console.log("== 海の上は落とす ==");
 {
-  const r = P.findSpots(day("2026-11-24"), P.pathsFor("north", { landing: true }), { limit: 50 });
+  const r = P.findSpots(day("2026-11-24"), P.pathsFor("dnfi1", { landing: true }), { limit: 50 });
   // 標高タイルの代わりに、緯度で陸と海を作る
   const fake = async (lat) => (lat > 35.40 ? 5 : null);
   const land = await P.keepOnLand(r.all, fake, 5);
@@ -117,7 +118,7 @@ console.log("== 展望台の上は目が高い ==");
   // 目が高いほど機体との高低差が縮み、同じ月の高さでも近くを通る機を狙える。
   // 低い月は地上だと街に隠れるので、展望台のほうが有利なことも多い。
   const day2 = day("2026-11-24");
-  const at = (deckM) => P.rankSpots(day2, P.pathsFor("north", { landing: true }),
+  const at = (deckM) => P.rankSpots(day2, P.pathsFor("dnfi1", { landing: true }),
     [{ id: "x", name: "ためし", latitude: 35.3130, longitude: 139.8108, deckM }],
     { stepMin: 2, limit: 1 })[0];
   const low = at(0), high = at(150);
@@ -133,7 +134,7 @@ console.log("== 展望台の上は目が高い ==");
   ok(low.best.at !== high.best.at, "重なる時刻がずれる",
     `${jst(low.best.at)} → ${jst(high.best.at)}`);
   // 展望台の高さを渡さなければ、これまでどおり地面
-  const none = P.rankSpots(day2, P.pathsFor("north", { landing: true }),
+  const none = P.rankSpots(day2, P.pathsFor("dnfi1", { landing: true }),
     [{ id: "x", name: "ためし", latitude: 35.3130, longitude: 139.8108 }], { stepMin: 2, limit: 1 })[0];
   ok(none && Math.abs(none.best.planeKm - low.best.planeKm) < 0.01, "高さが無ければ地面と同じ");
   // 定番の場所にも展望台の高さが入っている
@@ -145,23 +146,23 @@ console.log("== 展望台の上は目が高い ==");
 console.log("== 運用は風の強さと時刻でも決まる（2026-09-28） ==");
 {
   // 優先滑走路: 風が弱ければ北風運用のまま。34 への追い風が 5kt（2.6m/s）を超えたら南風
-  ok(RT.operationFor(180, 1.5, 12) === "north", "弱い南風（1.5m/s）は北風運用のまま");
-  ok(RT.operationFor(150, 2.5, 12) === "north", "真正面の南風でも 2.5m/s なら北風運用");
-  ok(RT.operationFor(150, 3.0, 16) === "south", "3m/s の南風・16時は都心上空の南風運用");
-  ok(RT.operationFor(150, 3.0, 21) === "southBay", "同じ南風でも21時は湾側から降りる");
-  ok(RT.operationFor(150, 3.0, 14) === "southBay", "14時も湾側（都心上空は15〜19時だけ）");
-  ok(RT.operationFor(150, 3.0, 19) === "southBay", "19時ちょうどからは湾側");
-  ok(RT.operationFor(350, 12, 16) === "north", "強い北風は北風運用");
+  ok(windOf(RT.operationFor(180, 1.5, 12)) === "north", "弱い南風（1.5m/s）は北風運用のまま");
+  ok(windOf(RT.operationFor(150, 2.5, 12)) === "north", "真正面の南風でも 2.5m/s なら北風運用");
+  ok(RT.operationFor(150, 3.0, 16) === "dsfi2", "3m/s の南風・16時は都心上空の南風運用");
+  ok(RT.operationFor(150, 3.0, 21) === "dsfi1", "同じ南風でも21時は湾側から降りる");
+  ok(RT.operationFor(150, 3.0, 14) === "dsfi1", "14時も湾側（都心上空は15〜19時だけ）");
+  ok(RT.operationFor(150, 3.0, 19) === "dsfi1", "19時ちょうどからは湾側");
+  ok(windOf(RT.operationFor(350, 12, 16)) === "north", "強い北風は北風運用");
   // 横風（真横 60°）は 34 への追い風成分がほぼ 0 なので北風運用
-  ok(RT.operationFor(60, 8, 16) === "north", "真横の風は追い風にならないので北風運用");
+  ok(windOf(RT.operationFor(60, 8, 16)) === "north", "真横の風は追い風にならないので北風運用");
   // 風速を渡さなければ従来どおり向きだけ
-  ok(RT.operationFor(180) === "south", "風速が無ければ向きだけで決める（従来）");
+  ok(windOf(RT.operationFor(180)) === "south", "風速が無ければ向きだけで決める（従来）");
   // 湾側の南風運用は 22・23 へ。経路は滑走路の北東へ伸びる
-  const bay = P.pathsFor("southBay", { landing: true });
+  const bay = P.pathsFor("dsfi1", { landing: true });
   ok(bay.map((p) => p.runway).join(",") === "22,23", "湾側の南風は 22・23 へ降りる");
   const rw22 = RT.runwayOf("22");
-  ok(bay[0].points.every((q) => q.latitude > rw22.threshold.latitude && q.longitude > rw22.threshold.longitude),
-    "22 への進入は北東から");
+  ok(bay[0].points.filter((q) => q.distanceKm > 0 && q.distanceKm <= 5).every((q) => q.latitude > rw22.threshold.latitude && q.longitude > rw22.threshold.longitude),
+    "22 への最終進入は北東から");
 }
 
 console.log("== 重なりは交点を解く（2026-09-28） ==");
@@ -179,13 +180,15 @@ console.log("== 重なりは交点を解く（2026-09-28） ==");
       track.push({ at, azimuth: m.azimuth, altitude: m.apparentAltitude,
         illuminated: m.illuminatedFraction, use: m.apparentAltitude >= 2 && m.apparentAltitude <= 30 });
     }
-    for (const path of P.pathsFor("north", { landing: true })) {
+    for (const path of P.pathsFor("dnfi1", { landing: true })) {
       for (const c of P.crossingsFrom(obs, path, track)) {
         if (c.moonAlt < 2 || c.moonAlt > 30) continue;
         // 交点の時刻の月と、経路を 10m 刻みにした点との最小角度
         const m = A.moon(c.at, obs);
         let best = 9;
-        for (const pt of RT.approachPath(path.runway, { fromKm: 2, toKm: 30, stepKm: 0.01 })) {
+        for (let k = 1; k < path.points.length; k++) for (let j = 0; j < 50; j++) {
+          const a = path.points[k - 1], b = path.points[k], f = j / 50;
+          const pt = { latitude: a.latitude + (b.latitude - a.latitude) * f, longitude: a.longitude + (b.longitude - a.longitude) * f, altitudeM: a.altitudeM + (b.altitudeM - a.altitudeM) * f };
           const v = P.seenFrom(obs, pt, 1.5);
           best = Math.min(best, P.separation(v.azimuth, v.altitude, m.azimuth, m.apparentAltitude));
         }
@@ -198,13 +201,13 @@ console.log("== 重なりは交点を解く（2026-09-28） ==");
   ok(worst < P.MOON_RADIUS_DEG, "交点の時刻に、機体は月の円盤の中にいる",
     `最大 ${worst.toFixed(3)}°（月の半径 ${P.MOON_RADIUS_DEG}°）`);
   // 観測者の背後を回る区間が、方位の ±180° で「月の前を横切る線」に化けないこと
-  const r = P.rankSpots(d0, P.pathsFor("north", { landing: true }), RT.SPOTS, { limit: 30 });
+  const r = P.rankSpots(d0, P.pathsFor("dnfi1", { landing: true }), RT.SPOTS, { limit: 30 });
   ok(r.every((s) => s.crossings.every((c) => c.planeKm >= 2 && c.planeKm <= 20)), "機体の距離はすべて範囲内");
   // 使われていない経路は数えない
-  const none = P.rankSpots(d0, P.pathsFor("north", { landing: true }), RT.SPOTS,
+  const none = P.rankSpots(d0, P.pathsFor("dnfi1", { landing: true }), RT.SPOTS,
     { limit: 30, activeAt: () => false });
   ok(none.length === 0, "その時刻に使われていない経路では重ならない");
-  const onlyL = P.rankSpots(d0, P.pathsFor("north", { landing: true }), RT.SPOTS,
+  const onlyL = P.rankSpots(d0, P.pathsFor("dnfi1", { landing: true }), RT.SPOTS,
     { limit: 30, activeAt: (p) => p.runway === "34L" });
   ok(onlyL.every((s) => s.paths.every((id) => id.startsWith("34L"))), "使われている経路だけ数える");
   // 期待機数は「円盤が航路にかかっている時間 × 便数」。構える時間はそれより長い
@@ -257,9 +260,9 @@ console.log("== 定番の場所の地平線（2026-09-30） ==");
   ok(RT.spotHorizonAt("ukishima", 60) < 2, "浮島町公園の北東（羽田の着陸機の側）は開けている", `${RT.spotHorizonAt("ukishima", 60).toFixed(1)}°`);
   // 地平線の下に月があるときは数えない
   const d0 = day("2026-11-24");
-  const open = P.rankSpots(d0, P.pathsFor("north", { landing: true }),
+  const open = P.rankSpots(d0, P.pathsFor("dnfi1", { landing: true }),
     [{ id: "x", name: "ためし", latitude: 35.3130, longitude: 139.8108 }], { limit: 1 })[0];
-  const blocked = P.rankSpots(d0, P.pathsFor("north", { landing: true }),
+  const blocked = P.rankSpots(d0, P.pathsFor("dnfi1", { landing: true }),
     [{ id: "x", name: "ためし", latitude: 35.3130, longitude: 139.8108, horizonAt: () => 45 }], { limit: 1 })[0];
   ok(open && !blocked, "地平線が45°の場所では、低い月の回は数えない");
 }

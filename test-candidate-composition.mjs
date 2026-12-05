@@ -1,7 +1,8 @@
+import './test-fixtures/candidate-bytes.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';const require=createRequire(import.meta.url),C=require('./src/features/candidates/composition.js'),A=require('./astronotes-align.js'),B=require('./astronotes-bodies.js'),fs=require('node:fs');
 import {runInNewContext} from 'node:vm';
 test('trial civil-day caching preserves boundaries, DST and invalid input handling',()=>{
- const source=fs.readFileSync(new URL('./experiments/moon-map/src/features/candidates/composition.js',import.meta.url),'utf8');
+ const source=fs.readFileSync(new URL('./src/features/candidates/composition.js',import.meta.url),'utf8');
  const trial=runInNewContext(source+'\nAstroNotesCandidateComposition;');
  const dates=[
   ['2026-11-28','Asia/Tokyo'],['1948-05-02','Asia/Tokyo'],['2026-03-08','America/Los_Angeles'],
@@ -27,7 +28,7 @@ test('trial only reuses completed geometric misses for the same position and con
  const align=Object.assign(Object.create(appAlign),{towerOutline:()=>null,__memoOutlines:true});
  const bodies={definition:()=>({limbs:true}),state:()=>{calls++;return {azimuth:184,apparentAltitude:-30,angularRadius:.25};}};
  const atmosphere={mode:()=>air,dataKey:()=>air};
- const source=fs.readFileSync(new URL('./experiments/moon-map/src/features/candidates/composition.js',import.meta.url),'utf8');
+ const source=fs.readFileSync(new URL('./src/features/candidates/composition.js',import.meta.url),'utf8');
  const trial=runInNewContext(source+'\nAstroNotesCandidateComposition;',{
   AstroNotesBodies:bodies,AstroNotesAlign:appAlign,AstroNotesAtmosphere:atmosphere
  });

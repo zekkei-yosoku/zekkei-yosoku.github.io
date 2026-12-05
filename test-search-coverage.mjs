@@ -13,11 +13,11 @@ test('river context uses segments near the bridge, not the distant label point o
 });
 function runtime({offline=false,failPhoto=false}={}){
  const html=fs.readFileSync('index.html','utf8'),src=html.slice(html.indexOf('let searchSupplementPromise'),html.indexOf('/// 検索結果を並べる。'));let loads=0;
- const ctx=vm.createContext({AstroNotesPlaceSearch:S,AstroNotesTerrain:T,AstroNotesAlign:A,URLSearchParams,AbortController,setTimeout,clearTimeout,favorites:[],place:near,placeIndex:async()=>({places:[]}),fetch:async u=>{
+ const ctx=vm.createContext({recordedMapPlaces:()=>[],AstroNotesPlaceSearch:S,AstroNotesTerrain:T,AstroNotesAlign:A,URLSearchParams,AbortController,setTimeout,clearTimeout,favorites:[],place:near,placeIndex:async()=>({places:[]}),fetch:async u=>{
   if(u==='data/aim-places.json'){loads++;if(failPhoto)throw Error('unavailable');return{ok:true,json:async()=>data};}
   if(u.startsWith('data/'))return{ok:true,json:async()=>({places:[]})};
   if(offline)throw Error('offline');return{ok:true,json:async()=>u.includes('msearch')?[]:[{name:'ふれあい橋',lat:'35.7517',lon:'139.2488',display_name:'ふれあい橋, 日の出町, 東京都',type:'road'}]};
- }});vm.runInContext(src,ctx);return{ctx,loads:()=>loads};
+ }});vm.runInContext(html.slice(html.indexOf('function placeAddress('),html.indexOf('let mapRecordsMemo')),ctx);vm.runInContext(src,ctx);return{ctx,loads:()=>loads};
 }
 test('shared runtime ANDs remote and local terms, ranks the nearby bridge and preserves point selection',async()=>{
  const{ctx,loads}=runtime();for(const q of ['ふれあい橋','旧中川 ふれあい橋','江戸川区 ふれあい橋']){const out=await ctx.searchPlaces(q);assert.equal(out[0].latitude,35.70076);assert.equal(out[0].scope,'point');assert.match(out[0].detail,/平井三丁目/);if(q.includes(' '))assert.ok(out.every(r=>r.latitude!==35.7517));}
