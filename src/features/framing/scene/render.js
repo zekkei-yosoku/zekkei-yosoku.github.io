@@ -264,7 +264,7 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
   function loadFrontage(){
     if (!canReadFrontage || !currentLook()) return;
     const unproject = AstroNotesAlign.viewUnprojector(win.az0, win.alt0);
-    const azDiff = a => ((a - win.az0 + 540) % 360) - 180;
+    const azDiff = a => AstroNotes.Geo.angleDiff(a, win.az0);
     const reach = Math.min(3, 1 + 2 * panLimit);
     const corners = [-1, 1].flatMap(x => [-1, 1].map(y => Math.abs(azDiff(unproject(x * win.halfW * reach, y * win.halfH * reach)[0]))));
     const span = Math.min(85, Math.max(win.halfW, ...corners));
@@ -287,7 +287,7 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
   let skyline = null;
   const loadSkyline = async (ridge) => {
     if (!currentLook()) return;
-    const rel = (a) => ((a - az + 540) % 360) - 180, rels = ridge.map(([a]) => rel(a)), from = Math.min(...rels), to = Math.max(...rels);
+    const rel = (a) => AstroNotes.Geo.angleDiff(a, az), rels = ridge.map(([a]) => rel(a)), from = Math.min(...rels), to = Math.max(...rels);
     // 構図を動かしても山の幅に収まる望遠なら読まない
     if (win.halfW * (1 + 2 * panLimit) <= Math.min(-from, to)) return;
     const [near, far] = await trackWork(Promise.all([aimTerrainFront(spec.obs, eye, t, AIM_MOUNTAIN_SKY_SPAN, { isCurrent: currentLook }), aimTerrainBeyond(spec.obs, eye, t, AIM_MOUNTAIN_SKY_SPAN, { isCurrent: currentLook }).catch(() => null)]));

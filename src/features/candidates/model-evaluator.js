@@ -92,7 +92,7 @@ function create({align,shooting,bodies,index,surfaceAt,terrain=null,prefilter=tr
   if(mode==='model-los'&&point.sourceId&&(!point.structureClassificationKnown||point.nonTerrainStructure))return {status:'model-unknown',recommend:false,reason:'bridge-or-standing-height-unresolved'};
   if(mode==='model-los'&&surface.water===true)return {status:'model-unknown',recommend:false,reason:'water-or-bridge-height-unresolved'};
   const ownTarget=mode==='model-los'?targetGeometry(index,obs,plan.target.id):null;if(mode==='model-los'&&!ownTarget.complete)return {status:'model-unknown',recommend:false,reason:ownTarget.reason};
-  const start=Math.floor((plan.at+32400000)/86400000)*86400000-32400000;
+  const start=globalThis.AstroNotes.Jst.dayStart(plan.at);
   // Conservative pilot optimisation only: rejected positions remain UNKNOWN.
   // This is not a proof that no astronomical opportunity exists.
   const geometry=prepared?.geometry||align.geometryFrom(obs,plan.target,{partId:plan.partId,eyeM:obs.eyeM});

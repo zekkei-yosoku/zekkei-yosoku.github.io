@@ -1,3 +1,4 @@
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import './test-fixtures/candidate-bytes.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';const require=createRequire(import.meta.url),M=require('./src/features/candidates/model-evaluator.js');
 function withTarget(index){const n=index.buildings.length,t={id:'fixture-target',sourceSha256:'fixture',lod:2,bbox:[139.0099,34.9999,139.0101,35.0001],zMin:0,zMax:20,faceCount:1,polygons:[{id:'target-face',rings:[[[139.01,34.9999,0],[139.01,35.0001,0],[139.01,35.0001,20],[139.01,34.9999,20]]]}]};return {...index,sourceSha256:'fixture',grid:{...index.grid,'139010,35000':[n],'139010,34999':[n]},buildings:[...index.buildings,t],targetAssociations:{skytree:{sourceSha256:'fixture',buildingIds:[t.id],targetSurfacePolygonIds:['target-face']}}};}

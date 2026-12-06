@@ -2,7 +2,8 @@
 (function(g){
 'use strict';
 const DAY=86400000, cache=new Map(),passCache=new WeakMap();
-function dayStart(at){return Math.floor((at+32400000)/DAY)*DAY-32400000;}
+const Core=g.AstroNotes||(typeof require!=='undefined'?require('./astronotes-core.js'):null);
+const dayStart=Core.Jst.dayStart;
 function context(body,day,o,air=''){return JSON.stringify([body,day,o.latitude,o.longitude,o.elevation??0,air]);}
 function daily(body,day,o,provider,air=''){
  const key=context(body,day,o,air);if(cache.has(key))return cache.get(key);
@@ -18,7 +19,7 @@ function daily(body,day,o,provider,air=''){
  }
  const result={points,events};cache.set(key,result);if(cache.size>12)cache.delete(cache.keys().next().value);return result;
 }
-function delta(a,b){return ((a-b+540)%360)-180;}
+const delta=Core.Geo.angleDiff;
 // Reuse the day's trajectory and refine only intervals crossing the target bearing.
 function passages(data,bearing,body,o,provider){
  if(!data||!Number.isFinite(bearing))return [];

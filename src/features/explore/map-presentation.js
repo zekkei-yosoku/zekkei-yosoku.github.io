@@ -11,6 +11,7 @@ import {aimAirSettings,aimLookKey} from '../framing/reverse-and-entry.js';
 import {openPlaceSheet} from '../places/search.js';
 import {accessState,allowedTools,apiTransport,auth,renderTools,screenAllowed,toolAllowed} from '../account/session-and-access.js';
 import {showSheet} from '../../app/overlays.js';
+import {recheckAccess} from '../account/access-recheck.js';
 import {UI_ICONS} from '../../ui/visual-primitives.js';
 
 (()=>{
@@ -30,14 +31,15 @@ import {UI_ICONS} from '../../ui/visual-primitives.js';
  const canTransfer=()=>!!session?.target&&AstroNotesAccess.canFrame(toolAllowed,session.target.id,session.body);
  const mapTargets=()=>[...AstroNotesAlign.TARGETS.map(t=>aimWithHeights(t)),...aimFavTargets().map(aimFavTarget),
  ...(session?.customTarget?[session.customTarget]:[])].filter(t=>!session?.sharedTarget||t.id!==session.sharedTarget.id).concat(session?.sharedTarget?[session.sharedTarget]:[]).filter(validPoint);
+ const denied=()=>AstroNotesAccess.deniedMessage('skymap',!!auth?.token);
  const showAccess=(message,retry=false)=>{el('skyMapContent').hidden=true;el('skyMapAccess').hidden=false;el('skyMapAccessMessage').textContent=message;el('skyMapAccessRetry').hidden=!retry;el('skyMapAccessLogin').hidden=!!auth?.token;};
- function authChanged(){const key=authKey();if(key===lastAuthKey)return;lastAuthKey=key;if(!active())return;if(!auth?.token||(session&&!toolAllowed('skymap'))){leave(false);showAccess(auth?'探すの利用が許可されていません':'ログインすると利用権限を確認できます');}else open(true);}
+ function authChanged(){const key=authKey();if(key===lastAuthKey)return;lastAuthKey=key;if(!active())return;if(!auth?.token||(session&&!toolAllowed('skymap'))){leave(false);showAccess(denied());}else open(true);}
  function open(force=false){
   if(!active())return;
   if(session&&hasAccess()&&!pending&&!force){map.redraw();return;}
   if(accessPromise&&checkingToken===auth?.token&&!force)return accessPromise;
   leave(false,false,true);lastAuthKey=authKey();
-  if(!auth?.token){showAccess('ログインすると利用権限を確認できます');return;}
+  if(!auth?.token){showAccess(denied());return;}
   const token=auth.token,request=accessSeq.next();checkingToken=token;showAccess('利用権限を確認しています…');
   accessPromise=(async()=>{try{
    const result=await apiTransport('GET','/tools/skymap/access');
@@ -46,14 +48,14 @@ import {UI_ICONS} from '../../ui/visual-primitives.js';
    auth={...auth,loginId:result.loginId||auth.loginId,role:result.role||auth.role,tools:result.tools};accessToken=token;accessTools=result.tools;lastAuthKey=authKey();renderTools();
    el('skyMapContent').hidden=false;el('skyMapAccess').hidden=true;start();
   }catch(e){if(accessSeq.current(request)&&token===auth?.token&&active()){leave(false,false);
-   if(e?.status===403)showAccess('探すの利用が許可されていません');else showAccess(/[ぁ-んァ-ヶ一-龠]/.test(e?.message||'')?e.message:'利用権限を確認できません。再試行してください',true);}}finally{if(accessSeq.current(request)){accessPromise=null;checkingToken=null;}}})();return accessPromise;
+   if(e?.status===403){showAccess(denied());void recheckAccess(0);}else showAccess(/[ぁ-んァ-ヶ一-龠]/.test(e?.message||'')?e.message:'利用権限を確認できません。再試行してください',true);}}finally{if(accessSeq.current(request)){accessPromise=null;checkingToken=null;}}})();return accessPromise;
  }
  el('skyMapAccessRetry').onclick=()=>open(true);el('skyMapAccessLogin').onclick=()=>el('authButton').click();
  const allowed=()=>hasAccess();
  function syncBodies(){for(const o of el('skyMapBody').options)o.hidden=o.disabled=!allowed(o.value);if(!allowed(session.body))session.body=AstroNotesBodies.definitions.find(d=>allowed(d.id))?.id||'sun';el('skyMapBody').value=session.body;}
  const textAt=at=>S.JstCal.hhmm(at);
- const dateAt=at=>new Date(at+32400000).toISOString().slice(0,10);
- const validPoint=p=>!!p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude);
+ const dateAt=AstroNotes.Jst.date;
+ const validPoint=AstroNotes.Geo.hasLatLon;
  const pointKey=o=>o?JSON.stringify([o.latitude,o.longitude,o.groundManualM??o.elevation,aimObserverEye(o)]):'';
  // The map, readouts and footer share the exact current position at the shooting point.
  let currentSky=null;
@@ -76,7 +78,11 @@ import {UI_ICONS} from '../../ui/visual-primitives.js';
  const extraIds=['sirius','mercury','venus','mars','jupiter','saturn'].filter(id=>AstroNotesBodies.definitions.some(d=>d.id===id));
  const bodiesSheet=el('skyMapBodiesSheet');
  // 2026-11-26 trial: 探すの全画面地図では条件の天体だけを描く（上部の月/太陽と連動。表示の切替状態は変えない）
- const shownBodies=()=>{const only=globalThis.AstroNotesMapWorkspace?.onlyBody?.();if(only)return [only];const visible=[...(session.showSun?['sun']:[]),...(session.showMoon?['moon']:[]),...(session.extraBody?[session.extraBody]:[])];return [...new Set([...(visible.includes(session.body)?[session.body]:[]),...visible])];};
+ const shownBodies=()=>{
+ const only=globalThis.AstroNotesMapWorkspace?.onlyBody?.();
+ if(only)return [only];
+ const visible=[...(session.showSun?['sun']:[]),...(session.showMoon?['moon']:[]),...(session.extraBody?[session.extraBody]:[])];
+ return [...new Set([...(visible.includes(session.body)?[session.body]:[]),...visible])];};
  function drawBody(ctx,body,data,x,y,r,width,height){
   const xy=az=>[x+Math.sin(az*Math.PI/180)*r,y-Math.cos(az*Math.PI/180)*r];
   const main=body===session.body||shownBodies().length===1,colour=(typeof getComputedStyle==='function'?getComputedStyle(document.documentElement).getPropertyValue(body==='moon'?'--ray-moon':body==='sun'?'--ray-sun':'--ray-extra').trim():'')||COLOURS[body]||COLOURS.extra;
@@ -120,7 +126,22 @@ ctx.lineWidth=1;
   const t=session.target;
   if(!pickMode&&targetOn&&validPoint(t)){
    // 一緒に選んだ対象は細い線で出す。重なる日時や軌道の交点は主の対象で求める
-   const named=[];for(const extra of aimSceneExtraTargets(t.id).filter(validPoint)){const q=project(extra.latitude,extra.longitude);ctx.strokeStyle='rgba(0,0,0,.9)';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(...q);ctx.stroke();ctx.strokeStyle='#c876ff';ctx.lineWidth=2;ctx.stroke();drawPin(ctx,...q,'#c876ff');if(!named.some(p=>Math.abs(p[0]-q[0])<90&&Math.abs(p[1]-q[1])<20)){named.push(q);mapLabel(ctx,q[0],q[1]-25,extra.name,'#fff',width,height,'center');}}
+   const named=[];
+   for(const extra of aimSceneExtraTargets(t.id).filter(validPoint)){
+   const q=project(extra.latitude,extra.longitude);
+   ctx.strokeStyle='rgba(0,0,0,.9)';
+   ctx.lineWidth=4;
+   ctx.beginPath();
+   ctx.moveTo(x,y);
+   ctx.lineTo(...q);
+   ctx.stroke();
+   ctx.strokeStyle='#c876ff';
+   ctx.lineWidth=2;
+   ctx.stroke();
+   drawPin(ctx,...q,'#c876ff');
+   if(!named.some(p=>Math.abs(p[0]-q[0])<90&&Math.abs(p[1]-q[1])<20)){
+   named.push(q);
+   mapLabel(ctx,q[0],q[1]-25,extra.name,'#fff',width,height,'center');}}
    const mark=AstroNotesAlign.partTarget(t,session.partId),q=project(mark.latitude,mark.longitude);ctx.strokeStyle='rgba(0,0,0,.9)';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(...q);ctx.stroke();ctx.strokeStyle='#c876ff';ctx.lineWidth=4;ctx.stroke();drawPin(ctx,...q,'#c876ff');
    mapLabel(ctx,q[0],q[1]-25,t.name,'#fff',width,height,'center');
   }
@@ -541,7 +562,8 @@ ctx.lineWidth=1;
  ToolDateTimeBar.trackPointerFocus(el('skyMapView'),skyTimeDialog,skyCalendar,targetSheet,bodiesSheet);
  skyTimeDialog.querySelector('[data-close]').onclick=()=>skyTimeDialog.close();el('skyMapTimeMore').onclick=()=>{if(session&&hasAccess())renderMapTime();showSheet(skyTimeDialog);};
  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(skyFooter.offsetHeight)document.documentElement.style.setProperty('--sky-footer-h',skyFooter.offsetHeight+'px');}).observe(skyFooter);
- el('skyMapChoose').querySelector('.pin').innerHTML=UI_ICONS.observer;el('skyMapChoose').querySelector('.chev').innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+ el('skyMapChoose').querySelector('.pin').innerHTML=UI_ICONS.observer;
+ el('skyMapChoose').querySelector('.chev').innerHTML='<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
  el('skyMapChoose').onclick=()=>openPlaceSheet('skymap');
  el('skyMapObserverFav').onclick=()=>{
   if(!hasAccess()||!session||!active()||!validPoint(session.observer))return;
@@ -625,7 +647,9 @@ ctx.lineWidth=1;
  function placePoint(mode,point){
   if(!hasAccess()||!session)return;
   if(mode==='observer'){const named=globalThis.AstroNotesMapWorkspace?.observerName?.(point);if(named===false){save();return;}session.observer=aimSavedFrom({...point,name:named||`${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`});session.ground=null;refresh();return;}
-  const candidates=[session.target,...mapTargets().filter(t=>t.id!==session.target?.id)].filter(validPoint).map(t=>({t,distance:(()=>{const mark=t.id===session.target?.id?AstroNotesAlign.partTarget(t,session.partId):t;return AstroNotesTerrain.distanceKm(point.latitude,point.longitude,mark.latitude,mark.longitude);})()})).filter(v=>v.distance<.001).sort((a,b)=>a.distance-b.distance);
+  const candidates=[session.target,...mapTargets().filter(t=>t.id!==session.target?.id)].filter(validPoint).map(t=>({t,distance:(()=>{
+  const mark=t.id===session.target?.id?AstroNotesAlign.partTarget(t,session.partId):t;
+  return AstroNotesTerrain.distanceKm(point.latitude,point.longitude,mark.latitude,mark.longitude);})()})).filter(v=>v.distance<.001).sort((a,b)=>a.distance-b.distance);
   if(candidates.length){if(session.target?.id!==candidates[0].t.id)session.partId=null;session.target=candidates[0].t;targetOn=true;el('skyMapTarget').value=session.target.id;syncBodies();refresh();return;}
   const quickHeight=globalThis.AstroNotesMapWorkspace?.targetHeight?.();if(Number.isFinite(quickHeight))return placeTarget(point,quickHeight,session.target?.id==='custom'?session.target.name:undefined);
   session.pendingTarget=point;targetSeq.cancel();el('skyMapPickLatitude').value=String(point.latitude);el('skyMapPickLongitude').value=String(point.longitude);el('skyMapTargetCoord').textContent=`${point.latitude.toFixed(5)}, ${point.longitude.toFixed(5)}`;el('skyMapPickName').value='地図で置いた対象';

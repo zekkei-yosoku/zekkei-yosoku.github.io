@@ -2,7 +2,8 @@
 import {createRequire} from 'node:module';
 const {parse}=createRequire(import.meta.url)('./module-scan.cjs');
 export function uiSourcePaths(manifest,read){
- const generated=new Set(manifest.generatedAssets.map(a=>a.output));
+ // inspectOutput の生成物（.inc を連結しただけの1スクリプト）は、出力ファイルそのものを検査する。
+ const generated=new Set(manifest.generatedAssets.filter(a=>!a.inspectOutput).map(a=>a.output));
  const external=[...read('src/index.html').matchAll(/<script\b[^>]*\bsrc="([^"?]+)(?:\?[^\"]*)?"/g)].map(m=>m[1]).filter(p=>p.endsWith('.js')&&!generated.has(p)&&!p.includes('://')&&!p.startsWith('vendor/'));
  return [...new Set([...manifest.legacyRuntimeOrder,...manifest.generatedAssets.flatMap(a=>a.sourceOrder),...external])].sort();
 }

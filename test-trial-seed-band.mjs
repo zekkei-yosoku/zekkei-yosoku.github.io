@@ -1,4 +1,5 @@
 // 2026-11-26 trial（段階②）: 目標物が中心から探す新しい地点は、逆算の種を重なる範囲（帯）の中だけにする。
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';

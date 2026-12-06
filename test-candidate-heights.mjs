@@ -1,3 +1,4 @@
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import './test-fixtures/candidate-bytes.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';

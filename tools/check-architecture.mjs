@@ -18,7 +18,8 @@ export function checkArchitecture(manifest,read){
  const paths=[...manifest.legacyRuntimeOrder,...manifest.generatedAssets.flatMap(x=>x.sourceOrder)],units=new Map(a.units.map(u=>[u.path,u]));
  if(units.size!==paths.length||paths.some(p=>!units.has(p)))throw Error('Unclassified or duplicate architecture unit');
  const providers=new Map();for(const u of units.values())for(const n of u.provides){if(providers.has(n))throw Error('Duplicate provider '+n);providers.set(n,u.path);}
- const externalFiles=[...read('src/index.html').matchAll(/<script\b[^>]*\bsrc="([^"?]+)(?:\?[^"]*)?"/g)].map(x=>x[1]).filter(n=>!manifest.generatedAssets.some(a=>a.output===n));
+ const externalFiles=[...read('src/index.html').matchAll(/<script\b[^>]*\bsrc="([^"?]+)(?:\?[^"]*)?"/g)].map(x=>x[1]).filter(n=>!manifest.generatedAssets.some(a=>a.output===n&&!a.inspectOutput));
+ // inspectOutput の生成物は .inc を連結しただけの1つのスクリプト（myplaces など）。出力を外部スクリプトとして検査する。
  const external=[];for(const file of [...new Set(externalFiles)].sort())for(const name of [...new Set([...read(file).matchAll(/\b(?:global|root|g|globalThis|window)\.(AstroNotes\w+)\s*=/g)].map(x=>x[1]))].sort())external.push({name,source:file});
  if(JSON.stringify(external)!==JSON.stringify(a.externalProviders))throw Error('External provider registry is stale');
  for(const p of external)if(providers.has(p.name))throw Error('External namespace collision '+p.name+' in '+p.source);

@@ -1,5 +1,6 @@
 // The clustered closestPoint (2026-11-12) returns exactly what the routine it replaced returned
 // (7c0cc457: every polygon in order), on the real projected Skytree outline and on polygons that share edges.
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';

@@ -4,7 +4,7 @@
  const DAY=86400000,TTL=30*60000,IDS=['sunset','sunrise','starrySky','seaOfClouds','cityCloudSea','rainbow','rime','diamondDust'];
  const key=p=>JSON.stringify([p.latitude,p.longitude,p.elevation??null,p.eyeHeightAGL??1.5,p.terrain??null]);
  function distance(a,b){const r=Math.PI/180,h=Math.sin((b.latitude-a.latitude)*r/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin((b.longitude-a.longitude)*r/2)**2;return 12742*Math.asin(Math.min(1,Math.sqrt(h)));}
- const point=p=>p&&Number.isFinite(p.latitude)&&Math.abs(p.latitude)<=90&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180;
+ const point=(globalThis.AstroNotes||(typeof require!=='undefined'?require('./astronotes-core.js'):null)).Geo.isLatLon;
  function validate(dto,p,version,now){
   if(!dto||!Array.isArray(dto.rounds)||dto.rounds.length>300)throw Error('invalid rounds');
   if(dto.spot===null&&dto.rounds.length===0)return {rounds:[],reason:'近くに保存対象の地点がありません'};

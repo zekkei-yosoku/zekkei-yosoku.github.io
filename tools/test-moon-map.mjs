@@ -29,7 +29,7 @@ function crossingPath(obs,moon,widthKm=0.5){
   ]};
 }
 function syntheticEngine(moon){
-  const scope={AstroNotesAstro:{...A,moonDirection:()=>({...moon})},AstroNotesRoutes:R,module:{exports:{}}};
+  const scope={AstroNotes:require('../astronotes-core.js'),AstroNotesAstro:{...A,moonDirection:()=>({...moon})},AstroNotesRoutes:R,module:{exports:{}}};
   vm.runInNewContext(readFileSync(new URL('../astronotes-plane.js',import.meta.url),'utf8'),scope);
   return scope.module.exports;
 }
@@ -180,7 +180,7 @@ test('2000 surface samples have finite bounded work and leave inputs untouched',
 test('every operation uses the published procedures for its arrivals and departures',()=>{
  // Load the trial routes with the trial engine, as the browser does (globals, not the production require path).
  const context=vm.createContext({});
- for(const file of ['../astronotes-astro.js','../astronotes-routes.js','../astronotes-plane.js'])
+ for(const file of ['../astronotes-core.js','../astronotes-astro.js','../astronotes-routes.js','../astronotes-plane.js'])
   vm.runInContext(readFileSync(new URL(file,import.meta.url),'utf8'),context);
  const plane=context.AstroNotesPlane,paths=plane.pathsFor('dsfi2',{landing:true,takeoff:true});
  const byId=Object.fromEntries(paths.map(p=>[p.id,p]));

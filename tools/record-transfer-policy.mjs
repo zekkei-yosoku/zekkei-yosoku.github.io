@@ -13,7 +13,18 @@ export function createRecordTransfer({library,cleanFavorite,cleanShape,cleanAlig
   for(const key of ['elevation','groundManualM'])if(raw[key]!=null&&!number(raw[key],-500,9000))fail('地面の標高を確認してください');
   if(raw.eyeHeightAGL!=null&&!number(raw.eyeHeightAGL,0,700))fail('目線の高さを確認してください');
   const range=raw.eyeHeightRangeAGL==null?null:rangeOf(raw.eyeHeightRangeAGL);if(raw.eyeHeightRangeAGL!=null&&!range)fail('目線の高さの範囲を確認してください');
-  const value={name:raw.name.trim(),subtitle:raw.subtitle??'',note:raw.note??'',latitude:raw.latitude,longitude:raw.longitude,elevation:raw.elevation??null,groundManualM:raw.groundManualM??null,eyeHeightAGL:raw.eyeHeightAGL??null,terrain:raw.terrain??null,phenomena:Array.isArray(raw.phenomena)?raw.phenomena:[],locationScope:raw.locationScope??'point',...(range?{eyeHeightRangeAGL:range}:{})};
+  const value={name:raw.name.trim(),
+   subtitle:raw.subtitle??'',
+   note:raw.note??'',
+   latitude:raw.latitude,
+   longitude:raw.longitude,
+   elevation:raw.elevation??null,
+   groundManualM:raw.groundManualM??null,
+   eyeHeightAGL:raw.eyeHeightAGL??null,
+   terrain:raw.terrain??null,
+   phenomena:Array.isArray(raw.phenomena)?raw.phenomena:[],
+   locationScope:raw.locationScope??'point',
+   ...(range?{eyeHeightRangeAGL:range}:{})};
   const cleaned=cleanFavorite({...value,id:'portable-validation'});if(!cleaned)fail('撮影地点の情報を確認してください');
   return Object.fromEntries(Object.keys(value).map(key=>[key,clone(Object.hasOwn(cleaned,key)?cleaned[key]:value[key])]));
  }

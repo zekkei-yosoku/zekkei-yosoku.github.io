@@ -1,7 +1,7 @@
 /* Bounded, browser-local history. No network or account synchronization. */
 const AstroNotesHistory = (() => {
  const safeText=(v,n=200)=>typeof v==='string'&&v.length<=n&&!/[\u0000-\u001f]/u.test(v);
- const coord=p=>p&&Number.isFinite(p.latitude)&&Math.abs(p.latitude)<=90&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180;
+ const coord=(globalThis.AstroNotes||(typeof require!=='undefined'?require('./astronotes-core.js'):null)).Geo.isLatLon;
  function place(p){
   if(!coord(p)||!safeText(p.name))return null;
   const out={id:safeText(p.id)?p.id:`recent:${p.latitude},${p.longitude}`,name:p.name,latitude:p.latitude,longitude:p.longitude};

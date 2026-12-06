@@ -106,7 +106,7 @@
     ALIGN_RANKS.find((r) => Math.abs(gap) <= r.within * radius) || null;
 
   const bodyAt = (body, ms, obs) => (body === "moon" ? A.moon(ms, obs) : A.sun(ms, obs));
-  const azDiff = (a, b) => ((a - b + 540) % 360) - 180;
+  const azDiff = (global.AstroNotes || (typeof require !== "undefined" ? require("./astronotes-core.js") : null)).Geo.angleDiff;
 
   /// その日、天体が方位 az を横切る時刻（複数あり得る）。粗く走査して二分法で詰める
   function azimuthCrossings(body, dayMs, obs, az, stepMs) {

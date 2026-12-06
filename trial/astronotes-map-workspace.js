@@ -6,14 +6,33 @@
 (function(g){
 'use strict';
 const $=id=>document.getElementById(id),JST=32400000,HOUR=3600000,RAD=Math.PI/180,LOW_SKY=.6,PASS_STEP=300000,PASS_REACH=288,EYE_HEIGHT=1.5;
-let keptView=null,overlapCache={key:'',windows:null,pending:'',ready:'',timer:0},active=false,wanted=false,selfClick=false,fittedKey=null,hits=[],built=false,scrubBefore=null,scrubSession=null,infoFrame=0,bearingCache=null,colours=null,hourPixels=16,passCache=new Map(),labels=[],sceneFull=false,sceneHidden=[],noticeTimer=0,lastBody=null;
+let keptView=null,
+ overlapCache={key:'',windows:null,pending:'',ready:'',timer:0},
+ active=false,
+ wanted=false,
+ selfClick=false,
+ fittedKey=null,
+ hits=[],
+ built=false,
+ scrubBefore=null,
+ scrubSession=null,
+ infoFrame=0,
+ bearingCache=null,
+ colours=null,
+ hourPixels=16,
+ passCache=new Map(),
+ labels=[],
+ sceneFull=false,
+ sceneHidden=[],
+ noticeTimer=0,
+ lastBody=null;
 const pad=n=>String(n).padStart(2,'0');
 const hhmm=at=>{const d=new Date(at+JST);return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes());};
 const monthDay=at=>{const d=new Date(at+JST);return (d.getUTCMonth()+1)+'/'+d.getUTCDate();};
 const degrees=v=>Number.isFinite(v)?v.toFixed(1)+'°':'—';
 const signed=v=>Number.isFinite(v)?(v>=0?'+':'−')+Math.abs(v).toFixed(1)+'°':'—';
 const host=()=>{try{return SkyMapUI?.workspaceHost?.()||null;}catch{return null;}};
-const validPoint=p=>!!p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude);
+const validPoint=AstroNotes.Geo.hasLatLon;
 // 方位は正確なまま低い空だけ広げる。等間隔では1°が2px足らずで、対象との重なりを見分けられない。
 const radial=(altitude,r)=>r*(1-Math.pow(Math.max(0,Math.min(90,altitude))/90,LOW_SKY));
 // 地図を回しても方位の線が地図と揃うよう、画面の角度へ直す。
@@ -172,7 +191,15 @@ function drawBody(ctx,body,data,x,y,r,width,height,centerEye){
   for(const p of pass.points){if((p.at+JST)%HOUR||p.altitude<1.5)continue;const q=arc.at(p.at);ctx.beginPath();ctx.arc(q[0],q[1],4.2,0,Math.PI*2);ctx.fillStyle=tint;ctx.fill();ctx.lineWidth=1.2;ctx.strokeStyle='#000';ctx.stroke();hits.push({x:q[0],y:q[1],at:p.at});
   const d=Math.hypot(q[0]-x,q[1]-y)||1,lx=q[0]+(q[0]-x)/d*14,ly=q[1]+(q[1]-y)/d*14;if(d<22||labels.some(v=>Math.hypot(v[0]-lx,v[1]-ly)<17))continue;labels.push([lx,ly]);halo(ctx,String(new Date(p.at+JST).getUTCHours()),lx,ly,tint,'700 12px system-ui');}
   const geo=targetGeometry(h);
-  if(geo)for(const point of AstroNotesSkyMap.passages(pass,geo.azimuth,body,h.session.eye,h.skyState)){const q=arcCross(arc,geo.azimuth,x,y,r)||arc.at(point.at);ctx.save();ctx.translate(q[0],q[1]);ctx.rotate(Math.PI/4);ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=1.5;ctx.fillRect(-4.5,-4.5,9,9);
+  if(geo)for(const point of AstroNotesSkyMap.passages(pass,geo.azimuth,body,h.session.eye,h.skyState)){
+  const q=arcCross(arc,geo.azimuth,x,y,r)||arc.at(point.at);
+  ctx.save();
+  ctx.translate(q[0],q[1]);
+  ctx.rotate(Math.PI/4);
+  ctx.fillStyle='#fff';
+  ctx.strokeStyle='#000';
+  ctx.lineWidth=1.5;
+  ctx.fillRect(-4.5,-4.5,9,9);
   ctx.strokeRect(-4.5,-4.5,9,9);ctx.restore();hits.push({x:q[0],y:q[1],at:point.at});}}
   if(pass.rise)rimDot(ctx,pass.rise.azimuth,x,y,r,RISE[body]||tint);if(pass.set)rimDot(ctx,pass.set.azimuth,x,y,r,SET[body]||tint);
  }
@@ -333,7 +360,12 @@ function nightBandShape(body,target,raw,L,R,eyeM){
  const vertex=(p,at)=>({latitude:p.latitude,longitude:p.longitude,at,elevation:eyeM}),inside=p=>nightAllowed(body,p.at,p);
  const centers=raw.map(x=>vertex(target,x.at)),left=L.map((p,i)=>vertex(p,raw[i].at)),right=R.map((p,i)=>vertex(p,raw[i].at));
  const states=new Map(),allowed=p=>{if(!states.has(p))states.set(p,inside(p));return states.get(p);};
- const crossing=(a,b)=>{let yes=allowed(a)?a:b,no=allowed(a)?b:a;for(let k=0;k<20;k++){const longitude=yes.longitude+((no.longitude-yes.longitude+540)%360-180)/2,mid={latitude:(yes.latitude+no.latitude)/2,longitude:(longitude+540)%360-180,at:(yes.at+no.at)/2,elevation:eyeM};if(inside(mid))yes=mid;else no=mid;}return yes;};
+ const crossing=(a,b)=>{
+ let yes=allowed(a)?a:b,no=allowed(a)?b:a;
+ for(let k=0;k<20;k++){
+ const longitude=yes.longitude+((no.longitude-yes.longitude+540)%360-180)/2,mid={latitude:(yes.latitude+no.latitude)/2,longitude:(longitude+540)%360-180,at:(yes.at+no.at)/2,elevation:eyeM};
+ if(inside(mid))yes=mid;else no=mid;}
+ return yes;};
  const clip=points=>{const out=[];for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],aa=allowed(a),bb=allowed(b);if(aa)out.push(a);if(aa!==bb)out.push(crossing(a,b));}return out.length>=3?out:[];};
  const polygons=[],outlines=[];
  for(let i=1;i<raw.length;i++)for(const points of [[centers[i-1],left[i-1],left[i],centers[i]],[centers[i-1],right[i-1],right[i],centers[i]],[left[i-1],left[i],right[i],right[i-1]]]){const p=clip(points);if(p.length)polygons.push(p);}
@@ -346,7 +378,13 @@ async function computeBand(h,{cooperate,isCurrent}={}){
  const hw=bandHalfWidthKm(s,topM),maxKm=Math.min(150,AstroNotesAlign.lineRange?AstroNotesAlign.lineRange(topM).maxKm*1.4:150),here={latitude:t.latitude,longitude:t.longitude,elevation:topM};
  const tipAt=(bearing,d)=>AstroNotesAstro.targetElevationAngle(d,lineElevation(lines,bearing,d,t)+eyeM,topM,{k:1});let run=null;
  // 撮影地点から見た対象の方位が az になる、目標物からの方位（行きと帰りの方位は経度差×sin緯度ずれる）
- const back=(az,d)=>{let b=(az+180)%360;for(let k=0;k<3;k++){const p=AstroNotesTerrain.destination(t.latitude,t.longitude,b,d),seen=AstroNotesTerrain.bearing(p.latitude,p.longitude,t.latitude,t.longitude),miss=AstroNotesSkyMap.delta(az,seen);if(Math.abs(miss)<1e-4)break;b=(b+miss+360)%360;}return b;};
+ const back=(az,d)=>{
+ let b=(az+180)%360;
+ for(let k=0;k<3;k++){
+ const p=AstroNotesTerrain.destination(t.latitude,t.longitude,b,d),seen=AstroNotesTerrain.bearing(p.latitude,p.longitude,t.latitude,t.longitude),miss=AstroNotesSkyMap.delta(az,seen);
+ if(Math.abs(miss)<1e-4)break;
+ b=(b+miss+360)%360;}
+ return b;};
  for(let m=0;m<=1440;m+=1){
   const pause=m%8===0&&cooperate?.();
   if(pause){await pause;if(!isCurrent())return [];}
@@ -401,7 +439,9 @@ function displayWindow(w,body,observer){
 // その地点・その日に天体の円盤が対象の本体に掛かる時間（段階①のカードと同じ判定）。
 function windowsAt(h,place,demGround=null){
  const s=h.session,t=s.target,body=s.body,day=AstroNotesSkyMap.dayStart(s.at);
- const ground=Number.isFinite(place.groundManualM)?place.groundManualM:Number.isFinite(place.elevation)?place.elevation:Number.isFinite(demGround)?demGround:0,eye=Number.isFinite(place.eyeHeightAGL)?place.eyeHeightAGL:EYE_HEIGHT,o={latitude:place.latitude,longitude:place.longitude,elevation:ground+eye};
+ const ground=Number.isFinite(place.groundManualM)?place.groundManualM:Number.isFinite(place.elevation)?place.elevation:Number.isFinite(demGround)?demGround:0,
+  eye=Number.isFinite(place.eyeHeightAGL)?place.eyeHeightAGL:EYE_HEIGHT,
+  o={latitude:place.latitude,longitude:place.longitude,elevation:ground+eye};
  const view=AstroNotesAlign.prepareDailyView(o,t,body,{partId:'__whole',eyeM:0}),geo=AstroNotesAlign.geometryFrom(o,t,{partId:s.partId,eyeM:0});if(!geo)return [];
  const data=AstroNotesSkyMap.daily(body,day,o,h.skyState),hit=at=>nightAllowed(body,at,o)&&!!view(at,at)[0]?.intersects,windows=[];
  for(const point of AstroNotesSkyMap.passages(data,geo.azimuth,body,o,h.skyState)){const found=[];let cur=null;for(let at=point.at-2400000;at<=point.at+2400000;at+=20000){if(hit(at)){if(!cur)cur={from:at,to:at};cur.to=at;}else if(cur){found.push(cur);cur=null;}}if(cur)found.push(cur);
@@ -550,13 +590,36 @@ function fitTargetView(h){
  const ring=ringPixels(w,ht),zoom=Math.log2(156543.03*Math.cos(t.latitude*RAD)/(km*1100/ring));h.map.setView(t.latitude,t.longitude,Math.max(8,Math.min(16,zoom)));
 }
 function pinAt(ctx,x,y,fill,r=6){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();}
-function labelAt(ctx,text,x,y,fill,align='center',size=12){ctx.save();ctx.font='700 '+size+'px system-ui';ctx.textAlign=align;ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=3.5;ctx.strokeStyle='rgba(0,0,0,.92)';ctx.strokeText(text,x,y);ctx.fillStyle=fill;ctx.fillText(text,x,y);ctx.restore();}
+function labelAt(ctx,text,x,y,fill,align='center',size=12){
+ctx.save();
+ctx.font='700 '+size+'px system-ui';
+ctx.textAlign=align;
+ctx.textBaseline='middle';
+ctx.lineJoin='round';
+ctx.lineWidth=3.5;
+ctx.strokeStyle='rgba(0,0,0,.92)';
+ctx.strokeText(text,x,y);
+ctx.fillStyle=fill;
+ctx.fillText(text,x,y);
+ctx.restore();}
 function drawTarget(ctx,{project,width,height}){
  const h=host();tapHits=[];if(!h||!targetReady(h))return;const s=h.session,t=s.target,[tx,ty]=project(t.latitude,t.longitude),lines=lineFor(h)||[],runs=bandFor(h);
  fitTargetView(h);
  // 重なる範囲（全体）
  ctx.save();for(const run of runs){
-  if(run.polygons){ctx.beginPath();for(const polygon of run.polygons){const pts=polygon.map(p=>project(p.latitude,p.longitude));let area=0;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];area+=a[0]*b[1]-b[0]*a[1];}if(area<0)pts.reverse();pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();}ctx.fillStyle='rgba(242,195,94,.28)';ctx.fill();
+  if(run.polygons){
+  ctx.beginPath();
+  for(const polygon of run.polygons){
+  const pts=polygon.map(p=>project(p.latitude,p.longitude));
+  let area=0;
+  for(let i=0;i<pts.length;i++){
+  const a=pts[i],b=pts[(i+1)%pts.length];
+  area+=a[0]*b[1]-b[0]*a[1];}
+  if(area<0)pts.reverse();
+  pts.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));
+  ctx.closePath();}
+  ctx.fillStyle='rgba(242,195,94,.28)';
+  ctx.fill();
    ctx.beginPath();for(const edge of run.outlines){ctx.moveTo(...project(edge[0].latitude,edge[0].longitude));ctx.lineTo(...project(edge[1].latitude,edge[1].longitude));}ctx.setLineDash([4,3]);ctx.lineWidth=1.2;ctx.strokeStyle='rgba(242,195,94,.9)';ctx.stroke();ctx.setLineDash([]);continue;}
   const L=run.L.map(p=>project(p.latitude,p.longitude)),R=run.R.map(p=>project(p.latitude,p.longitude));
   ctx.fillStyle='rgba(242,195,94,.28)';for(const edge of [L,R]){ctx.beginPath();ctx.moveTo(tx,ty);edge.forEach(q=>ctx.lineTo(...q));ctx.closePath();ctx.fill();}
@@ -572,7 +635,20 @@ function drawTarget(ctx,{project,width,height}){
   if(orbitVisible.target&&pass.points.length>1)drawOrbitPath(ctx,arcOf(pass.points,x,y,ring),tint);
  }
  // 天体の中心が先端に来る線と時刻
- for(const l of lines){const pts=l.points.map(p=>project(p.latitude,p.longitude));ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(...q):ctx.moveTo(...q));ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle=GOLD;ctx.lineWidth=3;ctx.stroke();ctx.restore();
+ for(const l of lines){
+ const pts=l.points.map(p=>project(p.latitude,p.longitude));
+ ctx.save();
+ ctx.lineCap='round';
+ ctx.lineJoin='round';
+ ctx.beginPath();
+ pts.forEach((q,i)=>i?ctx.lineTo(...q):ctx.moveTo(...q));
+ ctx.strokeStyle='rgba(0,0,0,.6)';
+ ctx.lineWidth=6;
+ ctx.stroke();
+ ctx.strokeStyle=GOLD;
+ ctx.lineWidth=3;
+ ctx.stroke();
+ ctx.restore();
   let last=null;l.points.forEach((p,i)=>{if(i%4!==2)return;const [x,y]=pts[i];if(last&&Math.hypot(x-last[0],y-last[1])<64)return;last=[x,y];labelAt(ctx,fmtAt(p.at),x+7,y-10,GOLD,'left',11);});
   for(let i=1;i<pts.length;i++)tapHits.push({kind:'segment',a:pts[i-1],b:pts[i],pa:l.points[i-1],pb:l.points[i],side:l.side});
   const cur=lineCursor(l,s.at);if(cur){const [x,y]=project(cur.latitude,cur.longitude);ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fillStyle='rgba(242,195,94,.3)';ctx.fill();pinAt(ctx,x,y,GOLD,5);labelAt(ctx,'今の時刻ならここ',x,y+18,GOLD,'center',11);}}
@@ -590,7 +666,22 @@ function drawTarget(ctx,{project,width,height}){
  pinAt(ctx,tx,ty,'#c876ff',8);labelAt(ctx,t.name||'対象',tx,ty-18,'#fff','center',12);
  if(candidateSheet())drawCandidatePins(ctx,{project,width,height},true);
  // 撮影地点（あれば小さく）と選んだ点
- const o=s.observer;if(validPoint(o)){const [ox,oy]=project(o.latitude,o.longitude);ctx.save();ctx.lineWidth=3;ctx.strokeStyle='#111';ctx.beginPath();ctx.moveTo(ox-7,oy);ctx.lineTo(ox+7,oy);ctx.moveTo(ox,oy-7);ctx.lineTo(ox,oy+7);ctx.stroke();ctx.lineWidth=1.3;ctx.strokeStyle='#fff';ctx.stroke();ctx.restore();}
+ const o=s.observer;
+ if(validPoint(o)){
+ const [ox,oy]=project(o.latitude,o.longitude);
+ ctx.save();
+ ctx.lineWidth=3;
+ ctx.strokeStyle='#111';
+ ctx.beginPath();
+ ctx.moveTo(ox-7,oy);
+ ctx.lineTo(ox+7,oy);
+ ctx.moveTo(ox,oy-7);
+ ctx.lineTo(ox,oy+7);
+ ctx.stroke();
+ ctx.lineWidth=1.3;
+ ctx.strokeStyle='#fff';
+ ctx.stroke();
+ ctx.restore();}
  if(targetSel&&!targetSelectionCurrent(h))targetSel=null;
  if(targetSel&&validPoint(targetSel)){const [x,y]=project(targetSel.latitude,targetSel.longitude);ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();ctx.lineWidth=1.5;ctx.strokeStyle='#000';ctx.stroke();}
 }
@@ -689,9 +780,23 @@ function updateTargetCard(h){
  if(sel){
   set(place,sel.kind==='line'?'線上の地点':sel.name);
   if(sel.kind==='line'){set(meta,bodyName+'の中心が先端に来るのは '+fmtAt(sel.at));overlap.hidden=true;}
-  else if(sel.kind==='record'){set(meta,'記録の地点');const w=sel.obs?sel.windows:recordState.key.startsWith(targetKey(h))?recordState.rows?.find(r=>r.place.id===sel.place.id)?.windows:undefined;overlap.hidden=false;set(overlap,w===null||w===undefined?'重なる時間を調べています…':w.length?'重なる '+w.map(x=>x.brief?fmtAt(x.from)+'頃':fmtAt(x.from)+'〜'+fmtAt(x.to)).join('・'):'この日は'+bodyName+'が対象に重ならない');overlap.dataset.at=w?.length?String(sel.window?.from??w[0].from):'';overlap.disabled=!w?.length;overlap.classList.toggle('map-ws-card-hit',!!w?.length);}
+  else if(sel.kind==='record'){
+  set(meta,'記録の地点');
+  const w=sel.obs?sel.windows:recordState.key.startsWith(targetKey(h))?recordState.rows?.find(r=>r.place.id===sel.place.id)?.windows:undefined;
+  overlap.hidden=false;
+  set(overlap,w===null||w===undefined?'重なる時間を調べています…':w.length?'重なる '+w.map(x=>x.brief?fmtAt(x.from)+'頃':fmtAt(x.from)+'〜'+fmtAt(x.to)).join('・'):'この日は'+bodyName+'が対象に重ならない');
+  overlap.dataset.at=w?.length?String(sel.window?.from??w[0].from):'';
+  overlap.disabled=!w?.length;
+  overlap.classList.toggle('map-ws-card-hit',!!w?.length);}
   else{set(meta,'新しい地点（新規探索）'+(Number.isFinite(sel.at)?' ・ '+fmtAt(sel.at):''));overlap.hidden=true;}
-  view.firstElementChild.textContent=sel.kind==='new'?'見え方':'ここを撮影地点にする';view.dataset.action=sel.kind==='new'?'candidate':'use';view.disabled=false;view.setAttribute('aria-label',sel.kind==='new'?'この新しい地点の見え方を開く':'この地点を撮影地点にして、地図の中心を撮影地点に切り替える');second.firstElementChild.textContent='戻す';second.dataset.action='clear';second.disabled=false;second.setAttribute('aria-label','選んだ地点を外す');
+  view.firstElementChild.textContent=sel.kind==='new'?'見え方':'ここを撮影地点にする';
+  view.dataset.action=sel.kind==='new'?'candidate':'use';
+  view.disabled=false;
+  view.setAttribute('aria-label',sel.kind==='new'?'この新しい地点の見え方を開く':'この地点を撮影地点にして、地図の中心を撮影地点に切り替える');
+  second.firstElementChild.textContent='戻す';
+  second.dataset.action='clear';
+  second.disabled=false;
+  second.setAttribute('aria-label','選んだ地点を外す');
   return;
  }
  set(place,(s.target.name||'対象')+'を中心に（'+bodyName+'）');
@@ -736,8 +841,25 @@ const api={
   if(!h||!targetReady(h)||s?.body!==h.session.body||s?.target?.id!==h.session.target.id||AstroNotesSkyMap.dayStart(s.at)!==AstroNotesSkyMap.dayStart(h.session.at))return {status:'pending',key:'pending-condition',body:s?.body,target:s?.target,samples:[]};
   const base=targetKey(h),status=(lineState.key===base&&lineState.error||bandState.key===base+'|line'&&bandState.error)?'error':lineState.key===base&&!lineState.busy&&bandState.key===base+'|line'?'ready':'pending',key=base+'|'+status;
   if(searchBandCache.key===key)return searchBandCache.band;
-  const t=h.session.target,band={status,key,body:s.body,target:{latitude:t.latitude,longitude:t.longitude},samples:status==='ready'?bandState.runs.flatMap(r=>r.raw.map(q=>[+q.bearing.toFixed(3),+q.d.toFixed(3),+q.w.toFixed(3),+q.hw.toFixed(3)])):[]};if(status==='ready')searchBandCache={key,band};return band;},
- targetState(){return {body:host()?.session.body,lineBody:lineState.body,recordBody:recordState.body,recordsPending:recordState.busy,recordsError:!!recordState.error,lineError:!!lineState.error,line:lineState.lines?lineState.lines.map(l=>({side:l.side,n:l.points.length,from:l.points[0]?.at,to:l.points.at(-1)?.at})):null,band:bandState.runs.length,records:recordState.rows?recordState.rows.map(r=>({name:r.place.name,windows:r.windows})):null,selection:targetSel&&{kind:targetSel.kind,at:targetSel.at,name:targetSel.name,latitude:targetSel.latitude,longitude:targetSel.longitude},newPins:candidateHits.length,obsRecords:obsRecordHits.map(x=>x.place.name),obsRecordFades:[...obsFades.values()].map(f=>({id:f.row.place.id,name:f.row.place.name,alpha:f.alpha,targetAlpha:f.targetAlpha,at:f.window?.from??null,selected:f.selected})),obsRecordsPending,lineBusy:lineState.busy};},
+  const t=h.session.target,band={status,key,body:s.body,target:{latitude:t.latitude,longitude:t.longitude},samples:status==='ready'?bandState.runs.flatMap(r=>r.raw.map(q=>[+q.bearing.toFixed(3),+q.d.toFixed(3),+q.w.toFixed(3),+q.hw.toFixed(3)])):[]};
+  if(status==='ready')searchBandCache={key,band};
+  return band;},
+ targetState(){
+ return {body:host()?.session.body,
+  lineBody:lineState.body,
+  recordBody:recordState.body,
+  recordsPending:recordState.busy,
+  recordsError:!!recordState.error,
+  lineError:!!lineState.error,
+  line:lineState.lines?lineState.lines.map(l=>({side:l.side,n:l.points.length,from:l.points[0]?.at,to:l.points.at(-1)?.at})):null,
+  band:bandState.runs.length,
+  records:recordState.rows?recordState.rows.map(r=>({name:r.place.name,windows:r.windows})):null,
+  selection:targetSel&&{kind:targetSel.kind,at:targetSel.at,name:targetSel.name,latitude:targetSel.latitude,longitude:targetSel.longitude},
+  newPins:candidateHits.length,
+  obsRecords:obsRecordHits.map(x=>x.place.name),
+  obsRecordFades:[...obsFades.values()].map(f=>({id:f.row.place.id,name:f.row.place.name,alpha:f.alpha,targetAlpha:f.targetAlpha,at:f.window?.from??null,selected:f.selected})),
+  obsRecordsPending,
+  lineBusy:lineState.busy};},
  tap(pixel){if(!active)return false;if(candidateSheet())return focusCandidateInSheet(pixel);if(viewMode==='target'&&!useMapSky(host()))return tapTarget(pixel);
   // 主ピンを保護し、その次は上に描いた記録ピンを優先。記録ピンの下の時刻点へタップを流さない。
   if(pinNear(pixel)||tapObsRecord(pixel))return true;
@@ -768,7 +890,8 @@ function createMapTools(){
  const orbitButton=document.createElement('button');
  orbitButton.type='button';orbitButton.id='mapWsOrbitToggle';orbitButton.className='map-ctl';
  orbitButton.setAttribute('aria-label','天体の軌道');orbitButton.title='天体の軌道';
- orbitButton.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.6"/></g><g fill="currentColor"><circle cx="12" cy="12" r="1.45"/><circle cx="18" cy="6" r="2.35"/></g></svg>';
+ orbitButton.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.6"/></g>'+
+  '<g fill="currentColor"><circle cx="12" cy="12" r="1.45"/><circle cx="18" cy="6" r="2.35"/></g></svg>';
  orbitButton.onclick=()=>{
   const h=host(),mode=useMapSky(h)?'center':viewMode;
   orbitVisible[mode]=!orbitVisible[mode];
@@ -817,7 +940,10 @@ function openMapBodyPicker(opener,event){
 function build(){
  if(built)return;built=true;const view=$('skyMapView'),footer=view.querySelector('.sky-map-footer'),wrap=view.querySelector('.sky-map-wrap');
  const top=document.createElement('header');top.id='mapWsTop';top.className='map-ws-top';
- top.innerHTML=`<button type="button" id="mapWsMenuButton" aria-label="メニュー">${svg(ICON.menu)}</button><div class="map-ws-band-conditions"><button type="button" id="mapWsTitle" class="map-ws-title" aria-label="撮影条件を開く" aria-controls="exploreConditions" aria-expanded="false"><strong class="map-ws-chip-place" data-chip="observer"></strong><span class="map-ws-band-sub"><span class="map-ws-chip" data-chip="body"></span><span class="map-ws-chip" data-chip="target"></span><span class="map-ws-chip" data-chip="alignment"></span></span></button></div><button type="button" id="mapWsShare" aria-label="保存と共有" aria-haspopup="menu">${svg(ICON.share)}</button>`;
+ top.innerHTML=`<button type="button" id="mapWsMenuButton" aria-label="メニュー">${svg(ICON.menu)}</button><div class="map-ws-band-conditions">`+
+  `<button type="button" id="mapWsTitle" class="map-ws-title" aria-label="撮影条件を開く" aria-controls="exploreConditions" aria-expanded="false"><strong class="map-ws-chip-place" data-chip="observer"></strong>`+
+  `<span class="map-ws-band-sub"><span class="map-ws-chip" data-chip="body"></span><span class="map-ws-chip" data-chip="target"></span><span class="map-ws-chip" data-chip="alignment"></span></span></button></div>`+
+  `<button type="button" id="mapWsShare" aria-label="保存と共有" aria-haspopup="menu">${svg(ICON.share)}</button>`;
  view.append(top);
  const menu=document.createElement('div');menu.id='mapWsMenu';menu.className='map-ws-menu';menu.setAttribute('role','menu');menu.hidden=true;view.append(menu);
  const bodyButton=document.createElement('button');bodyButton.type='button';bodyButton.id='mapWsBodyPicker';
@@ -842,7 +968,11 @@ function build(){
  north.innerHTML='<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 3l4 9h-8z" fill="#e5484d"/><path d="M12 21l-4-9h8z" fill="currentColor" opacity=".7"/></svg>';north.onclick=()=>host()?.map.setRotation(0);wrap.append(north);
  wrap.append(createMapTools());syncMapTools();
  // 2026-11-26: 新しい地点は地図のボタンから（撮影地点が中心の時。目標物が中心ではカードの「新しい地点を探す」）
- const findNew=document.createElement('button');findNew.type='button';findNew.id='mapWsNewPlaces';findNew.className='map-ws-new';findNew.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>新しい地点を探す</span>';
+ const findNew=document.createElement('button');
+ findNew.type='button';
+ findNew.id='mapWsNewPlaces';
+ findNew.className='map-ws-new';
+ findNew.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>新しい地点を探す</span>';
  findNew.setAttribute('aria-label','新しい撮影地点を探す');findNew.onclick=()=>{
   const h=host();
   if(!h||!targetReady(h)){document.dispatchEvent(new CustomEvent('astronotes-explore-toggle-conditions',{detail:{open:true}}));return;}
@@ -859,12 +989,21 @@ function build(){
  info.children[1].id='mapWsGeometryPage';
  const dots=document.createElement('div');dots.id='mapWsDots';dots.className='map-ws-dots';dots.setAttribute('aria-hidden','true');dots.innerHTML='<span></span>'.repeat(3);
  const card=document.createElement('section');card.id='mapWsCard';card.className='map-ws-card';card.setAttribute('aria-label','撮影地点と対象');
- card.innerHTML='<div class="map-ws-card-text"><b id="mapWsCardPlace"></b><span id="mapWsCardMeta"></span><button type="button" id="mapWsCardOverlap" class="map-ws-card-overlap"></button></div><div class="map-ws-card-actions"><button type="button" id="mapWsCardView" class="map-ws-card-view"><span>見え方</span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button><button type="button" id="mapWsCardSecond" class="map-ws-card-second" hidden><span></span></button></div>';
+ card.innerHTML='<div class="map-ws-card-text"><b id="mapWsCardPlace"></b><span id="mapWsCardMeta"></span><button type="button" id="mapWsCardOverlap" class="map-ws-card-overlap"></button></div>'+
+  '<div class="map-ws-card-actions"><button type="button" id="mapWsCardView" class="map-ws-card-view"><span>見え方</span>'+
+  '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg></button>'+
+  '<button type="button" id="mapWsCardSecond" class="map-ws-card-second" hidden><span></span></button></div>';
  footer.prepend(card,info,dots);placeInfo();
  // 条件帯を押すと探すの撮影条件（ポップアップ）を開く。段の持ち主は探すのcontroller。
  // 2026-11-26: 条件帯はその場で展開する（段の持ち主は探すのcontroller）。シート中は全画面の撮影条件へ。
  $('mapWsTitle').onclick=()=>document.dispatchEvent(new Event('astronotes-explore-toggle-conditions'));
- $('mapWsTitle').setAttribute('aria-expanded','false');document.addEventListener('astronotes-records-change',()=>queueMicrotask(schedule));document.addEventListener('astronotes-explore-dropdown',e=>{$('mapWsTitle')?.setAttribute('aria-expanded',String(!!e.detail?.open));const h=host();if(h)setTitle(h);h?.redraw();});
+ $('mapWsTitle').setAttribute('aria-expanded','false');
+ document.addEventListener('astronotes-records-change',()=>queueMicrotask(schedule));
+ document.addEventListener('astronotes-explore-dropdown',e=>{
+ $('mapWsTitle')?.setAttribute('aria-expanded',String(!!e.detail?.open));
+ const h=host();
+ if(h)setTitle(h);
+ h?.redraw();});
  $('mapWsMenuButton').onclick=()=>{const tools=$('toolsButton');(tools&&!tools.hidden?tools:$('homeLink'))?.click();};
  $('mapWsCardView').onclick=()=>{const h=host(),action=viewMode==='target'||targetSel?.kind==='record'?$('mapWsCardView').dataset.action:'view';
   if(action==='conditions'||h&&action==='view'&&(!validPoint(h.session.observer)||!h.session.target)){document.dispatchEvent(new CustomEvent('astronotes-explore-toggle-conditions',{detail:{open:true}}));return;}
@@ -882,7 +1021,13 @@ function build(){
  info.addEventListener('click',e=>{if(e.target.closest('button'))return;const body=e.target.closest('[data-body]')?.dataset.body;if(body)chooseBody(body);});
  dots.firstElementChild.classList.add('on');
  for(const button of info.querySelectorAll('button.map-ws-cell:not([data-orbit])'))button.addEventListener('click',()=>{const at=+button.dataset.at;if(Number.isFinite(at)&&at)host()?.setTime(at);});
- if(typeof ResizeObserver==='function')new ResizeObserver(()=>{if(!footer.offsetHeight)return;view.style.setProperty('--ws-footer-h',footer.offsetHeight+'px');if(active||isPreview(view)){const h=host();if(h&&measureHours()&&h.session.scrubMode==='hour')h.syncTimeline(true);if(active)h?.redraw();}}).observe(footer);
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
+ if(!footer.offsetHeight)return;
+ view.style.setProperty('--ws-footer-h',footer.offsetHeight+'px');
+ if(active||isPreview(view)){
+ const h=host();
+ if(h&&measureHours()&&h.session.scrubMode==='hour')h.syncTimeline(true);
+ if(active)h?.redraw();}}).observe(footer);
 }
 // 既存の釦を動かさず、押した結果だけ渡す。状態と権限の判定を2か所に持たない。
 function openMenu(anchor,buttons){
@@ -908,13 +1053,27 @@ function updateSelectedBody(h){
   else if(body==='moon')light=Number.isFinite(st.illuminatedFraction)?'輝面 '+Math.round(st.illuminatedFraction*100)+'%':'輝面 —';
   // Sirius V magnitude: SIMBAD https://simbad.cds.unistra.fr/simbad/sim-id?Ident=Sirius
   else if(body==='sirius')light='明るさ −1.46等';
-  else{const key=body+'|'+Math.floor(s.at/60000);let value=lightCache.get(key);if(value===undefined){try{const magnitude=AstroNotesBodies.light(body,s.at).magnitude;value=Number.isFinite(magnitude)?magnitude:null;}catch{value=null;}lightCache.set(key,value);if(lightCache.size>32)lightCache.delete(lightCache.keys().next().value);}light=value===null?'明るさ —':'明るさ '+value.toFixed(1)+'等';}}
+  else{
+  const key=body+'|'+Math.floor(s.at/60000);
+  let value=lightCache.get(key);
+  if(value===undefined){
+  try{
+  const magnitude=AstroNotesBodies.light(body,s.at).magnitude;
+  value=Number.isFinite(magnitude)?magnitude:null;}catch{
+  value=null;}
+  lightCache.set(key,value);
+  if(lightCache.size>32)lightCache.delete(lightCache.keys().next().value);}
+  light=value===null?'明るさ —':'明るさ '+value.toFixed(1)+'等';}}
  const heading=$('wsBody').querySelector('small'),label=name+(centerPoint?' · 地図中央':targetPoint?' · 対象付近':'');
  if(heading.textContent!==label)heading.textContent=label;
  const failed=!!s.passError||targetReady(h)&&(recordState.key.startsWith(recordConditionKey(h))&&!!recordState.error||lineState.key===targetKey(h)&&!!lineState.error);
  setCell(prefix,st?degrees(st.azimuth):'—',st?'高度 '+signed(st.altitude):failed?'計算できません':!eye?'撮影地点を選ぶ':'計算中…',light);
  const pass=data?passAt(h,body,data,eye):null;
- for(const [side,id] of [['rise',prefix+'Rise'],['set',prefix+'Set']]){const e=pass?.[side];$(id).querySelector('small').textContent=body==='sun'?(side==='rise'?'日の出':'日の入'):name+'の'+(side==='rise'?'出':'入');$(id).style.setProperty('--ws-c',(side==='rise'?RISE:SET)[body]||colour(body));setCell(id,e?hhmm(e.at):'—',e?degrees(e.azimuth):data?'この日は出入りなし':'',e&&AstroNotesSkyMap.dayStart(e.at)!==AstroNotesSkyMap.dayStart(s.at)?monthDay(e.at):'',e?.at);}
+ for(const [side,id] of [['rise',prefix+'Rise'],['set',prefix+'Set']]){
+ const e=pass?.[side];
+ $(id).querySelector('small').textContent=body==='sun'?(side==='rise'?'日の出':'日の入'):name+'の'+(side==='rise'?'出':'入');
+ $(id).style.setProperty('--ws-c',(side==='rise'?RISE:SET)[body]||colour(body));
+ setCell(id,e?hhmm(e.at):'—',e?degrees(e.azimuth):data?'この日は出入りなし':'',e&&AstroNotesSkyMap.dayStart(e.at)!==AstroNotesSkyMap.dayStart(s.at)?monthDay(e.at):'',e?.at);}
  $('mapWsBodyPicker').setAttribute('aria-busy',String(!!(s.observer||targetPoint||centerPoint)&&!data&&!failed));$('mapWsBodyRetry').hidden=!failed;
  const geometryPage=$('mapWsGeometryPage');
  const skyOnly=!!(targetPoint||centerPoint);
@@ -924,7 +1083,18 @@ function updateSelectedBody(h){
 }
 function resetBodyCalculations(){
  stopLineAhead();completedLines.clear();
- clearTimeout(bandState.timer);clearTimeout(overlapCache.timer);lineState={key:'',lines:null,busy:false};recordState={key:'',rows:null,busy:false};bandState={key:'',base:'',runs:[],pending:'',timer:0};searchBandCache={key:'',band:null};overlapCache={key:'',windows:null,pending:'',ready:'',timer:0};passCache.clear();lightCache.clear();resetObsRecords();targetSel=null;schedule();
+ clearTimeout(bandState.timer);
+ clearTimeout(overlapCache.timer);
+ lineState={key:'',lines:null,busy:false};
+ recordState={key:'',rows:null,busy:false};
+ bandState={key:'',base:'',runs:[],pending:'',timer:0};
+ searchBandCache={key:'',band:null};
+ overlapCache={key:'',windows:null,pending:'',ready:'',timer:0};
+ passCache.clear();
+ lightCache.clear();
+ resetObsRecords();
+ targetSel=null;
+ schedule();
 }
 // 上部の地点名を押すと、今の条件欄がそのまま地図の上に開く。検索の入口を1か所にする。
 const PLACED='地図で置いた地点';
@@ -1074,9 +1244,25 @@ function fitTarget(h){
 function keepWide(){if(!active)return;if(!$('skyMapView').querySelector('.sky-map-wrap').classList.contains('sky-map-wide')){selfClick=true;$('skyMapExpand').click();selfClick=false;}}
 // 別のアプリから戻る間は地図の処理が作り直されて権限確認を待つ。ここで閉じると開き直しで位置と縮尺が初期に戻る。
 const resuming=()=>{try{return !!SkyMapUI?.resuming?.();}catch{return false;}};
-function shouldShow(){const view=$('skyMapView');return !!view&&(view.dataset.exploreStage==='map'||view.dataset.exploreStage==='search'&&view.hasAttribute('data-explore-sheet'))&&!view.hidden&&view.classList.contains('explore-mounted')&&view.dataset.exploreMode==='map'&&!$('skyMapContent')?.hidden&&!!host();}
+function shouldShow(){
+const view=$('skyMapView');
+return !!view&&(view.dataset.exploreStage==='map'||view.dataset.exploreStage==='search'&&view.hasAttribute('data-explore-sheet'))&&!view.hidden&&view.classList.contains('explore-mounted')&&view.dataset.exploreMode==='map'&&!$('skyMapContent')?.hidden&&!!host();}
 function evaluate(){
- const view=$('skyMapView');if(view.hidden){wanted=false;if(!active){scrubBefore=null;scrubSession=null;}if(sceneFull)leaveScene();if(viewMode!=='obs'){viewMode='obs';targetSel=null;targetFitKey='';syncMapTools();view.setAttribute('data-map-center','obs');}}const show=shouldShow();if(show&&!active)enter();else if(!show&&active&&(view.hidden||!resuming()))exit();
+ const view=$('skyMapView');
+ if(view.hidden){
+ wanted=false;
+ if(!active){
+ scrubBefore=null;
+ scrubSession=null;}
+ if(sceneFull)leaveScene();
+ if(viewMode!=='obs'){
+ viewMode='obs';
+ targetSel=null;
+ targetFitKey='';
+ syncMapTools();
+ view.setAttribute('data-map-center','obs');}}
+ const show=shouldShow();
+ if(show&&!active)enter();else if(!show&&active&&(view.hidden||!resuming()))exit();
  if(view.dataset.exploreMode!=='map'){fittedKey=null;return;}
  const h=host();if(h&&!view.hidden&&view.classList.contains('explore-mounted')&&!$('skyMapContent')?.hidden)fitTarget(h);
 }

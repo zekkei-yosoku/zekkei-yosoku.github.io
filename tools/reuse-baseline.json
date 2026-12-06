@@ -1,0 +1,109 @@
+{
+ "note": "test-reuse-ratchet.mjs の基準。増やさない。減らしたら同じだけ下げる（数を残すと戻せてしまう）。",
+ "formulas": {
+  "angleDiff": {
+   "astronotes-astro.js": 1,
+   "astronotes-atmosphere.js": 2,
+   "astronotes-core.js": 1,
+   "astronotes-iss.js": 1,
+   "astronotes-map-workspace.js": 2,
+   "astronotes-plane.js": 4,
+   "astronotes-routes.js": 3,
+   "astronotes-shooting.js": 2,
+   "src/features/align/03-crossings-and-lines.inc": 1,
+   "src/features/align/04-daily-judgement.inc": 1,
+   "src/features/candidates/composition.js": 2,
+   "src/features/candidates/generic-search.js": 1,
+   "src/features/candidates/model-evaluator.js": 1,
+   "src/features/forecast/view.js": 1,
+   "src/features/framing/observer.js": 5,
+   "src/features/framing/scene/terrain.js": 5,
+   "src/features/myplaces/08-tested-policies.inc": 1,
+   "src/features/myplaces/13-geometry-outlines.inc": 3,
+   "src/features/myplaces/14-explore-shapes.inc": 1,
+   "src/features/terrain/08-buildings-and-overpass.inc": 1,
+   "src/ui/map/picker.js": 1
+  },
+  "jstDayStart": {
+   "astronotes-core.js": 1,
+   "astronotes-history.js": 1,
+   "astronotes-journey.js": 1,
+   "src/features/align/04-daily-judgement.inc": 1,
+   "src/features/plans/controller.js": 1
+  },
+  "jstDate": {
+   "astronotes-core.js": 1,
+   "src/features/explore/controller.js": 2,
+   "src/features/framing/apply-and-list.js": 1,
+   "src/features/framing/observer.js": 4,
+   "src/features/framing/presentation.js": 1,
+   "src/features/framing/reverse-and-entry.js": 3,
+   "src/features/myplaces/04-list-rows-and-tabs.inc": 1,
+   "src/features/myplaces/06-record-sheet.inc": 3,
+   "src/features/myplaces/08-tested-policies.inc": 1,
+   "src/features/myplaces/15-progress.inc": 1,
+   "src/features/plans/controller.js": 1
+  },
+  "mesh2": {
+   "astronotes-core.js": 1
+  },
+  "inBox": {
+   "astronotes-core.js": 1
+  },
+  "boxesOverlap": {
+   "astronotes-core.js": 1
+  },
+  "deniedMessage": {
+   "astronotes-access.js": 1
+  }
+ },
+ "duplicateFunctions": {
+  "minNodes": 25,
+  "known": {
+   "032dd07db134": "src/features/candidates/composition.js:25",
+   "0451ecb5becd": "astronotes-myplaces.js:2610",
+   "07da21c374b7": "astronotes-lunar-names.js:25",
+   "14a777403815": "astronotes-align.js:618",
+   "15e505b134d6": "astronotes-myplaces.js:1757",
+   "1be5d7dd62c1": "astronotes-map-workspace.js:30",
+   "22888b9e698c": "src/features/candidates/height-grid.js:193",
+   "290d9e640f8b": "src/features/candidates/generic-evaluator.js:9",
+   "3271d1b1a2ec": "astronotes-myplaces.js:1565",
+   "37435c8073fd": "astronotes-myplaces.js:561",
+   "3c66b996561f": "src/features/candidates/generic-evaluator.js:63",
+   "3de5298ad6eb": "src/services/account-sync.js:72",
+   "43eab800e3b8": "astronotes-align.js:1474",
+   "4457fe133411": "astronotes-myplaces.js:3394",
+   "50b9562b1e09": "astronotes-library.js:4",
+   "5f675dbd4022": "src/features/candidates/height-grid.js:17",
+   "61748ab95853": "astronotes-core.js:349",
+   "61e484b838e6": "astronotes-align.js:1200",
+   "62be46e38288": "astronotes-datetime-ui.js:213",
+   "637282409a9b": "src/features/framing/presentation.js:291",
+   "8197b7c62d51": "src/features/candidates/height-grid.js:18",
+   "81a5e2f99713": "src/features/account/record-sync.js:9",
+   "8eb759f4b8eb": "src/features/candidates/generic-evaluator.js:79",
+   "91fb97e14cb0": "astronotes-align.js:1201",
+   "92021982cafe": "src/features/candidates/composition.js:203",
+   "a9906951baef": "src/features/candidates/composition.js:6",
+   "b358eae24d4d": "src/features/framing/controller.js:382",
+   "c4fcc81f2b5b": "src/features/candidates/composition.js:542",
+   "cbd42859ad52": "src/features/candidates/place-provider.js:191",
+   "d619010591c8": "astronotes-terrain.js:282",
+   "defe7993b1b3": "src/features/candidates/height-grid.js:48",
+   "e1aa70fe83c9": "astronotes-core.js:383",
+   "e2d146842d0e": "astronotes-saved-rounds.js:5",
+   "e64f4d494635": "astronotes-align.js:1771",
+   "e6954c9fac69": "src/features/candidates/composition.js:423",
+   "e828da33c561": "astronotes-atmosphere.js:280",
+   "f96779999cf7": "src/features/plans/controller.js:41"
+  }
+ },
+ "fileLines": {
+  "limit": 1200,
+  "known": {
+   "astronotes-map-workspace.js": 1318,
+   "src/features/explore/controller.js": 1242
+  }
+ }
+}

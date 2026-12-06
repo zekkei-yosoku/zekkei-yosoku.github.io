@@ -140,9 +140,7 @@ function renderToolAccess(id) {
   $(id + "View").toggleAttribute("data-locked", !permitted);
   $(id + "Access").hidden = permitted;
   if (!permitted) {
-    $(id + "AccessMessage").textContent = auth?.token
-      ? AstroNotesAccess.SCREENS[id].label + "の利用が許可されていません"
-      : "ログインすると利用権限を確認できます";
+    $(id + "AccessMessage").textContent = AstroNotesAccess.deniedMessage(id, !!auth?.token);
     $(id + "AccessLogin").hidden = !!auth?.token;
   }
   return permitted;

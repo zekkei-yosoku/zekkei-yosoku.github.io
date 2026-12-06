@@ -1,3 +1,4 @@
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import './test-fixtures/candidate-bytes.mjs';
 // 線上の木の高さ（2026-11-13 ユーザー「新宿御苑から東京タワーは見えないよ」→「必要ならば全部やって」）。
 // Meta・WRIの樹高地図v2と同じ形（Web Mercator、512画素のDEFLATE区画、uint8のm）の小さなCOGを作って読む。

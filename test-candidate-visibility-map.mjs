@@ -1,5 +1,6 @@
 // 見える場所の地図（2026-11-13 ユーザーの選択「対象ごとに作って保存」）。平らな地面に壁や木を置いた作り物で、
 // 対象のどの高さまで見えるかを確かめる。
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import test from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),VM=require('./src/features/candidates/visibility-map.js'),G=require('./astronotes-terrain.js');
 const target={id:'t',latitude:35,longitude:139,groundM:0,parts:[{id:'tip',name:'先端',m:300},{id:'deck',name:'展望台',m:200}]};

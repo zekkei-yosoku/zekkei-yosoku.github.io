@@ -339,7 +339,7 @@ function renderAimAccess() {
   $("aimView").toggleAttribute("data-locked", !permitted);
   $("aimAccess").hidden = permitted;
   if (!permitted) {
-    $("aimAccessMessage").textContent = auth?.token ? AstroNotesAccess.SCREENS.framing.label + "の利用が許可されていません" : "ログインすると利用権限を確認できます";
+    $("aimAccessMessage").textContent = AstroNotesAccess.deniedMessage("framing", !!auth?.token);
     $("aimAccessLogin").hidden = !!auth?.token;
   }
   return permitted;

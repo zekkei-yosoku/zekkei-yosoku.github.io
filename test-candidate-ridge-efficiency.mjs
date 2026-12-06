@@ -1,5 +1,6 @@
 // Offline comparisons against the prior linear ridge selection. Neither
 // variant changes the surface samples, memo lifetime or solve budget.
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

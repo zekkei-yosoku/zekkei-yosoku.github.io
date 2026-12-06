@@ -18,7 +18,7 @@
   /// 画面 → 開くのに要る許可（どれか1つ）と、許されていないときに出す名前
   const SCREENS = Object.freeze({
     framing: Object.freeze({ tools: Object.freeze(["diamond", "pearl", "tower"]), label: "構図" }),
-    skymap: Object.freeze({ tools: Object.freeze(["skymap"]), label: "地図" }),
+    skymap: Object.freeze({ tools: Object.freeze(["skymap"]), label: "探す" }),
     plane: Object.freeze({ tools: Object.freeze(["plane"]), label: "月丼" }),
     iss: Object.freeze({ tools: Object.freeze(["iss"]), label: "人工衛星" }),
     records: Object.freeze({ tools: Object.freeze(["records"]), label: "記録" }),
@@ -43,7 +43,13 @@
       : allow("tower") && (allow("diamond") || allow("pearl"));
   }
 
-  const api = { TOOLS, SCREENS, canOpen, canFrame };
+  /// 開けないときの案内。未ログインはログインの案内、ログイン済みは画面名つきの不許可。全画面でこれだけを使う
+  function deniedMessage(screen, signedIn) {
+    if (!SCREENS[screen]) throw new Error("Unknown screen: " + screen);
+    return signedIn ? SCREENS[screen].label + "の利用が許可されていません" : "ログインすると利用権限を確認できます";
+  }
+
+  const api = { TOOLS, SCREENS, canOpen, canFrame, deniedMessage };
   global.AstroNotesAccess = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : window);
