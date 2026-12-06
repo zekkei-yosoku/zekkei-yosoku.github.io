@@ -45,7 +45,8 @@ import {UI_ICONS} from '../../ui/visual-primitives.js';
    if(result?.allowed!==true||result.tool!=='skymap'||!Array.isArray(result.tools)||!result.tools.includes('skymap'))throw Error('利用権限を確認できません。再試行してください');
    auth={...auth,loginId:result.loginId||auth.loginId,role:result.role||auth.role,tools:result.tools};accessToken=token;accessTools=result.tools;lastAuthKey=authKey();renderTools();
    el('skyMapContent').hidden=false;el('skyMapAccess').hidden=true;start();
-  }catch(e){if(accessSeq.current(request)&&token===auth?.token&&active()){leave(false,false);if(e?.status===403)showAccess('探すの利用が許可されていません');else showAccess(/[ぁ-んァ-ヶ一-龠]/.test(e?.message||'')?e.message:'利用権限を確認できません。再試行してください',true);}}finally{if(accessSeq.current(request)){accessPromise=null;checkingToken=null;}}})();return accessPromise;
+  }catch(e){if(accessSeq.current(request)&&token===auth?.token&&active()){leave(false,false);
+   if(e?.status===403)showAccess('探すの利用が許可されていません');else showAccess(/[ぁ-んァ-ヶ一-龠]/.test(e?.message||'')?e.message:'利用権限を確認できません。再試行してください',true);}}finally{if(accessSeq.current(request)){accessPromise=null;checkingToken=null;}}})();return accessPromise;
  }
  el('skyMapAccessRetry').onclick=()=>open(true);el('skyMapAccessLogin').onclick=()=>el('authButton').click();
  const allowed=()=>hasAccess();
