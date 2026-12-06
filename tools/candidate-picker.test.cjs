@@ -1,5 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 // 2026-11-12 candidate-picker.js は読み込み時に AstroNotesLibrary.gate() を使う（配信と同じく先に読む）。
+require('../astronotes-core.js');// 候補探索の部品は core（globalThis.AstroNotes）を先に読む
 globalThis.AstroNotesLibrary=require('../astronotes-library.js');globalThis.AstroNotesShooting=require('../astronotes-shooting.js');
 const labels=require('../src/features/candidates/place-labels.js');globalThis.AstroNotesCandidateLabels=labels;
 const F=require('../src/features/candidates/candidate-picker.js');

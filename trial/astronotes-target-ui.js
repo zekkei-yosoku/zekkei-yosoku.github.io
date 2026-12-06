@@ -13,7 +13,9 @@ function mount(deps){
 <button type="button" class="chip" data-target-none hidden>選択を解除</button></div><div class="preview-target-list"></div><p class="tiny" data-target-empty hidden>見つかりませんでした。</p><div class="target-selection-actions" data-target-selection-actions hidden>\
 <button type="button" class="fav-btn primary" data-target-done>選択を適用</button></div></section><section data-target-editor hidden><div class="target-location-search"><input id="targetPlaceSearch" type="search" class="fav-in" placeholder="地名・緯度経度・地図のURL" aria-label="対象の場所を検索">\
 <button type="button" class="chip" id="targetPlaceSearchGo">検索</button></div><div id="targetPlaceResults"></div><div class="mapwrap target-editor-map"><canvas id="targetEditorCanvas" aria-label="対象の位置を選ぶ地図"></canvas><div class="map-cross" aria-hidden="true">＋</div><div class="mapzoom">\
-<button type="button" id="targetEditorIn" aria-label="拡大">＋</button><button type="button" id="targetEditorOut" aria-label="縮小">−</button></div></div><div class="target-plateau" data-target-plateau hidden><p class="tiny">PLATEAUの建物（地図の＋の近く）。選ぶと形・位置・高さを使います</p><div data-target-plateau-list></div><p class="tiny" data-target-osm-credit hidden><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">建物名 © OpenStreetMap contributors</a></p>\
+<button type="button" id="targetEditorIn" aria-label="拡大">＋</button><button type="button" id="targetEditorOut" aria-label="縮小">−</button></div></div>\
+<div class="target-plateau" data-target-plateau hidden><p class="tiny">PLATEAUの建物（地図の＋の近く）。選ぶと形・位置・高さを使います</p><div data-target-plateau-list></div>\
+<p class="tiny" data-target-osm-credit hidden><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">建物名 © OpenStreetMap contributors</a></p>\
 </div><label>名前<input type="text" class="fav-in" data-target-name maxlength="200" placeholder="対象の名前"></label><label>地上からの高さ（m）<input type="number" class="fav-in" data-target-height min="0" max="1000" step="any" value="0"></label><label>カテゴリ<select class="fav-in" data-target-category></select>\
 </label><label data-target-category-new-row hidden>新しいカテゴリの名前<input type="text" class="fav-in" data-target-category-new maxlength="20" placeholder="例：橋、神社、灯台"></label><p class="tiny" data-target-coordinate></p><p class="warn" data-target-error role="status" hidden></p>\
 <div data-target-duplicates hidden></div><div class="my-actions"><button type="button" class="chip" data-target-back>対象一覧に戻る</button><button type="button" class="fav-btn primary" data-target-add>対象を登録</button></div></section><section data-target-cat-panel data-no-dirty hidden>\
@@ -150,7 +152,17 @@ function mount(deps){
  function editorChanged(){return !!state&&!editor.hidden&&state.editorBaseline!=null&&editorSignature()!==state.editorBaseline;}
  function categoryChanged(){return !!categoryEditing&&categoryEditing.input.value!==categoryEditing.name||!q('[data-target-cat-panel]').hidden&&q('[data-target-cat-new]').value!=='';}
  function syncDirty(){if(!state)return;const dirty=editorChanged()||categoryChanged()||JSON.stringify(state.drafts)!==state.draftBaseline;if(dirty)dialog.dataset.dirty='1';else delete dialog.dataset.dirty;}
- function listMode(){request.cancel();editor.hidden=true;state.editorBaseline=null;q('[data-target-cat-panel]').hidden=true;panel.hidden=false;q('[data-target-head-actions]').hidden=false;q('#previewTargetTitle').textContent=state?.options.title||'対象を選ぶ';render();syncDirty();if(state.options.manage)close();}
+ function listMode(){
+ request.cancel();
+ editor.hidden=true;
+ state.editorBaseline=null;
+ q('[data-target-cat-panel]').hidden=true;
+ panel.hidden=false;
+ q('[data-target-head-actions]').hidden=false;
+ q('#previewTargetTitle').textContent=state?.options.title||'対象を選ぶ';
+ render();
+ syncDirty();
+ if(state.options.manage)close();}
  function leaveEditor(){if(editorChanged()&&!confirm('入力した内容を破棄しますか？'))return;listMode();if(!state.options.manage)addButton.focus({preventScroll:true});}
  const editButton=key=>[...list.querySelectorAll('[data-target-edit]')].find(button=>button.dataset.targetEdit===key)||addButton;
  function move(p){

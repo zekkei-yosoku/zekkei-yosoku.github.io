@@ -6220,7 +6220,7 @@ if(typeof AstroNotesLibrary!=='undefined')globalThis.SoramiLibrary=AstroNotesLib
   /// 画面 → 開くのに要る許可（どれか1つ）と、許されていないときに出す名前
   const SCREENS = Object.freeze({
     framing: Object.freeze({ tools: Object.freeze(["diamond", "pearl", "tower"]), label: "構図" }),
-    skymap: Object.freeze({ tools: Object.freeze(["skymap"]), label: "地図" }),
+    skymap: Object.freeze({ tools: Object.freeze(["skymap"]), label: "探す" }),
     plane: Object.freeze({ tools: Object.freeze(["plane"]), label: "月丼" }),
     iss: Object.freeze({ tools: Object.freeze(["iss"]), label: "人工衛星" }),
     records: Object.freeze({ tools: Object.freeze(["records"]), label: "記録" }),
@@ -6245,7 +6245,13 @@ if(typeof AstroNotesLibrary!=='undefined')globalThis.SoramiLibrary=AstroNotesLib
       : allow("tower") && (allow("diamond") || allow("pearl"));
   }
 
-  const api = { TOOLS, SCREENS, canOpen, canFrame };
+  /// 開けないときの案内。未ログインはログインの案内、ログイン済みは画面名つきの不許可。全画面でこれだけを使う
+  function deniedMessage(screen, signedIn) {
+    if (!SCREENS[screen]) throw new Error("Unknown screen: " + screen);
+    return signedIn ? SCREENS[screen].label + "の利用が許可されていません" : "ログインすると利用権限を確認できます";
+  }
+
+  const api = { TOOLS, SCREENS, canOpen, canFrame, deniedMessage };
   global.AstroNotesAccess = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : window);
@@ -7016,7 +7022,13 @@ const createRecordHeightCandidates=function createRecordHeightCandidates(deps){
    if(ga.ridge){
     // Cap cut vertices interpolate in az/alt, not world coordinates. Enclose that angular rectangle too.
     const rel=verts.map(v=>azDiff(v[0],ga.azimuth)),alts=verts.map(v=>v[1]);if(rel.some(x=>Math.abs(x)>=89))return null;
-    const corners=[Math.min(...rel),Math.max(...rel)].flatMap(a=>[Math.min(...alts),Math.max(...alts)].map(h=>unit(ga.azimuth+a,h))),q=unit(ga.azimuth,cq),theta=Math.max(...corners.map(v=>angle(q,v)));if(theta>=85)return null;const radius=Math.tan(theta*RAD)*DEG;minX=Math.min(minX,-radius);maxX=Math.max(maxX,radius);minY=Math.min(minY,-radius);maxY=Math.max(maxY,radius);
+    const corners=[Math.min(...rel),Math.max(...rel)].flatMap(a=>[Math.min(...alts),Math.max(...alts)].map(h=>unit(ga.azimuth+a,h))),q=unit(ga.azimuth,cq),theta=Math.max(...corners.map(v=>angle(q,v)));
+    if(theta>=85)return null;
+    const radius=Math.tan(theta*RAD)*DEG;
+    minX=Math.min(minX,-radius);
+    maxX=Math.max(maxX,radius);
+    minY=Math.min(minY,-radius);
+    maxY=Math.max(maxY,radius);
    }
    const thetaB=Math.max(...[[minX,minY],[minX,maxY],[maxX,minY],[maxX,maxY]].map(([x,y])=>Math.atan(Math.hypot(x,y)*RAD)*DEG));
    let boxes=null;
@@ -7345,7 +7357,10 @@ const preferRecordHeight=async function preferRecordHeight({min,max,seed,evaluat
  memo.set(tick(seed.height),seed);improve(seed);
  const at=async k=>{if(!isCurrent())throw Error('height-cancelled');if(memo.has(k))return memo.get(k);if(checked>=limit||clock()>deadline){incomplete=true;return null;}checked++;const r=await evaluate(k/10);if(!isCurrent())throw Error('height-cancelled');memo.set(k,r);improve(r);return r;};
  await at(lo);await at(hi);await at(Math.floor((lo+hi)/2));
- const initial=[...memo.values()].filter(r=>Number.isFinite(r?.residual)).sort((a,b)=>a.height-b.height),sameSide=initial.length>=3&&initial.every(r=>r.residual>0)||initial.length>=3&&initial.every(r=>r.residual<0),deltas=initial.slice(1).map((r,i)=>r.residual-initial[i].residual),ordered=deltas.every(d=>d>=-1e-12)||deltas.every(d=>d<=1e-12);
+ const initial=[...memo.values()].filter(r=>Number.isFinite(r?.residual)).sort((a,b)=>a.height-b.height),
+  sameSide=initial.length>=3&&initial.every(r=>r.residual>0)||initial.length>=3&&initial.every(r=>r.residual<0),
+  deltas=initial.slice(1).map((r,i)=>r.residual-initial[i].residual),
+  ordered=deltas.every(d=>d>=-1e-12)||deltas.every(d=>d<=1e-12);
  // These are measured fit choices, not negative/existence certificates.
  if(sameSide&&ordered&&(tick(best.height)===lo||tick(best.height)===hi))return {...best,fit:'range-edge',fitChecked:checked,fitIncomplete:incomplete};
 

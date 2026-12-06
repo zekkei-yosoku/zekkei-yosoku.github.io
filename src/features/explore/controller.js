@@ -475,7 +475,18 @@ document.addEventListener('astronotes-explore-open-sheet',e=>openSheet(e.detail|
 document.addEventListener('astronotes-explore-open-view',()=>showViewFromMap());
 function syncWorkspace(){
  if(!layout.mounted)return;ensureSearchRoot();
- if(flowOwner!==auth?.loginId||flowGeneration!==accessState.generation){resultRequested=false;selectionPending=false;searchStarted=false;searchOpen=false;dropdownOpen=false;returnIntent=null;pendingScroll=null;$('candidateSearchEmpty').textContent='';flowOwner=auth?.loginId;flowGeneration=accessState.generation;invalidate();}
+ if(flowOwner!==auth?.loginId||flowGeneration!==accessState.generation){
+ resultRequested=false;
+ selectionPending=false;
+ searchStarted=false;
+ searchOpen=false;
+ dropdownOpen=false;
+ returnIntent=null;
+ pendingScroll=null;
+ $('candidateSearchEmpty').textContent='';
+ flowOwner=auth?.loginId;
+ flowGeneration=accessState.generation;
+ invalidate();}
  if(resultRequested)dropdownOpen=false;
  mapView.dataset.exploreStage=stageOf();
  const wasDropdown=mapView.hasAttribute('data-explore-dropdown');
@@ -591,7 +602,20 @@ function leaveSearchFlow(){
  recordSeq.cancel();recordCalendarSeq.cancel();if(recordTimer!==null)clearTimeout(recordTimer);recordTimer=null;recordState={key:'',status:'idle'};recordPane?.replaceChildren();recordCache.clear();recordJobs.clear();recordMemo=null;recordCalendarArgs=null;
  previewBackEpoch.cancel();
  document.dispatchEvent(new Event('astronotes-preview-leave'));
- resultRequested=false;selectionPending=false;searchStarted=false;returnIntent=null;pendingScroll=null;candidateBack.hidden=true;searchOpen=false;sheetScrollBeforeEdit=0;previewFrom='map';mapReturn.remove();if(dropdownOpen){dropdownOpen=false;document.dispatchEvent(new CustomEvent('astronotes-explore-dropdown',{detail:{open:false}}));}delete mapView.dataset.exploreDropdown;
+ resultRequested=false;
+ selectionPending=false;
+ searchStarted=false;
+ returnIntent=null;
+ pendingScroll=null;
+ candidateBack.hidden=true;
+ searchOpen=false;
+ sheetScrollBeforeEdit=0;
+ previewFrom='map';
+ mapReturn.remove();
+ if(dropdownOpen){
+ dropdownOpen=false;
+ document.dispatchEvent(new CustomEvent('astronotes-explore-dropdown',{detail:{open:false}}));}
+ delete mapView.dataset.exploreDropdown;
  const panel=$('recentCandidates');if(candidatePanelHome&&panel){candidatePanelHome.parent.insertBefore(panel,candidatePanelHome.next?.parentNode===candidatePanelHome.parent?candidatePanelHome.next:null);panel.setAttribute('role','tabpanel');
  panel.setAttribute('aria-labelledby','placeTab-candidates');panel.removeAttribute('aria-label');candidatePanelHome=null;}
  searchRoot?.remove();delete mapView.dataset.exploreStage;delete mapView.dataset.exploreSheet;
@@ -657,7 +681,8 @@ function ensureRecordDiscovery(){
   recordTabs.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();chooseDiscovery('new',true);};
   recordTabs.querySelector('#exploreDiscovery-records').hidden=true;recordPane.hidden=true;
   opportunityLink=node('button',{id:'exploreOpportunityLink',type:'button',className:'explore-opportunity-link'});
-  opportunityLink.innerHTML='<span><b>記録の地点の重なる日</b><small id="exploreOpportunityLinkNote"></small></span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>';
+  opportunityLink.innerHTML='<span><b>記録の地点の重なる日</b><small id="exploreOpportunityLinkNote"></small></span>'+
+   '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>';
   opportunityLink.onclick=()=>openOpportunities();
  }
  if(recordTabs.parentNode!==parent)parent.append(recordTabs,recordPane,opportunityLink,newPlacePane);
@@ -668,9 +693,19 @@ function ensureRecordDiscovery(){
 }
 let opportunityLink=null;
 // 今の条件（天体・対象・日）で絞った「重なる日」を開く。地点はすべて。
-function opportunityQuery(){const s=SkyMapUI.selectionState();if(!s?.target)return null;const d=new Date((Number.isFinite(s.at)?s.at:Date.now())+32400000);return {bodies:[s.body],targets:[s.target.id],date:d.toISOString().slice(0,10),label:(AstroNotesBodies.definition(s.body)?.name||'天体')+'・'+(s.target.name||'対象')+'・'+(d.getUTCMonth()+1)+'/'+d.getUTCDate()+'から'};}
+function opportunityQuery(){
+const s=SkyMapUI.selectionState();
+if(!s?.target)return null;
+const d=new Date((Number.isFinite(s.at)?s.at:Date.now())+32400000);
+return {bodies:[s.body],targets:[s.target.id],date:d.toISOString().slice(0,10),label:(AstroNotesBodies.definition(s.body)?.name||'天体')+'・'+(s.target.name||'対象')+'・'+(d.getUTCMonth()+1)+'/'+d.getUTCDate()+'から'};}
 function opportunityCovered(q){return !!q&&!!globalThis.MyPlacesUI?.opportunities?.covers?.(q.targets[0],q.bodies[0]);}
-function syncOpportunityLink(){if(!opportunityLink)return;const q=opportunityQuery(),note=$('exploreOpportunityLinkNote'),allowed=!!q&&!!auth?.token&&!!globalThis.MyPlacesUI?.opportunities?.open&&toolAllowed('records'),covered=allowed&&opportunityCovered(q);opportunityLink.disabled=!covered;const text=!q?'対象を選ぶと開けます':!auth?.token?'ログインすると開けます':allowed&&!covered?'この天体・対象の記録はまだありません':q.label;if(note&&note.textContent!==text)note.textContent=text;opportunityLink.setAttribute('aria-label','記録の地点の重なる日を開く（'+text+'）');}
+function syncOpportunityLink(){
+if(!opportunityLink)return;
+const q=opportunityQuery(),note=$('exploreOpportunityLinkNote'),allowed=!!q&&!!auth?.token&&!!globalThis.MyPlacesUI?.opportunities?.open&&toolAllowed('records'),covered=allowed&&opportunityCovered(q);
+opportunityLink.disabled=!covered;
+const text=!q?'対象を選ぶと開けます':!auth?.token?'ログインすると開けます':allowed&&!covered?'この天体・対象の記録はまだありません':q.label;
+if(note&&note.textContent!==text)note.textContent=text;
+opportunityLink.setAttribute('aria-label','記録の地点の重なる日を開く（'+text+'）');}
 function openOpportunities(){const q=opportunityQuery();if(!q||!globalThis.MyPlacesUI?.opportunities?.open||!toolAllowed('records')||!opportunityCovered(q))return;setDropdown(false);globalThis.MyPlacesUI.opportunities.open('',q.bodies,{targets:q.targets,date:q.date});}
 document.addEventListener('astronotes-explore-open-opportunities',()=>openOpportunities());
 function chooseDiscoveryQuiet(){for(const [name,pane]of [['records',recordPane],['new',newPlacePane]]){if(!pane)continue;const button=$('exploreDiscovery-'+name),on=discoveryTab===name;button.setAttribute('aria-selected',String(on));button.tabIndex=on?0:-1;if(pane.hidden===on)pane.hidden=!on;}}

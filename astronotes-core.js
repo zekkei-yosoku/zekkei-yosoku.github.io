@@ -41,7 +41,29 @@
       const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
       return 2 * Geo.earthRadiusKm * Math.asin(Math.min(1, Math.sqrt(h)));
     },
+    // 方位の差を -180〜180 で返す（a が b より時計回りなら正）。
+    angleDiff(a, b) { return ((a - b + 540) % 360) - 180; },
+    // 緯度経度が数として入っているか（範囲は見ない）。
+    hasLatLon(p) { return !!p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude); },
+    // 緯度経度が数で、地球上の範囲（緯度±90・経度±180）に収まっているか。
+    isLatLon(p) { return !!p && Number.isFinite(p.latitude) && Math.abs(p.latitude) <= 90 && Number.isFinite(p.longitude) && Math.abs(p.longitude) <= 180; },
+    // 範囲 [西, 南, 東, 北] に地点 {latitude, longitude} が入っているか（境界を含む）。
+    inBox(p, b) { return p.longitude >= b[0] && p.longitude <= b[2] && p.latitude >= b[1] && p.latitude <= b[3]; },
+    // 範囲 [西, 南, 東, 北] どうしが重なるか（辺が接するだけでも重なりとみなす）。
+    boxesOverlap(a, b) { return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]; },
+    // 地域メッシュの2次メッシュコード（6桁）。同梱データのファイル名に使う。
+    mesh2(lat, lon) {
+      const my = Math.floor(lat * 120), mx = Math.floor(lon * 80);
+      return "" + Math.floor(my / 80) + (Math.floor(mx / 80) - 100) + Math.floor(my % 80 / 10) + Math.floor(mx % 80 / 10);
+    },
   };
+
+  // 地点の時差（Cal）ではなく、常に日本時間で日を区切る計算。画面ごとに +9時間の式を書かず、ここを使う。
+  const JST_MS = 9 * 3600000, DAY_MS = 86400000;
+  const Jst = Object.freeze({
+    dayStart(ms) { return Math.floor((ms + JST_MS) / DAY_MS) * DAY_MS - JST_MS; },
+    date(ms) { return new Date(ms + JST_MS).toISOString().slice(0, 10); },
+  });
 
   // ---------------------------------------------------------------- JST 暦
   // JST は夏時間が無いので固定 +9h で暦日計算ができる。
@@ -1117,7 +1139,7 @@
   };
 
   const AstroNotes = {
-    Geo, Cal, JstCal: Cal, Sun, Moon, Curve, T, Series, MODELS, MODEL_NAMES,
+    Geo, Cal, JstCal: Cal, Jst, Sun, Moon, Curve, T, Series, MODELS, MODEL_NAMES,
     HOME_VARS, OFFSET_VARS, PROFILE_LEVELS, PROFILE_VARS, needsProfile,
     CLOUD_LAYERS, SCORERS, PHENOMENA, RANKS, RECORD_OUTCOMES, recordKind, outcomesFor, longNameOf, actualWord, outcomeFromActual,
     decodeLocation, buildURL, fetchForecast, cachedFetch, fetchWithRetry, RETRY_WAIT_MS, OM_CACHE_TTL_MS, readingAt,

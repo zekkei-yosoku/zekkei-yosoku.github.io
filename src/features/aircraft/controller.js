@@ -185,7 +185,9 @@ function planeAirportList() {
     list = list.map((x) => ({ ...x, s: score(x) })).filter((x) => x.s < 9).sort((x, y) => x.s - y.s || x.d - y.d);
   } else list.sort((x, y) => x.d - y.d);
   const cur = AstroNotesRoutes.AIRPORT.id;
-  box.innerHTML = list.length ? list.slice(0, 8).map(({ a, d }) => `<button type="button" role="listitem" data-airport="${a.id}" aria-current="${a.id === cur}"><span>${esc(a.shortName)}<small>　${esc(a.name)}</small></span><small>${a.iata ? esc(a.iata) + "・" : ""}${a.id}・${Math.round(d)}km</small></button>`).join("")
+  box.innerHTML = list.length ? list.slice(0,
+   8).map(({ a,
+   d }) => `<button type="button" role="listitem" data-airport="${a.id}" aria-current="${a.id === cur}"><span>${esc(a.shortName)}<small>　${esc(a.name)}</small></span><small>${a.iata ? esc(a.iata) + "・" : ""}${a.id}・${Math.round(d)}km</small></button>`).join("")
     : '<p>見つかりません。空港名・IATA（HND）・ICAO（RJTT）で探せます</p>';
 }
 
@@ -562,9 +564,13 @@ function planeMapText(){
   }
   $("planeMapStatus").textContent=[first,second,third].filter(Boolean).join('\n');
   const kinds=[['landing','着陸'],['takeoff','離陸']].filter(([k])=>r.paths.some(p=>p.kind===k));
-  $("planeRouteDetails").innerHTML=kinds.map(([k,label])=>`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;white-space:nowrap"><svg width="26" height="8" aria-hidden="true"><line x1="2" y1="4" x2="24" y2="4" stroke="${PLANE_ROUTE_COLORS[k]}" stroke-width="4" stroke-linecap="round"${k==='takeoff'?' stroke-dasharray="6 4"':''}/></svg><b>${label}</b> ${r.paths.filter(p=>p.kind===k).map(p=>esc(p.runway)).join('・')}</span>`).join('')
+  $("planeRouteDetails").innerHTML=kinds.map(([k,label])=>`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;white-space:nowrap">`+
+    `<svg width="26" height="8" aria-hidden="true"><line x1="2" y1="4" x2="24" y2="4" stroke="${PLANE_ROUTE_COLORS[k]}" stroke-width="4" stroke-linecap="round"${k==='takeoff'?' stroke-dasharray="6 4"':''}/></svg>`+
+    `<b>${label}</b> ${r.paths.filter(p=>p.kind===k).map(p=>esc(p.runway)).join('・')}</span>`).join('')
     +`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;white-space:nowrap"><svg width="26" height="14" aria-hidden="true"><line x1="6" y1="7" x2="20" y2="7" stroke="#2f7fd0" stroke-opacity=".38" stroke-width="12" stroke-linecap="round"/></svg><b>立ち位置</b></span>`
-    +(r.overlap.overlaps?.length?`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;white-space:nowrap"><svg width="26" height="10" aria-hidden="true"><line x1="3" y1="5" x2="23" y2="5" stroke="white" stroke-width="9" stroke-linecap="round"/><line x1="3" y1="5" x2="23" y2="5" stroke="var(--ray-sun)" stroke-width="5" stroke-linecap="round"/></svg><b>月と重なる区間</b></span>`:'')
+    +(r.overlap.overlaps?.length?`<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;white-space:nowrap">`+
+     `<svg width="26" height="10" aria-hidden="true"><line x1="3" y1="5" x2="23" y2="5" stroke="white" stroke-width="9" stroke-linecap="round"/><line x1="3" y1="5" x2="23" y2="5" stroke="var(--ray-sun)" stroke-width="5" stroke-linecap="round"/></svg>`+
+     `<b>月と重なる区間</b></span>`:'')
     +`<div class="tiny">${r.paths.map(p=>`${esc(p.runway)} ${p.kind==='landing'?'着陸':'離陸'}：${p.model==='procedure'?esc(p.source):'滑走路の延長の直線のみ（公表の経路は未反映）'}`).join(' · ')}</div>`;
 }
 // Landings purple and solid, take-offs teal and dashed. The soft blue band is where to stand, yellow the overlap.
@@ -777,7 +783,13 @@ function openPlane(){
     };
     $("planeFromButton").onclick=()=>openPlaceSheet('plane');
     $("planeFromFav").onclick=()=>favForPoint(planeFromPoint(),entry=>{renameFromAfterFav(plane,entry);planeApply();});
-    $("planePickHere").onclick=async()=>{const c=PlaneMap.center(),request=plane.seq.next();$("planePickHere").disabled=true;try{const n=await nearName(c.latitude,c.longitude);if(plane.seq.current(request)&&toolAllowed('plane')&&viewState.plane)planeSetFrom({...c,name:n.name,subtitle:n.subtitle||n.area||'地図の中心'});}finally{$("planePickHere").disabled=false;}};
+    $("planePickHere").onclick=async()=>{
+    const c=PlaneMap.center(),request=plane.seq.next();
+    $("planePickHere").disabled=true;
+    try{
+    const n=await nearName(c.latitude,c.longitude);
+    if(plane.seq.current(request)&&toolAllowed('plane')&&viewState.plane)planeSetFrom({...c,name:n.name,subtitle:n.subtitle||n.area||'地図の中心'});}finally{
+    $("planePickHere").disabled=false;}};
     const heightError=$("planeHeightError");
     wireObserverHeightInput($("planeGround"), 'ground', {error:heightError,allowEmpty:true,commit:ground=>{plane.groundOverride=ground;planeApply();}});
     wireObserverHeightInput($("planeEye"), 'eye', {error:heightError,commit:eye=>{plane.eyeOverride=eye;planeApply();}});

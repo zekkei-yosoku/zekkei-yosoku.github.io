@@ -1,5 +1,6 @@
 // 重ねる対象（個別/全て）の判定と統合。通信しない。
 // 全て = 各対象を既存solverで個別に厳密判定した結果のOR。囲み矩形や重心は使わない。
+import '../astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import {createRequire} from 'node:module';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';

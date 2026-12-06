@@ -402,7 +402,7 @@ function syncObserverMap(){
  if(old?.href===next.href){if(old.parentElement!==toolbar)toolbar.append(old);return;}
  old?.remove();next.id='exploreExternalMap';next.className='trial-map-action';next.setAttribute('aria-label','撮影地点を地図アプリで開く');next.title='地図アプリで開く';next.innerHTML=UI_ICONS.map+'<span>地図</span>';toolbar.append(next);
 }
-const dateValue=at=>new Date(at+32400000).toISOString().slice(0,10);
+const dateValue=at=>globalThis.AstroNotes.Jst.date(at);
 function changeCandidateDay(value){
  const selected=snapshot()||dateSelection();if(!selected||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
  const start=Date.parse(value+'T00:00:00+09:00');if(!Number.isFinite(start)||dateValue(start)!==value)return false;

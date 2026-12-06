@@ -14,7 +14,8 @@ const RAD=Math.PI/180,M=111195,TILE=.005;
 const credits=[{name:'© OpenStreetMap contributors',url:'https://www.openstreetmap.org/copyright',license:'ODbL'},{name:'国土地理院 標高・地理院地図',url:'https://maps.gsi.go.jp/development/ichiran.html'}];
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const key=p=>p.longitude.toFixed(7)+','+p.latitude.toFixed(7);
-const bboxPoint=(p,b)=>p.longitude>=b[0]&&p.longitude<=b[2]&&p.latitude>=b[1]&&p.latitude<=b[3];
+const Geo=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
+const bboxPoint=Geo.inBox;
 const forbidden=t=>['private','no'].includes(t?.access)||['private','no'].includes(t?.foot);
 const nonGround=(t,ignoreLayer=false)=>!!t&&(t.location==='roof'||t.location==='rooftop'||t.location==='underground'||t.indoor==='yes'||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||t.covered==='yes'
  ||t.level!=null&&String(t.level)!=='0'||!ignoreLayer&&finite(Number(t.layer))&&Number(t.layer)!==0);

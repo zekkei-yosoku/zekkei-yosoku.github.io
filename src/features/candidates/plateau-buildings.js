@@ -5,7 +5,8 @@
 'use strict';
 const RAD=Math.PI/180;
 // Files are per 2nd-order mesh (6 digits, about 10 km).
-function part(lat,lon){const my=Math.floor(lat*120),mx=Math.floor(lon*80);return ''+Math.floor(my/80)+(Math.floor(mx/80)-100)+Math.floor(my%80/10)+Math.floor(mx%80/10);}
+const Geo=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
+const part=Geo.mesh2;
 function inside(ring,x,y){let on=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++)if((ring[i][1]>y)!==(ring[j][1]>y)&&x<(ring[j][0]-ring[i][0])*(y-ring[i][1])/(ring[j][1]-ring[i][1])+ring[i][0])on=!on;return on;}
 const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
 // A row: [id, name, aim latitude, aim longitude, ground m, height m, LOD, columns]; a column: [top dm, east/north dm pairs].

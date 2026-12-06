@@ -2,6 +2,7 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesCandidateComposition=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const Surface=globalThis.AstroNotesTrialSurface||(typeof require==='function'?require('./scene-surface.js'):null);
+const Core=()=>globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})();
 const rad=Math.PI/180,DAY=86400000,R=6371008.8,Geo=()=>globalThis.AstroNotesTerrain||(typeof require==='function'?require('../../../astronotes-terrain.js'):null),inside=(r,p)=>{let yes=false;for(let i=0,j=r.length-1;i<r.length;
 j=i++)if((r[i][1]>p.latitude)!==(r[j][1]>p.latitude)&&p.longitude<(r[j][0]-r[i][0])*(p.latitude-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;return yes;};
 function valid(c,target){
@@ -11,7 +12,7 @@ function valid(c,target){
  const b=Surface.bounds({target});return !!b&&c.heightM>=b.heightMinM-.01&&c.heightM<=b.heightMaxM+.01&&c.eastM>=b.eastMinM-.01&&c.eastM<=b.eastMaxM+.01&&c.northM>=b.northMinM-.01&&c.northM<=b.northMaxM+.01;
 }
 function windowValid(w){return !w||w.kind==='none'||(['rise','set','both'].includes(w.kind)&&[w.beforeMin,w.afterMin].every(n=>Number.isFinite(n)&&n>=0&&n<=1440));}
-function day(at){return Math.floor((at+32400000)/DAY)*DAY-32400000;}
+function day(at){return Core().Jst.dayStart(at);}
 function limb(st,kind){return kind==='upper'?(st.upperAltitude??st.apparentAltitude+st.angularRadius):kind==='lower'?(st.lowerAltitude??st.apparentAltitude-st.angularRadius):st.apparentAltitude;}
 function directionAt(bodies,...args){return (typeof bodies.direction==='function'?bodies.direction:bodies.state).apply(bodies,args);}
 const limbKind=kind=>kind==='onTop'?'lower':kind==='behind'?'upper':['lower','upper'].includes(kind)?kind:'center';
@@ -22,7 +23,7 @@ const roadCache=new WeakMap();
 function roadAt(data,p){let boxes=roadCache.get(data);if(!boxes){boxes=(data.features||[]).filter(f=>['2000','2010','2020'].includes(f.function)).map(f=>{const r=f.coordinatesLonLatHeight;
 return {f,box:[Math.min(...r.map(v=>v[0])),Math.min(...r.map(v=>v[1])),Math.max(...r.map(v=>v[0])),Math.max(...r.map(v=>v[1]))]};});roadCache.set(data,boxes);}let result=null;
 const k=Math.cos(p.latitude*rad),nearEdge=r=>r.some((a,i)=>{const b=r[(i+1)%r.length],dx=(b[0]-a[0])*k,dy=b[1]-a[1],u=Math.max(0,Math.min(1,((p.longitude-a[0])*k*dx+(p.latitude-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot((p.longitude-a[0])*k-u*dx,p.latitude-a[1]-u*dy)*111195<.1;});
- for(const {f,box:b} of boxes)if(p.longitude>=b[0]&&p.longitude<=b[2]&&p.latitude>=b[1]&&p.latitude<=b[3]&&inside(f.coordinatesLonLatHeight,p)&&!(f.interiorRingsLonLatHeight||[]).some(h=>inside(h,p))){if(!f.structureClassificationKnown||f.nonTerrainStructure)return null;
+ for(const {f,box:b} of boxes)if(Core().Geo.inBox(p,b)&&inside(f.coordinatesLonLatHeight,p)&&!(f.interiorRingsLonLatHeight||[]).some(h=>inside(h,p))){if(!f.structureClassificationKnown||f.nonTerrainStructure)return null;
  if(!nearEdge(f.coordinatesLonLatHeight)&&!(f.interiorRingsLonLatHeight||[]).some(nearEdge))result=f;}
  return result;
 }
@@ -33,7 +34,7 @@ if((f(mid)>0)===(previous>0))lo=mid;else hi=mid;}out.push({at:(lo+hi)/2,kind:v>p
 function inWindow(at,w,events){return !w||w.kind==='none'||events.some(e=>(w.kind==='both'||e.kind===w.kind)&&at>=e.at-w.beforeMin*60000&&at<=e.at+w.afterMin*60000);}
 function windowEvents(plan,obs,bodies){const w=plan.timeWindow;if(!windowValid(w))throw Error('invalid-time-window');if(!w||w.kind==='none')return [];const start=day(plan.at);return riseSet(plan.body,start-w.afterMin*60000,start+DAY+w.beforeMin*60000,obs,bodies);}
 function screenAnchor({azimuth,altitude,obs,target,align,eyeM=1.5}){
- const base=Geo().inverse(obs.latitude,obs.longitude,target.latitude,target.longitude),d=base.km*1000,k=globalThis.AstroNotesAtmosphere?.targetK?.()??7/6,diff=(a,b)=>((a-b+540)%360)-180;let xM=d*Math.tan(diff(azimuth,base.azimuth)*rad),anchor;
+ const base=Geo().inverse(obs.latitude,obs.longitude,target.latitude,target.longitude),d=base.km*1000,k=globalThis.AstroNotesAtmosphere?.targetK?.()??7/6,diff=Core().Geo.angleDiff;let xM=d*Math.tan(diff(azimuth,base.azimuth)*rad),anchor;
  for(let i=0;i<8;i++){anchor=anchorAt(obs,target,{heightM:0,xM});const g=Geo().inverse(obs.latitude,obs.longitude,anchor.latitude,anchor.longitude),error=diff(g.azimuth,azimuth);if(Math.abs(error)<1e-8)break;
  const shifted=anchorAt(obs,target,{heightM:0,xM:xM+1}),q=Geo().inverse(obs.latitude,obs.longitude,shifted.latitude,shifted.longitude),slope=diff(q.azimuth,g.azimuth);if(!Number.isFinite(slope)||Math.abs(slope)<1e-10)return {heightM:NaN,xM:NaN};xM-=error/slope;}
  anchor=anchorAt(obs,target,{heightM:0,xM});const distance=Geo().inverse(obs.latitude,obs.longitude,anchor.latitude,anchor.longitude).km*1000;const radius=R*k,theta=distance/radius;return {heightM:(radius+obs.elevation+eyeM)/(Math.cos(theta)-Math.tan(altitude*rad)*Math.sin(theta))-radius,xM};
@@ -329,7 +330,7 @@ function lazyRidge(observer,target,align,prepared,center,bin){
  const raw=target.rim?.points||align.rimPoints?.(target.rim),reader=align.prepareRidgeObserver?.(observer);
  if(!sameRidgeRaw(prepared,raw)||!reader?.bearingIntervals||reader.inverse!==Geo().inverse){prepared.memo?.invalidate();return null;}
  const memo=Array.isArray(reader.cacheKey)&&reader.cacheKey.length===5&&reader.cacheKey.every(Number.isFinite)?prepared.memo?.reader([...reader.cacheKey,center.km,center.azimuth,bin]):null;let certificate=null,certifiedRow=null;
- const difference=(a,b)=>((a-b+540)%360)-180,padding=1e-9,rows=new Map(),regions=new Map();let materialized=null;
+ const difference=Core().Geo.angleDiff,padding=1e-9,rows=new Map(),regions=new Map();let materialized=null;
  const row=i=>{if(!rows.has(i)){const anchor=prepared.slots[i].anchor,geometry=reader.geometry(anchor);rows.set(i,Number.isFinite(geometry?.angle)?{anchor:{...anchor},geometry,relative:difference(geometry.azimuth,center.azimuth)}:null);}return rows.get(i);};
  const all=()=>materialized||=prepared.ids.map(i=>({row:row(i),ordinal:i})).filter(p=>p.row).sort((a,b)=>a.row.relative-b.row.relative||a.ordinal-b.ordinal).map(p=>p.row);
  const earlier=(i,j)=>{const a=row(i),b=row(j);return a.relative<b.relative||a.relative===b.relative&&i<j;};
@@ -385,7 +386,7 @@ function ridgeAt(points,relative,bin,ordered=true){
 }
 function ridgeGeometry(observer,target,align,prepared=prepareRidge(target,align,observer)){
  const raw=target.rim?.points||align.rimPoints?.(target.rim);if(!Array.isArray(raw)||!raw.length)return null;
- const center=Geo().inverse(observer.latitude,observer.longitude,target.rim.latitude??target.latitude,target.rim.longitude??target.longitude),difference=(a,b)=>((a-b+540)%360)-180;
+ const center=Geo().inverse(observer.latitude,observer.longitude,target.rim.latitude??target.latitude,target.rim.longitude??target.longitude),difference=Core().Geo.angleDiff;
  const bin=Math.atan(.015/Math.max(.001,center.km))/rad,lazy=lazyRidge(observer,target,align,prepared,center,bin);if(lazy)return lazy;
  const points=raw.filter(p=>[p.latitude,p.longitude,p.m??p.heightM].every(Number.isFinite)).map(p=>{const anchor={latitude:p.latitude,longitude:p.longitude,heightM:p.m??p.heightM},geometry=align.geometryFrom(observer,{...target,...anchor,rim:null,parts:[{id:'ridge',m:anchor.heightM}]},{
  heightM:anchor.heightM,eyeM:observer.eyeM??1.5});return {anchor,geometry,relative:difference(geometry.azimuth,center.azimuth)};}).filter(p=>Number.isFinite(p.geometry?.angle)).sort((a,b)=>a.relative-b.relative);

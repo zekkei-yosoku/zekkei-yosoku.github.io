@@ -793,7 +793,17 @@ function openPlace(place, ctx, targetKey = null, options = {}) {
   place=place||{id:null,name:'',latitude:null,longitude:null};
   const current = ctx === 'sky' ? skySession?.target?.id : aim.target?.id;
   const initialTargets=savedTargets(place.id),initialShape=shapeFor(place);
-  sheetState = {locationSelection:place.id?null:place,planningOnly:!!options.planningOnly,initialName:(place.name||'').trim(),targetDrafts:[],initialShape,draftShape:initialShape,shapeBaseline:shapeKey(initialShape),initialTargets,baseline:targetSetKey(initialTargets),draftTargets:initialTargets.map(t=>({...t})),place:{...place,
+  sheetState = {locationSelection:place.id?null:place,
+   planningOnly:!!options.planningOnly,
+   initialName:(place.name||'').trim(),
+   targetDrafts:[],
+   initialShape,
+   draftShape:initialShape,
+   shapeBaseline:shapeKey(initialShape),
+   initialTargets,
+   baseline:targetSetKey(initialTargets),
+   draftTargets:initialTargets.map(t=>({...t})),
+   place:{...place,
   name:place.id?place.name:''},ctx, ownerToken: auth?.token, bodies:ctx==='records'?(recordSavedBodies(place)||[aim.body]):[ctx === 'sky' ? (skySession?.body || 'sun') : aim.body], planningRequested:false };
   if(el('myRecordBodies'))el('myRecordBodies').open=false;
   el('myPlaceTitle').textContent = initialTargets.length?'記録を編集':'記録を追加';
@@ -899,9 +909,15 @@ function renderShapeDates(host,pairs,token){
     openWith(point,target,{...row.event,body,shapeType:shape.type},state.ctx);
    }}).catch(error=>{if(current()){status.textContent='候補の表示を完了できませんでした。再試行してください。';globalThis.AstroNotesErrors?.note('records.shape-date-rows',error);}});
    const last=page.cursor>page.origin?new Date(page.cursor-1+9*3600000).toISOString().slice(0,10).replaceAll('-','/'):'';
-   status.textContent=!target?'この対象は構図に使えません。':page.outside?'天体の軌道がこの範囲から見た対象に届きません。':page.loading?'線上・範囲内を計算しています…':page.partial==='elevation'?'標高を取得できず、確認できていない位置があります。':page.partial==='invalid'?'線・範囲を編集して形を確認してください。':page.partial==='limit'?'広いため調べ切れていません。線・範囲を小さく分けて再試行してください。':page.partial?'候補を確認できませんでした。再試行してください。':(last?last+
+   status.textContent=!target?'この対象は構図に使えません。':page.outside?'天体の軌道がこの範囲から見た対象に届きません。':page.loading?'線上・範囲内を計算しています…':
+    page.partial==='elevation'?'標高を取得できず、確認できていない位置があります。':page.partial==='invalid'?'線・範囲を編集して形を確認してください。':
+    page.partial==='limit'?'広いため調べ切れていません。線・範囲を小さく分けて再試行してください。':page.partial?'候補を確認できませんでした。再試行してください。':(last?last+
    (page.unconfirmed.length?'まで探索（未確認日あり）。':'まで探索済み。'):'')+(!page.rows.length?'探索済みの期間では候補が見つかっていません。':'候補を押すと地図で位置を確認できます。');
-   more.disabled=page.loading||!target||page.partial==='invalid';skip.hidden=!target||page.loading||!page.partial||page.partial==='invalid';skip.textContent='この日を未確認のまま次の日から探す';more.hidden=page.outside||page.cursor>=aimCandidateSearchEnd();more.textContent=page.loading?'計算中…':page.partial?'再試行':'さらに先の候補を探す';
+   more.disabled=page.loading||!target||page.partial==='invalid';
+   skip.hidden=!target||page.loading||!page.partial||page.partial==='invalid';
+   skip.textContent='この日を未確認のまま次の日から探す';
+   more.hidden=page.outside||page.cursor>=aimCandidateSearchEnd();
+   more.textContent=page.loading?'計算中…':page.partial?'再試行':'さらに先の候補を探す';
   }
   async function search(){
    if(!current()||page.loading||!target)return;page.loading=true;page.partial=null;if(page.cursor>=page.end)page.end=aimCandidatePageEnd(page.cursor);draw();
@@ -1433,7 +1449,13 @@ const createRecordHeightCandidates=function createRecordHeightCandidates(deps){
    if(ga.ridge){
     // Cap cut vertices interpolate in az/alt, not world coordinates. Enclose that angular rectangle too.
     const rel=verts.map(v=>azDiff(v[0],ga.azimuth)),alts=verts.map(v=>v[1]);if(rel.some(x=>Math.abs(x)>=89))return null;
-    const corners=[Math.min(...rel),Math.max(...rel)].flatMap(a=>[Math.min(...alts),Math.max(...alts)].map(h=>unit(ga.azimuth+a,h))),q=unit(ga.azimuth,cq),theta=Math.max(...corners.map(v=>angle(q,v)));if(theta>=85)return null;const radius=Math.tan(theta*RAD)*DEG;minX=Math.min(minX,-radius);maxX=Math.max(maxX,radius);minY=Math.min(minY,-radius);maxY=Math.max(maxY,radius);
+    const corners=[Math.min(...rel),Math.max(...rel)].flatMap(a=>[Math.min(...alts),Math.max(...alts)].map(h=>unit(ga.azimuth+a,h))),q=unit(ga.azimuth,cq),theta=Math.max(...corners.map(v=>angle(q,v)));
+    if(theta>=85)return null;
+    const radius=Math.tan(theta*RAD)*DEG;
+    minX=Math.min(minX,-radius);
+    maxX=Math.max(maxX,radius);
+    minY=Math.min(minY,-radius);
+    maxY=Math.max(maxY,radius);
    }
    const thetaB=Math.max(...[[minX,minY],[minX,maxY],[maxX,minY],[maxX,maxY]].map(([x,y])=>Math.atan(Math.hypot(x,y)*RAD)*DEG));
    let boxes=null;
@@ -1762,7 +1784,10 @@ const preferRecordHeight=async function preferRecordHeight({min,max,seed,evaluat
  memo.set(tick(seed.height),seed);improve(seed);
  const at=async k=>{if(!isCurrent())throw Error('height-cancelled');if(memo.has(k))return memo.get(k);if(checked>=limit||clock()>deadline){incomplete=true;return null;}checked++;const r=await evaluate(k/10);if(!isCurrent())throw Error('height-cancelled');memo.set(k,r);improve(r);return r;};
  await at(lo);await at(hi);await at(Math.floor((lo+hi)/2));
- const initial=[...memo.values()].filter(r=>Number.isFinite(r?.residual)).sort((a,b)=>a.height-b.height),sameSide=initial.length>=3&&initial.every(r=>r.residual>0)||initial.length>=3&&initial.every(r=>r.residual<0),deltas=initial.slice(1).map((r,i)=>r.residual-initial[i].residual),ordered=deltas.every(d=>d>=-1e-12)||deltas.every(d=>d<=1e-12);
+ const initial=[...memo.values()].filter(r=>Number.isFinite(r?.residual)).sort((a,b)=>a.height-b.height),
+  sameSide=initial.length>=3&&initial.every(r=>r.residual>0)||initial.length>=3&&initial.every(r=>r.residual<0),
+  deltas=initial.slice(1).map((r,i)=>r.residual-initial[i].residual),
+  ordered=deltas.every(d=>d>=-1e-12)||deltas.every(d=>d<=1e-12);
  // These are measured fit choices, not negative/existence certificates.
  if(sameSide&&ordered&&(tick(best.height)===lo||tick(best.height)===hi))return {...best,fit:'range-edge',fitChecked:checked,fitIncomplete:incomplete};
 
@@ -1994,7 +2019,18 @@ const createRecordTransfer=function createRecordTransfer({library,cleanFavorite,
   for(const key of ['elevation','groundManualM'])if(raw[key]!=null&&!number(raw[key],-500,9000))fail('地面の標高を確認してください');
   if(raw.eyeHeightAGL!=null&&!number(raw.eyeHeightAGL,0,700))fail('目線の高さを確認してください');
   const range=raw.eyeHeightRangeAGL==null?null:rangeOf(raw.eyeHeightRangeAGL);if(raw.eyeHeightRangeAGL!=null&&!range)fail('目線の高さの範囲を確認してください');
-  const value={name:raw.name.trim(),subtitle:raw.subtitle??'',note:raw.note??'',latitude:raw.latitude,longitude:raw.longitude,elevation:raw.elevation??null,groundManualM:raw.groundManualM??null,eyeHeightAGL:raw.eyeHeightAGL??null,terrain:raw.terrain??null,phenomena:Array.isArray(raw.phenomena)?raw.phenomena:[],locationScope:raw.locationScope??'point',...(range?{eyeHeightRangeAGL:range}:{})};
+  const value={name:raw.name.trim(),
+   subtitle:raw.subtitle??'',
+   note:raw.note??'',
+   latitude:raw.latitude,
+   longitude:raw.longitude,
+   elevation:raw.elevation??null,
+   groundManualM:raw.groundManualM??null,
+   eyeHeightAGL:raw.eyeHeightAGL??null,
+   terrain:raw.terrain??null,
+   phenomena:Array.isArray(raw.phenomena)?raw.phenomena:[],
+   locationScope:raw.locationScope??'point',
+   ...(range?{eyeHeightRangeAGL:range}:{})};
   const cleaned=cleanFavorite({...value,id:'portable-validation'});if(!cleaned)fail('撮影地点の情報を確認してください');
   return Object.fromEntries(Object.keys(value).map(key=>[key,clone(Object.hasOwn(cleaned,key)?cleaned[key]:value[key])]));
  }
@@ -3413,7 +3449,10 @@ function opportunityOpenPicker(kind,trigger){
  const options=opportunityPickerOptions(kind),ids=opportunityIds(kind),all=opportunityAll(kind);
  const draft=new Set(all?options.map(([id])=>id):ids.filter(id=>options.some(([key])=>key===id))),dialog=opportunityNode('dialog',{id:'recordOpportunityPicker',className:'record-opportunity-picker'}),heading=opportunityNode('h2',{id:'recordOpportunityPickerTitle'},OPPORTUNITY_KINDS[kind][2]),
  close=opportunityNode('button',{type:'button',className:'chip',id:'recordOpportunityPickerClose'},'取消'),header=opportunityNode('div',{className:'record-opportunity-picker-head'});dialog.setAttribute('aria-labelledby',heading.id);header.append(heading,close);
- const search=opportunityNode('input',{type:'search',id:'recordOpportunityPickerSearch',className:'fav-in',placeholder:'対象の名前で検索'});search.placeholder=kind==='places'?'地点の名前で検索':'対象の名前で検索';search.setAttribute('aria-label',kind==='places'?'地点を名前で検索':'対象を名前で検索');search.hidden=kind==='bodies'||options.length<=8;
+ const search=opportunityNode('input',{type:'search',id:'recordOpportunityPickerSearch',className:'fav-in',placeholder:'対象の名前で検索'});
+ search.placeholder=kind==='places'?'地点の名前で検索':'対象の名前で検索';
+ search.setAttribute('aria-label',kind==='places'?'地点を名前で検索':'対象を名前で検索');
+ search.hidden=kind==='bodies'||options.length<=8;
  const tools=opportunityNode('div',{className:'record-opportunity-picker-tools'}),selectAll=opportunityNode('button',{type:'button',className:'chip',id:'recordOpportunitySelectAll'},'全選択'),clear=opportunityNode('button',{type:'button',className:'chip',id:'recordOpportunityClearAll'},'全解除');
  tools.append(selectAll,clear);
  const list=opportunityNode('div',{className:'record-opportunity-picker-list',id:'recordOpportunityPickerList'}),footer=opportunityNode('div',{className:'record-opportunity-picker-foot'}),count=opportunityNode('span',{className:'tiny',id:'recordOpportunityPickerCount'}),
@@ -3441,7 +3480,9 @@ function opportunityBuild(){
  period.append(dateWrap,today);
  const filters=opportunityNode('div',{className:'record-opportunity-filters'}),body=opportunityNode('button',{type:'button',id:'recordOpportunityBody',className:'fav-in record-opportunity-select'}),target=opportunityNode('button',{type:'button',id:'recordOpportunityTarget',
  className:'fav-in record-opportunity-select'}),place=opportunityNode('button',{type:'button',id:'recordOpportunityPlace',className:'fav-in record-opportunity-select'});
- for(const [control,label,kind]of [[body,'天体','bodies'],[target,'対象','targets'],[place,'地点','places']]){const wrap=opportunityNode('div',{className:'record-opportunity-filter'}),caption=opportunityNode('span',{id:control.id+'Label'},label);control.setAttribute('aria-labelledby',caption.id+' '+control.id);
+ for(const [control,label,kind]of [[body,'天体','bodies'],[target,'対象','targets'],[place,'地点','places']]){
+ const wrap=opportunityNode('div',{className:'record-opportunity-filter'}),caption=opportunityNode('span',{id:control.id+'Label'},label);
+ control.setAttribute('aria-labelledby',caption.id+' '+control.id);
  control.setAttribute('aria-haspopup','dialog');control.setAttribute('aria-expanded','false');control.onclick=()=>opportunityOpenPicker(kind,control);wrap.append(caption,control);filters.append(wrap);}
  const scope=opportunityNode('div',{id:'recordOpportunityScope',className:'record-opportunity-scope',hidden:true}),scopeName=opportunityNode('span',{id:'recordOpportunityScopeName'}),
  scopeClear=opportunityNode('button',{type:'button',id:'recordOpportunityScopeClear',className:'chip'},'すべての地点');
@@ -3558,7 +3599,16 @@ function opportunityAirAdd(job,pair,template,found,depth,dir){
  const own=[...job.scan.state.rows.filter(r=>job.verify.get(r.id)?.state!=='gone'&&opportunityAirPair(job,r)?.id===pair.id).map(r=>job.verify.get(r.id)?.row||r),...job.airRows.filter(r=>r.airPairId===pair.id)];
  for(const f of found){
   if(own.some(r=>Math.abs(r.event.at-f.event.at)<=OPPORTUNITY_AIR_NEAR))continue;
-  const row={...template,id:JSON.stringify([pair.id,f.event.at,'air']),place:opportunityAirPlace(template.place,f),event:opportunityAirEvent(pair,template.event,f),spatialWindow:f.spatialWindow,heightSearch:f.heightSearch??template.heightSearch,airOnly:true,airPairId:pair.id,airDepth:depth,airDir:dir};
+  const row={...template,
+   id:JSON.stringify([pair.id,f.event.at,'air']),
+   place:opportunityAirPlace(template.place,f),
+   event:opportunityAirEvent(pair,template.event,f),
+   spatialWindow:f.spatialWindow,
+   heightSearch:f.heightSearch??template.heightSearch,
+   airOnly:true,
+   airPairId:pair.id,
+   airDepth:depth,
+   airDir:dir};
   job.airRows.push(row);own.push(row);
  }
 }
@@ -3700,7 +3750,9 @@ function renderOpportunities(retryEnd){
  const [start]=opportunityBounds(opportunityFilters.date),end=Number.isFinite(retryEnd)?retryEnd:opportunityPageEnd(start),key=JSON.stringify([signature,opportunityFilters]);
  if(opportunityJob?.key===key&&opportunityCurrent(opportunityJob)){opportunityDraw(opportunityJob);return;}
  opportunityCancel();d.list.replaceChildren();d.rendered=-1;
- const includesPlace=p=>opportunityFilters.targets.includes(p.target?.id??p.targetKey)&&(opportunityFilters.placeId?(p.sourcePlaceId??p.placeId)===opportunityFilters.placeId:opportunityFilters.allPlaces||opportunityFilters.places.includes(p.sourcePlaceId??p.placeId)),pairs=allPairs.filter(includesPlace),missing=unavailable.filter(includesPlace).length;
+ const includesPlace=p=>opportunityFilters.targets.includes(p.target?.id??p.targetKey)&&(opportunityFilters.placeId?(p.sourcePlaceId??p.placeId)===opportunityFilters.placeId:opportunityFilters.allPlaces||opportunityFilters.places.includes(p.sourcePlaceId??p.placeId)),
+  pairs=allPairs.filter(includesPlace),
+  missing=unavailable.filter(includesPlace).length;
  const scanStart=start,job={remote:opportunityServer.state.enabled!==false,key,signature,owner,loginId:auth?.loginId,generation:accessState.generation,epoch:opportunityEpoch.ticket(),inputEpoch:opportunityInputEpoch.ticket(),revision:version,
  air:opportunityAirKey(opportunityServer.state.enabled!==false),pairs,unavailable:missing,accessUnavailable:unavailable.filter(p=>includesPlace(p)&&p.reason==='access').length,policyUnavailable:unavailable.filter(p=>includesPlace(p)&&['height','alignment'].includes(p.reason)).length,
  start:scanStart,placeMode:!!opportunityFilters.placeId,prechecking:!!pairs.length,excluded:[]};opportunityJob=job;

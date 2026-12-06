@@ -1,7 +1,7 @@
 /* Trial-only discovery. Existing registered-place search is not modified. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesCandidateDiscovery=api;})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
-const day=at=>Math.floor((at+32400000)/86400000)*86400000-32400000;
+const day=at=>(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Jst.dayStart(at);
 const point=(latitude,longitude)=>({latitude,longitude});
 function inside(ring,lat,lon){let on=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){
  const a=ring[i],b=ring[j];if((a[1]>lat)!==(b[1]>lat)&&lon<(b[0]-a[0])*(lat-a[1])/(b[1]-a[1])+a[0])on=!on;

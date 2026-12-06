@@ -1,4 +1,5 @@
 // 段階④の計算境界。位置は既存の実天文計算、境界/中断は入力を制御して検査する。
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -78,7 +79,7 @@ test('候補の輪郭だけを取得しても、全投影と同じ頂点と順�
 // private関数の露出はこのVMだけ。配信資産やアプリのglobalには検査用口を追加しない。
 function workspace({body='sirius',bodies=B,align=A}={}){
  const h={session:{body,at:day,eyeM:1.5,partId:'__whole',target,eye:observer,observer},targetOn:true,redraw(){},skyState:(body,at,o)=>B.state(body,at,o,{refraction:false})};
- const c=vm.createContext({console,Date,Math,Promise,Map,Set,performance,Number,Object,Array,JSON,Error,Event,setTimeout,clearTimeout,requestAnimationFrame:()=>1,cancelAnimationFrame(){},document:{hidden:true,getElementById:id=>id==='skyMapView'?{hasAttribute:()=>false}:null,dispatchEvent(){}},
+ const c=vm.createContext({AstroNotes:require("./astronotes-core.js"),console,Date,Math,Promise,Map,Set,performance,Number,Object,Array,JSON,Error,Event,setTimeout,clearTimeout,requestAnimationFrame:()=>1,cancelAnimationFrame(){},document:{hidden:true,getElementById:id=>id==='skyMapView'?{hasAttribute:()=>false}:null,dispatchEvent(){}},
   AstroNotesBodies:bodies,AstroNotesAlign:align,AstroNotesShooting:S,AstroNotesSkyMap:Sky,AstroNotesAstro:Astro,AstroNotesTerrain:Geo,AstroNotesAtmosphere:Atmosphere,groundAt:async()=>30,aimIsMountain:()=>false,SkyMapUI:{workspaceHost:()=>h}});
  const source=readFileSync(new URL('./astronotes-map-workspace.js',import.meta.url),'utf8');
  assert(source.includes('\ninit();\n'));

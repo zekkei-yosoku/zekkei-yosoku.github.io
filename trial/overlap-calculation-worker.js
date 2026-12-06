@@ -1,4 +1,4 @@
-const OVERLAP_ENGINE='ae658c1bf2ce663095dec7593dd21b7fc35ccaff2ce272161ebcb4825d1465d8',OVERLAP_SOURCE='overlap-calculation-worker-engine.js?v=3d79ea63edc9b966';
+const OVERLAP_ENGINE='d6636ec9991a4926fa13c6d2441c1d0174a14e0c99accfc0456c85b1501b467f',OVERLAP_SOURCE='overlap-calculation-worker-engine.js?v=2ec0a0b653a1b8c3';
 // Runs the same geometric overlap engine as overlap-calculation.html, but in a
 // dedicated worker so several pairs are checked at once on separate cores.
 // build-preview.py prepends OVERLAP_ENGINE (SHA-256) and OVERLAP_SOURCE.

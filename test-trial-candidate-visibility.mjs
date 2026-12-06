@@ -13,7 +13,7 @@ const composition=require('./src/features/candidates/composition.js');
 const candidateModel={...require('./src/features/candidates/model-evaluator.js'),towerQuality:require('./src/features/candidates/tower-quality.js')};
 const load=path=>{
  const module={exports:{}};
- const context={module,require,AstroNotesCandidateModel:candidateModel,AstroNotesCandidateComposition:composition};
+ const context={module,require,AstroNotes:require('./astronotes-core.js'),AstroNotesCandidateModel:candidateModel,AstroNotesCandidateComposition:composition};
  vm.runInNewContext(readFileSync(new URL(path,import.meta.url),'utf8'),context);
  return {createGeneric:module.exports.createGeneric,context};
 };

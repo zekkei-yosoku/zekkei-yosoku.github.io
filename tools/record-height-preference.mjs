@@ -7,7 +7,10 @@ export async function preferRecordHeight({min,max,seed,evaluate,isCurrent=()=>tr
  memo.set(tick(seed.height),seed);improve(seed);
  const at=async k=>{if(!isCurrent())throw Error('height-cancelled');if(memo.has(k))return memo.get(k);if(checked>=limit||clock()>deadline){incomplete=true;return null;}checked++;const r=await evaluate(k/10);if(!isCurrent())throw Error('height-cancelled');memo.set(k,r);improve(r);return r;};
  await at(lo);await at(hi);await at(Math.floor((lo+hi)/2));
- const initial=[...memo.values()].filter(r=>Number.isFinite(r?.residual)).sort((a,b)=>a.height-b.height),sameSide=initial.length>=3&&initial.every(r=>r.residual>0)||initial.length>=3&&initial.every(r=>r.residual<0),deltas=initial.slice(1).map((r,i)=>r.residual-initial[i].residual),ordered=deltas.every(d=>d>=-1e-12)||deltas.every(d=>d<=1e-12);
+ const initial=[...memo.values()].filter(r=>Number.isFinite(r?.residual)).sort((a,b)=>a.height-b.height),
+  sameSide=initial.length>=3&&initial.every(r=>r.residual>0)||initial.length>=3&&initial.every(r=>r.residual<0),
+  deltas=initial.slice(1).map((r,i)=>r.residual-initial[i].residual),
+  ordered=deltas.every(d=>d>=-1e-12)||deltas.every(d=>d<=1e-12);
  // These are measured fit choices, not negative/existence certificates.
  if(sameSide&&ordered&&(tick(best.height)===lo||tick(best.height)===hi))return {...best,fit:'range-edge',fitChecked:checked,fitIncomplete:incomplete};
 

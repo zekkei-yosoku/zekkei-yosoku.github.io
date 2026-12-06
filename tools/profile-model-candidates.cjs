@@ -1,4 +1,5 @@
 // Offline model phase timings. Instrument a private module copy; shipped evaluator is unchanged.
+require('../astronotes-core.js'); // 候補探索の部品は core（globalThis.AstroNotes）を先に読む
 const fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
 const stats={},clock=()=>performance.now(),measure=(name,fn)=>function(...args){const t=clock();try{return fn.apply(this,args)}finally{const r=stats[name]||(stats[name]={calls:0,ms:0});r.calls++;r.ms+=clock()-t;}};
 global.__modelProfile=stats;global.__modelClock=clock;

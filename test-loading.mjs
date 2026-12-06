@@ -1,3 +1,4 @@
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import {createRequire as __req} from 'node:module';const __L=__req(import.meta.url)('./astronotes-library.js'),__gate=(n=0)=>{const g=__L.gate();while(n-->0)g.cancel();return g;};
 import {sourceHtml,sourceDeclaration} from './tools/test-source.mjs';
 import {releaseProducts} from './tools/build-index.mjs';

@@ -1,3 +1,4 @@
+require('../astronotes-core.js'); // 候補探索の部品は core（globalThis.AstroNotes）を先に読む
 const fs=require('node:fs'),path=require('node:path'),{performance}=require('node:perf_hooks');
 const T=require('../src/features/candidates/terrain-model.js');
 const D=require('../src/features/candidates/search.js'),M=require('../src/features/candidates/model-evaluator.js'),A=require('../astronotes-align.js'),P=require('../astronotes-shooting.js'),B=require('../astronotes-bodies.js');

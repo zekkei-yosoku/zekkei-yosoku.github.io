@@ -296,7 +296,7 @@ async function observingPlacesAlong(lines,{isCurrent=()=>true,pointMargin=0.001}
     const lat=points.map(p=>p.latitude),lon=points.map(p=>p.longitude);
     return {points,box:[Math.min(...lat)-pointMargin,Math.min(...lon)-pointMargin,Math.max(...lat)+pointMargin,Math.max(...lon)+pointMargin]};
   });
-  const overlaps=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
+  const overlaps=AstroNotes.Geo.boxesOverlap;
   const rows=await observingAreas(),out=[];
   let deadline=performance.now()+8;
   for (const {name,kind,center,ring,box} of rows) {

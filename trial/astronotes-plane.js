@@ -447,7 +447,7 @@
   const directionVector = (az, alt) => [Math.cos(alt * DEG) * Math.sin(az * DEG), Math.cos(alt * DEG) * Math.cos(az * DEG), Math.sin(alt * DEG)];
   const earthVector = p => [Math.cos(p.latitude * DEG) * Math.cos(p.longitude * DEG), Math.cos(p.latitude * DEG) * Math.sin(p.longitude * DEG), Math.sin(p.latitude * DEG)];
   const vectorSeparation = (a, b) => Math.atan2(length3(cross3(a, b)), dot3(a, b)) / DEG;
-  const validPosition = p => p && Number.isFinite(p.latitude) && Math.abs(p.latitude) <= 90 && Number.isFinite(p.longitude) && Math.abs(p.longitude) <= 180;
+  const validPosition = (global.AstroNotes || (typeof require !== "undefined" ? require("./astronotes-core.js") : null)).Geo.isLatLon;
 
   function mapObserver(input, defaultEye = 1.5) {
     if (!validPosition(input)) return { status: "invalid-observer" };

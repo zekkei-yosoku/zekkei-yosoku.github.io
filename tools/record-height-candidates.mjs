@@ -95,7 +95,13 @@ export function createRecordHeightCandidates(deps){
    if(ga.ridge){
     // Cap cut vertices interpolate in az/alt, not world coordinates. Enclose that angular rectangle too.
     const rel=verts.map(v=>azDiff(v[0],ga.azimuth)),alts=verts.map(v=>v[1]);if(rel.some(x=>Math.abs(x)>=89))return null;
-    const corners=[Math.min(...rel),Math.max(...rel)].flatMap(a=>[Math.min(...alts),Math.max(...alts)].map(h=>unit(ga.azimuth+a,h))),q=unit(ga.azimuth,cq),theta=Math.max(...corners.map(v=>angle(q,v)));if(theta>=85)return null;const radius=Math.tan(theta*RAD)*DEG;minX=Math.min(minX,-radius);maxX=Math.max(maxX,radius);minY=Math.min(minY,-radius);maxY=Math.max(maxY,radius);
+    const corners=[Math.min(...rel),Math.max(...rel)].flatMap(a=>[Math.min(...alts),Math.max(...alts)].map(h=>unit(ga.azimuth+a,h))),q=unit(ga.azimuth,cq),theta=Math.max(...corners.map(v=>angle(q,v)));
+    if(theta>=85)return null;
+    const radius=Math.tan(theta*RAD)*DEG;
+    minX=Math.min(minX,-radius);
+    maxX=Math.max(maxX,radius);
+    minY=Math.min(minY,-radius);
+    maxY=Math.max(maxY,radius);
    }
    const thetaB=Math.max(...[[minX,minY],[minX,maxY],[maxX,minY],[maxX,maxY]].map(([x,y])=>Math.atan(Math.hypot(x,y)*RAD)*DEG));
    let boxes=null;

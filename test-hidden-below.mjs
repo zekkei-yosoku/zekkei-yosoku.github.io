@@ -1,3 +1,4 @@
+import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import './test-fixtures/candidate-bytes.mjs';
 // 手前の地形で目標の下が隠れる文（2026-11-12 ユーザー「何割とかいらない。〇〇の〇〇から下が〇〇に隠れますとかでいい」
 // 「何メートル先のとかいらない」「堤防なのか土手なのか建物なのかとかの方がいい」）

@@ -3,6 +3,7 @@
 // height-grid.js・tree-heights.js・live-terrain.js）で計算する。建物は同梱の格子、地面は国土地理院のz14、木はMeta・WRIの
 // 樹高地図。読み込んだタイルは CACHE_DIR に保存して使い回す（既定は OS の一時フォルダ）。
 // 使い方: node tools/build-visibility-maps.mjs [対象のid ...]
+import '../astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import crypto from 'node:crypto';import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),W=path.resolve(path.dirname(new URL(import.meta.url).pathname),'..')+'/';
 const VM=require(W+'src/features/candidates/visibility-map.js'),H=require(W+'src/features/candidates/height-grid.js'),T=require(W+'src/features/candidates/tree-heights.js');
