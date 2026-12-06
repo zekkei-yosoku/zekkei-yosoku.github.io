@@ -193,6 +193,7 @@ async function issApply() {
   $("issMoon").setAttribute("aria-pressed", String(iss.body === "moon"));
   $("issMoon").innerHTML = moonGlyphAt(Date.now(), issFromPoint());
   $("issSun").setAttribute("aria-pressed", String(iss.body === "sun"));
+  if (!$("issSun").querySelector("img")) $("issSun").innerHTML = `<img class="astro-icon sun-portrait" width="40" height="40" alt="太陽" src="almanac-sun-surface-v2.webp">`;
   $("issSunWarn").hidden = iss.body !== "sun";
   $("issSuggestionsOpen").hidden = !iss.body;
   $("issCanvas").setAttribute("aria-label", iss.body

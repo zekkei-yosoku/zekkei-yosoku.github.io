@@ -15,8 +15,8 @@
 <meta name="shape-tower" content="astronotes-tower-models.js?v=18096173220502742430">
 <meta name="shape-surface-integrity" content="sha256-KIoZP+4Nov6SYNEncGT6DRAzPZrVahtxa7scLtTCLcM=">
 <meta name="shape-surface" content="astronotes-scene-hulls.js?v=2921175070670693118">
-<meta name="app-version" content="106801449965707359">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-56jmg3BuQK9ZbzaCr6EG5R+se0UIaJmcbxe0qnaV8D0=' 'sha256-XnkxL+31Hx09oZeO9sriA/FwZyogJfEg5OgDo5tTME0=' 'sha256-NtA/uk33SVj91ozptvw49sz3mfv4sTPocS50w9xJpbI=' 'sha256-Jp5RXxf5QkofGZhuovstTVADb+I1XfhKbvgpCE3DE1c=' 'sha256-o8qxPJ2Rfhldd8+nmFPf9eYEPcQKKO5R3Z8LbO3wDfA=' 'sha256-xF6FsEsjQbfKSZ0gElbK0B8ceiQE8WRRYZ4+loJQpJE=' 'sha256-SpHVQlDeAG5kjzq3Z9mSAD4XoaXOrnYT7S7MFFxHPAk=' 'sha256-OJlkVP9hufrghSR3MJ27wX9WVke/fnQnW0IaBWJlsM8=' 'sha256-PXfRim6e5oUuXkRxfWkVR4w8BPzm/BAMc94/yPcXf0M=' 'sha256-hH1D8g9lm+6r4sx9DiFDiFgelaeW9BpYjB3Rtt2MTJw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp; font-src 'self'; connect-src 'self' https://data.source.coop https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://msearch.gsi.go.jp https://mreversegeocoder.gsi.go.jp https://overpass-api.de https://z.overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://api.open-meteo.com https://historical-forecast-api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://www.jma.go.jp https://nominatim.openstreetmap.org https://www.wikidata.org https://djlorenz.github.io https://celestrak.org https://zekkei-api.okayu-sorami.workers.dev http://localhost:8787 https://api.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="app-version" content="13761357092421490716">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-56jmg3BuQK9ZbzaCr6EG5R+se0UIaJmcbxe0qnaV8D0=' 'sha256-XnkxL+31Hx09oZeO9sriA/FwZyogJfEg5OgDo5tTME0=' 'sha256-NtA/uk33SVj91ozptvw49sz3mfv4sTPocS50w9xJpbI=' 'sha256-7EJ0nyuFFckCYXDm9VVbrbSdBPCmUFvEgBI7VLyDe7Q=' 'sha256-o8qxPJ2Rfhldd8+nmFPf9eYEPcQKKO5R3Z8LbO3wDfA=' 'sha256-xF6FsEsjQbfKSZ0gElbK0B8ceiQE8WRRYZ4+loJQpJE=' 'sha256-/eZ2m3gZ//+XJhAladTctsivPjVAQXP+Lh8NVsZdvdk=' 'sha256-OJlkVP9hufrghSR3MJ27wX9WVke/fnQnW0IaBWJlsM8=' 'sha256-PXfRim6e5oUuXkRxfWkVR4w8BPzm/BAMc94/yPcXf0M=' 'sha256-hH1D8g9lm+6r4sx9DiFDiFgelaeW9BpYjB3Rtt2MTJw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp; font-src 'self'; connect-src 'self' https://data.source.coop https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://msearch.gsi.go.jp https://mreversegeocoder.gsi.go.jp https://overpass-api.de https://z.overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://api.open-meteo.com https://historical-forecast-api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://www.jma.go.jp https://nominatim.openstreetmap.org https://www.wikidata.org https://djlorenz.github.io https://celestrak.org https://zekkei-api.okayu-sorami.workers.dev http://localhost:8787 https://api.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link data-script-preload rel="preload" as="script" href="astronotes-icons.js?v=3426077809046103708">
 <link data-script-preload rel="preload" as="script" href="astronotes-core.js?v=17512682572335991690">
 <link data-script-preload rel="preload" as="script" href="astronotes-open-location-code.js?v=2815142847583356887">
@@ -2136,7 +2136,7 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
             <button type="button" class="tool-map-action" id="issSatButton" aria-haspopup="dialog"><span id="issSatName">ISS</span><span class="sr-only">（衛星を選ぶ）</span><span class="sr-only" id="issSatSub"></span></button>
             <div class="aim-seg" id="issBodySeg" role="group" aria-label="横切る天体">
               <button type="button" id="issMoon" aria-pressed="true" aria-label="月" title="月">月</button>
-              <button type="button" id="issSun" aria-pressed="false" aria-label="太陽" title="太陽">☀️</button>
+              <button type="button" id="issSun" aria-pressed="false" aria-label="太陽" title="太陽">太陽</button>
             </div>
             <button type="button" class="tool-map-action" id="issSuggestionsOpen" aria-haspopup="dialog">候補</button>
           </div>
@@ -8565,6 +8565,7 @@ async function issApply() {
   $("issMoon").setAttribute("aria-pressed", String(iss.body === "moon"));
   $("issMoon").innerHTML = moonGlyphAt(Date.now(), issFromPoint());
   $("issSun").setAttribute("aria-pressed", String(iss.body === "sun"));
+  if (!$("issSun").querySelector("img")) $("issSun").innerHTML = `<img class="astro-icon sun-portrait" width="40" height="40" alt="太陽" src="almanac-sun-surface-v2.webp">`;
   $("issSunWarn").hidden = iss.body !== "sun";
   $("issSuggestionsOpen").hidden = !iss.body;
   $("issCanvas").setAttribute("aria-label", iss.body
@@ -16662,7 +16663,7 @@ const recentHistory=(()=>{
  const mapTargets=()=>[...AstroNotesAlign.TARGETS.map(t=>aimWithHeights(t)),...aimFavTargets().map(aimFavTarget),
  ...(session?.customTarget?[session.customTarget]:[])].filter(t=>!session?.sharedTarget||t.id!==session.sharedTarget.id).concat(session?.sharedTarget?[session.sharedTarget]:[]).filter(validPoint);
  const showAccess=(message,retry=false)=>{el('skyMapContent').hidden=true;el('skyMapAccess').hidden=false;el('skyMapAccessMessage').textContent=message;el('skyMapAccessRetry').hidden=!retry;el('skyMapAccessLogin').hidden=!!auth?.token;};
- function authChanged(){const key=authKey();if(key===lastAuthKey)return;lastAuthKey=key;if(!active())return;if(!auth?.token||(session&&!toolAllowed('skymap'))){leave(false);showAccess(auth?'地図の利用が許可されていません':'ログインすると利用権限を確認できます');}else open(true);}
+ function authChanged(){const key=authKey();if(key===lastAuthKey)return;lastAuthKey=key;if(!active())return;if(!auth?.token||(session&&!toolAllowed('skymap'))){leave(false);showAccess(auth?'探すの利用が許可されていません':'ログインすると利用権限を確認できます');}else open(true);}
  function open(force=false){
   if(!active())return;
   if(session&&hasAccess()&&!pending&&!force){map.redraw();return;}
@@ -16676,7 +16677,7 @@ const recentHistory=(()=>{
    if(result?.allowed!==true||result.tool!=='skymap'||!Array.isArray(result.tools)||!result.tools.includes('skymap'))throw Error('利用権限を確認できません。再試行してください');
    auth={...auth,loginId:result.loginId||auth.loginId,role:result.role||auth.role,tools:result.tools};accessToken=token;accessTools=result.tools;lastAuthKey=authKey();renderTools();
    el('skyMapContent').hidden=false;el('skyMapAccess').hidden=true;start();
-  }catch(e){if(accessSeq.current(request)&&token===auth?.token&&active()){leave(false,false);showAccess(/[ぁ-んァ-ヶ一-龠]/.test(e?.message||'')?e.message:'利用権限を確認できません。再試行してください',true);}}finally{if(accessSeq.current(request)){accessPromise=null;checkingToken=null;}}})();return accessPromise;
+  }catch(e){if(accessSeq.current(request)&&token===auth?.token&&active()){leave(false,false);if(e?.status===403)showAccess('探すの利用が許可されていません');else showAccess(/[ぁ-んァ-ヶ一-龠]/.test(e?.message||'')?e.message:'利用権限を確認できません。再試行してください',true);}}finally{if(accessSeq.current(request)){accessPromise=null;checkingToken=null;}}})();return accessPromise;
  }
  el('skyMapAccessRetry').onclick=()=>open(true);el('skyMapAccessLogin').onclick=()=>el('authButton').click();
  const allowed=()=>hasAccess();
