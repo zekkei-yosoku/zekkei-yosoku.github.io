@@ -40,11 +40,7 @@ let resetAimCalSwipe = () => {};
  const timeMore=document.createElement('button');timeMore.type='button';timeMore.className='preview-time-more';timeMore.textContent='⋯';timeMore.setAttribute('aria-label','時刻の操作設定');timeMore.setAttribute('aria-haspopup','dialog');dateRow.append(timeMore);
  // 指で選んで閉じたダイアログから焦点が戻っても青い選択枠を出さない。キーボード操作では枠を残す。
  // 下部欄だけでなく天体・目標・画角の選択ボタンも同じ（2026-10-05 iOS 27で天体の選択後に青枠を確認）。
- let keyNav=false;
- addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey)return;keyNav=true;document.activeElement?.removeAttribute?.('data-pointer-focus');},true);
- addEventListener('pointerdown',()=>{keyNav=false;},true);
- root.addEventListener('focusin',e=>e.target.toggleAttribute('data-pointer-focus',!keyNav));
- root.addEventListener('focusout',e=>e.target.removeAttribute('data-pointer-focus'));
+ ToolDateTimeBar.trackPointerFocus(root);
  const footerRel=document.createElement('span');footerRel.className='preview-footer-rel';footerRel.setAttribute('aria-live','off');dateTime.append(footerRel);
  let scrubMode='time';
  const scrub=document.createElement('div');scrub.className='sky-map-scrub preview-footer-scrub';
@@ -57,7 +53,7 @@ let resetAimCalSwipe = () => {};
  const footerTimeline=document.createElement('div');footerTimeline.className='sky-map-timeline';footerTimeline.tabIndex=0;footerTimeline.setAttribute('role','slider');footerTrack.append(footerTimeline);
  const legacyTimelineVisible=()=>!document.hidden&&!globalThis.TrialExplore?.ownsScene?.()&&!root.hidden&&footerTimeline.clientWidth>0;
  const center=document.createElement('span');center.className='sky-map-timeline-center';center.setAttribute('aria-hidden','true');footerTrack.append(center);
- function commitPreviewTime(at){const state=look._uiTime;if(!state)return;const day=S.JstCal.startOfDay(at);if(day!==aim.dayMs){look._uiRequestedTime={day,at,context:timeContext()};el('aimDate').value=new Date(day+32400000).toISOString().slice(0,10);aimApply({recenter:false});}}
+ function commitPreviewTime(at){const state=look._uiTime;if(!state)return;const day=S.JstCal.startOfDay(at);if(day!==aim.dayMs){look._uiRequestedTime={day,at,context:timeContext()};el('aimDate').value=AstroNotes.Jst.date(day);aimApply({recenter:false});}}
  const previewTimeline=AstroNotesScrollTimeline.mount({root:footerTimeline,getAt:()=>look._uiTime?.current,getMode:()=>scrubMode,enabled:()=>legacyTimelineVisible()&&!footerRange.disabled,getObserver:()=>look._lookSpec?.obs,sun:(at,o)=>AstroNotesAstro.sun(at,o),onChange:at=>{look._uiTime?.set(at);
  },onBlend:b=>look._uiTime?.blend(b),onSettle:at=>{commitPreviewTime(at);update();},format:(at,m)=>m==='date'?new Date(at+32400000).toISOString().slice(5,10).replace('-','/'):S.JstCal.hhmm(at).padStart(5,'0'),describe:at=>ToolDateTimeBar.label(at)+' '+S.JstCal.hhmm(at).padStart(5,'0')});
  ToolDateTimeBar.decorate({footer,row:dateRow,date:el('aimCalendarOpen'),time:el('previewTime'),prev:el('aimPrev'),next:el('aimNext'),more:timeMore,track:footerTrack,now:at=>{const state=look._uiTime;if(!state)return;if(S.JstCal.startOfDay(at)===state.day){look._uiAllDay=true;state.window();
@@ -288,7 +284,7 @@ document.getElementById('skyMapBody').hidden=true;   // 地図の欄の CSS が 
 
 // E171: these histories stay in this browser; favorites keep their existing account sync.
 const recentHistory=(()=>{
- const history=AstroNotesHistory.create({read:store.get,write:store.set,scope:()=>auth?.loginId||'guest',validatePlan:p=>{try{return p?.kind==='aim'?AstroNotesPlan.decode(AstroNotesPlan.encode(p)):null;}catch{return null;}}});
+ const history=AstroNotesHistory.create({read:store.get,write:store.set,scope:()=>auth?.loginId||'guest',validatePlan:AstroNotesPlan.roundTripAim});
  // 2026-10-21 ユーザー「お気に入り・履歴・候補地点はタブにして切り替え。現在地と地図は入力欄の中にGPSマークと地図マークのボタン」
  const sheet=$('placeSheet'),content=sheet.querySelector('.sheet-body'),nav=document.createElement('div');nav.className='forecast-tabs place-tabs';nav.setAttribute('role','tablist');nav.setAttribute('aria-label','地点の選び方');
  const historyPanel=document.createElement('section'),favPanel=document.createElement('section'),candidatePanel=document.createElement('section');historyPanel.id='recentPanel';favPanel.id='recentFavorites';candidatePanel.id='recentCandidates';

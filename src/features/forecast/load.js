@@ -11,7 +11,7 @@ let predictionLoadSeq = -1;
 let extraSeq = AstroNotesLibrary.gate();            // 地点を切り替えたときに、遅れて来た結果を捨てる
 // ---------------------------------------------------------------- 読み込み
 let predictionDirty = true, activePredictionKey = null, acceptedPrediction = null;
-const predictionKeyFor = p => JSON.stringify([p.latitude,p.longitude,p.elevation??null,p.eyeHeightAGL??1.5,p.terrain??null]);
+const predictionKeyFor = p => AstroNotesSavedRounds.key(p);
 const predictionNeeded = () => { const r = routeFromHash(); return !r || !!r.id; };
 function renderPredictionProgress(progress,seq){
  if(!loadSeq.current(seq)||!predictionNeeded())return;

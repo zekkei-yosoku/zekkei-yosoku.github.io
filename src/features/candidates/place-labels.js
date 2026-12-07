@@ -5,7 +5,7 @@ const cache=new WeakMap(),rad=Math.PI/180;
 const Geo=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 const point=Geo.isLatLon;
 const within=Geo.inBox;
-function inside(r,p){let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p.latitude)!==(r[j][1]>p.latitude)&&p.longitude<(r[j][0]-r[i][0])*(p.latitude-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;return yes;}
+const inside=(r,p)=>Geo.insideRing(r,p.longitude,p.latitude);
 function edgeDistance(r,p){const k=Math.cos(p.latitude*rad);let distance=Infinity;for(let i=1;i<r.length;i++){const a=r[i-1],b=r[i],x=(b[0]-a[0])*k,y=b[1]-a[1],u=Math.max(0,Math.min(1,((p.longitude-a[0])*k*x+(p.latitude-a[1])*y)/(x*x+y*y||1)));
 distance=Math.min(distance,Math.hypot((p.longitude-a[0])*k-u*x,p.latitude-a[1]-u*y)*111195);}return distance;}
 function prepared(data,kind){

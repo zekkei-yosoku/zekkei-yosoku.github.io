@@ -2,6 +2,7 @@
 (function(global){
  'use strict';
  const DAY=86400000,TTL=30*60000,IDS=['sunset','sunrise','starrySky','seaOfClouds','cityCloudSea','rainbow','rime','diamondDust'];
+ // 予測を保持する地点の鍵。端末の予測（forecast/load.js）も同じ鍵を使う。
  const key=p=>JSON.stringify([p.latitude,p.longitude,p.elevation??null,p.eyeHeightAGL??1.5,p.terrain??null]);
  function distance(a,b){const r=Math.PI/180,h=Math.sin((b.latitude-a.latitude)*r/2)**2+Math.cos(a.latitude*r)*Math.cos(b.latitude*r)*Math.sin((b.longitude-a.longitude)*r/2)**2;return 12742*Math.asin(Math.min(1,Math.sqrt(h)));}
  const point=(globalThis.AstroNotes||(typeof require!=='undefined'?require('./astronotes-core.js'):null)).Geo.isLatLon;
@@ -52,7 +53,7 @@
   }
   return {state,ensure};
  }
- global.AstroNotesSavedRounds={createClient,validate};
+ global.AstroNotesSavedRounds={createClient,validate,key};
  if(typeof module!=='undefined'&&module.exports)module.exports=global.AstroNotesSavedRounds;
 })(globalThis);
 

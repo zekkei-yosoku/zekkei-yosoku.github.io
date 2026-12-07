@@ -18,6 +18,7 @@
  */
 (function (global) {
   "use strict";
+  const Core = (global.AstroNotes || (typeof require !== "undefined" ? require("./astronotes-core.js") : null));
 
   const A = global.AstroNotesAstro || (typeof require !== "undefined" ? require("./astronotes-astro.js") : null);
   const RT = global.AstroNotesRoutes || (typeof require !== "undefined" ? require("./astronotes-routes.js") : null);
@@ -81,7 +82,7 @@
       for (let k = 0; k < 4; k++) {
         q = RT.destination(p.latitude, p.longitude, back, d);
         const seen = bearing(q.latitude, q.longitude, p.latitude, p.longitude);
-        const miss = ((moon.azimuth - seen + 540) % 360) - 180;
+        const miss = Core.Geo.angleDiff(moon.azimuth, seen);
         if (Math.abs(miss) < 1e-6) break;
         back = (back + miss + 360) % 360;
       }
@@ -233,7 +234,7 @@
 
   /// その点のまわりの空を平面に開いた座標（度）。方位の折り返しを跨いでも正しい
   function skyXY(az, alt, az0, alt0) {
-    const dAz = ((az - az0 + 540) % 360) - 180;
+    const dAz = Core.Geo.angleDiff(az, az0);
     return [dAz * Math.cos(alt0 * DEG), alt - alt0];
   }
 
@@ -303,7 +304,7 @@
           path: path.id, kind: path.kind, runway: path.runway,
           planeKm, alongKm, altitudeM: p.altitudeM + hit.v * (q.altitudeM - p.altitudeM), sepDeg: 0,
           moonAlt: m0.altitude + hit.u * (m1.altitude - m0.altitude),
-          moonAz: (m0.azimuth + hit.u * (((m1.azimuth - m0.azimuth + 540) % 360) - 180) + 360) % 360,
+          moonAz: (m0.azimuth + hit.u * Core.Geo.angleDiff(m1.azimuth, m0.azimuth) + 360) % 360,
           illuminated: m0.illuminated, diskMin, windowMin,
         });
       }
@@ -440,14 +441,13 @@
   // The map APIs below are pure. Terrain reads, cancellation, UI lifetime and
   // operation selection belong to the caller. groundM is never inferred from a
   // missing value. Every comparison uses the same absolute observer height.
-  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const { dot: dot3, cross: cross3 } = Core.Vec3;
   const length3 = v => Math.hypot(...v);
-  const wrap180 = d => ((d + 540) % 360 + 360) % 360 - 180;
+  const wrap180 = d => Core.Geo.angleDiff(d % 360, 0);
   const directionVector = (az, alt) => [Math.cos(alt * DEG) * Math.sin(az * DEG), Math.cos(alt * DEG) * Math.cos(az * DEG), Math.sin(alt * DEG)];
   const earthVector = p => [Math.cos(p.latitude * DEG) * Math.cos(p.longitude * DEG), Math.cos(p.latitude * DEG) * Math.sin(p.longitude * DEG), Math.sin(p.latitude * DEG)];
   const vectorSeparation = (a, b) => Math.atan2(length3(cross3(a, b)), dot3(a, b)) / DEG;
-  const validPosition = (global.AstroNotes || (typeof require !== "undefined" ? require("./astronotes-core.js") : null)).Geo.isLatLon;
+  const validPosition = Core.Geo.isLatLon;
 
   function mapObserver(input, defaultEye = 1.5) {
     if (!validPosition(input)) return { status: "invalid-observer" };

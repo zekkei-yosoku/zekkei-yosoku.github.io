@@ -255,8 +255,7 @@ function shotHeightNote(s) {
   const chosen = place.eyeHeightAGL ?? 1.5;
   // 20m は「5階建ての屋上」と「地面」を分ける線。写真の標高の誤差より十分大きい
   if (Math.abs(agl - chosen) < 20) return "";
-  const near = AstroNotesTerrain.EYE_HEIGHT_PRESETS
-    .reduce((a, b) => (Math.abs(b.m - agl) < Math.abs(a.m - agl) ? b : a));
+  const near = AstroNotes.nearestBy(AstroNotesTerrain.EYE_HEIGHT_PRESETS, agl, p => p.m);
   return `<div class="tiny shot-note">写真は<strong>地上 ${Math.round(agl)}m</strong>で撮られています`
     + `（いまの設定は「${esc(AstroNotesTerrain.EYE_HEIGHT_PRESETS.find((x) => x.m === chosen)?.label
         ?? chosen + "m")}」）。`

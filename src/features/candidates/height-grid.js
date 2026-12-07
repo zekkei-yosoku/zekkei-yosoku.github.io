@@ -14,10 +14,9 @@ function decode(bytes){
  for(let r=0;r<ROWS;r++){let v=0;for(let c=0;c<COLS;c++){const i=r*COLS+c;v=(v+(bytes[i]|bytes[n+i]<<8))&65535;out[i]=v;}}
  return out;
 }
-function destination(lat,lon,az,m){const d=m/R,a=lat*RAD,t=az*RAD,b=Math.asin(Math.sin(a)*Math.cos(d)+Math.cos(a)*Math.sin(d)*Math.cos(t));return {latitude:b/RAD,longitude:lon+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(a),Math.cos(d)-Math.sin(a)*Math.sin(b))/RAD};}
-function bearingM(a,b){const p=a.latitude*RAD,q=b.latitude*RAD,dl=(b.longitude-a.longitude)*RAD;
- const az=(Math.atan2(Math.sin(dl)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(dl))/RAD+360)%360;
- const h=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(dl/2)**2;return {azimuth:az,m:2*R*Math.asin(Math.min(1,Math.sqrt(h)))};}
+// 近すぎるセル（NEAR_M 未満）と対象自身のセルを飛ばして読む。
+const farCells=(own,read)=>(gx,gy,a,z)=>{if(z>=NEAR_M&&!own?.has(gx+','+gy))read(gx,gy,a,z);};
+const {destinationM:destination,bearingM}=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 // Height above the sea-level sphere along the ray, as model-evaluator.js traces it: eye + b d + d^2/(2 R k).
 function profile(observer,ray){
  const eye=observer.elevation+(observer.eyeM??1.5),c=1/(2*R*(ray.refractionK||1)),D=ray.maxM;
@@ -45,7 +44,7 @@ function walkGrid(x0,y0,x1,y1,d0,d1,visit){
  }
  return true;
 }
-const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+const sha=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Digest.sha256Hex;
 function endpointKey(observer,ray){
  const endpoint=ray.endpoint;
  if(!endpoint||typeof ray.targetKey!=='string'||!ray.targetKey)return null;
@@ -190,7 +189,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
  function collectMeshes(observer,azimuth,maxM,needed,own,ownMeshes,endpoint=null){
   const remember=(code,a)=>{if(a<(needed.get(code)??Infinity))needed.set(code,a);};
   const fine=meshReader((code,_,a)=>remember(code,a));
-  const visit=(gx,gy,a,z)=>{if(z>=NEAR_M&&!own?.has(gx+','+gy))fine(gx,gy,a,z);};
+  const visit=farCells(own,fine);
   const chord=[],onEdge=value=>Math.abs(value-Math.round(value))<1e-10;
   for(const {from,to,d,end} of sightline(observer,azimuth,maxM,endpoint)){
    const x0=from.longitude*LON/COLS,y0=from.latitude*LAT/ROWS,x1=to.longitude*LON/COLS,y1=to.latitude*LAT/ROWS;
@@ -601,7 +600,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
      const peak=h<0?Math.max(lo,Math.min(z,Math.sqrt(-h/c))):lo;
      angle=Math.max(angle,Math.atan(slope(peak))/RAD);
     });
-    const visit=(gx,gy,a,z)=>{if(z>=NEAR_M&&!own?.has(gx+','+gy))roof(gx,gy,a,z);};
+    const visit=farCells(own,roof);
     for(const {from,to,d,end} of sightline(observer,azimuth,range)){
      cells(from,to,d,end,visit);
      if(now()>=deadline){await yieldWalk();requireCurrent(isCurrent);deadline=now()+6;}

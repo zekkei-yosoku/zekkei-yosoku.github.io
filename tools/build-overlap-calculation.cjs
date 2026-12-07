@@ -4,6 +4,8 @@
 // server's verified engine byte for byte when built from the same trial sources.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
+// 計算本体にそのまま入るライブラリ（astronotes-core.js は入らない）。tools/reuse-scan.mjs も使う。
+const LIBRARIES=['astro','refraction','atmosphere','bodies','terrain','tower-models','city-models','align','shooting','library','access'].map(n=>'astronotes-'+n+'.js');
 function buildBundle(webRoot,trialDir=path.join(webRoot,'trial')){
  const root=fs.realpathSync(webRoot),trial=fs.realpathSync(trialDir);
  const {parse,scan}=require(path.join(root,'tools/module-scan.cjs'));
@@ -20,7 +22,7 @@ function buildBundle(webRoot,trialDir=path.join(webRoot,'trial')){
   if(node.type==='VariableDeclaration')for(const d of node.declarations)if(d.id.type==='Identifier')entries.set(d.id.name,{name:d.id.name,source,start:d.start,code:node.kind+' '+src.slice(d.start,d.end)+';'});
  }}
  collect(index,iAst.body,'index.html');collect(myplaces,scopes[0].expression.callee.body.body,'astronotes-myplaces.js');
- const libraries=['astro','refraction','atmosphere','bodies','terrain','tower-models','city-models','align','shooting','library','access'].map(n=>'astronotes-'+n+'.js');
+ const libraries=LIBRARIES;
  const globals=new Set(['Array','ArrayBuffer','Boolean','Date','Error','Float64Array','Int8Array','Int16Array','Int32Array','Uint16Array','Uint32Array','Float32Array','Infinity','JSON','Map','Math','MessageChannel','NaN','Number','Object','Promise','RangeError','Set','String','WeakMap','Uint8Array','clearInterval','clearTimeout','document','globalThis','performance','setInterval','setTimeout','structuredClone','undefined','encodeURIComponent','parseFloat','parseInt','crypto']);
  const environment=new Set(['auth','accessState','version','aimAirSettings','favorites','store','toolAllowed','AstroNotesAssets','sheetState','aim','S','aimCustomTarget']);
  for(const n of ['Astro','Refraction','Atmosphere','Bodies','Terrain','TowerModels','CityModels','Align','Shooting','Library','Access'])globals.add('AstroNotes'+n);
@@ -50,5 +52,5 @@ function buildBundle(webRoot,trialDir=path.join(webRoot,'trial')){
  const manifest={schema:'astronotes.overlap.bundle.v1',version:read('app-version.txt').trim(),files:Object.fromEntries(libraries.map(n=>[n,hash(read(n))])),extraction:extracted.map(({name,source,start,code})=>({name,source,start,sha256:hash(code)})),adapterHash:hash(adapter),sha256:hash(final)};
  return {source:final,manifest};
 }
-module.exports={buildBundle};
+module.exports={buildBundle,LIBRARIES};
 if(require.main===module){const web=process.argv[2],out=process.argv[3],trialDir=process.argv[4];if(!web||!out)throw Error('Usage: build-overlap-calculation.cjs WEB_ROOT OUTPUT_DIRECTORY [TRIAL_DIRECTORY]');const bundle=buildBundle(web,trialDir);fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'calculation.js'),bundle.source);fs.writeFileSync(path.join(out,'manifest.json'),JSON.stringify(bundle.manifest,null,2)+'\n');console.log(JSON.stringify({built:true,version:bundle.manifest.version,sha256:bundle.manifest.sha256,functions:bundle.manifest.extraction.length}));}

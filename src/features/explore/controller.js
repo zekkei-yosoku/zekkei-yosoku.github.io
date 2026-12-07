@@ -842,7 +842,7 @@ tabs.onkeydown=e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))r
 function project(s){
  aim.target=aimWithHeights(s.target);aim.body=s.body;aim.from=aimSavedFrom(s.observer);aim.dayMs=AstroNotesSkyMap.dayStart(s.at);aim.partId=s.partId;aim.limb=s.limb;aim.matchMode=s.matchMode||'overlap';
  aim.candPick=null;aim.wantSpot=null;aim.spot=null;aim.plannerTransfer=null;clearAimAirCompare();
- $('aimDate').value=new Date(s.at+32400000).toISOString().slice(0,10);$('aimBody').value=s.body;
+ $('aimDate').value=AstroNotes.Jst.date(s.at);$('aimBody').value=s.body;
 }
 function reserveScene(){const h=scene.getBoundingClientRect().height;if(h>0)scene.style.minHeight=h+'px';}
 function message(text){status.textContent=text;status.hidden=!text;retry.hidden=!text.includes('再試行');}
@@ -878,7 +878,7 @@ async function paint(force=false,timeOnly=false){
   if(await look._uiTime.updateDay(s.at,current)){
    if(!current())return;
    const latest=snapshot();
-   aim.dayMs=AstroNotesSkyMap.dayStart(latest.at);$('aimDate').value=new Date(latest.at+32400000).toISOString().slice(0,10);
+   aim.dayMs=AstroNotesSkyMap.dayStart(latest.at);$('aimDate').value=AstroNotes.Jst.date(latest.at);
    clearAimAirCompare();
    if(Math.abs(look._lookAt-latest.at)>.5)look._uiTime.set(latest.at);
    plan.commit(key,latest);message('');aimAirEnsure(aim.from,aim.dayMs);

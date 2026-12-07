@@ -451,8 +451,8 @@ function openAim(preset) {
       $("aimPickTarget").disabled = false;
       await aimSetCustomTarget({ name: n.name, subtitle: n.subtitle ?? n.area, latitude: c.latitude, longitude: c.longitude, fromMap: true }, { keepMap: true });
     };
-    $("aimPrev").onclick = () => { aim.dayMs -= 86400000; $("aimDate").value = new Date(aim.dayMs + 9 * 3600000).toISOString().slice(0, 10); aimApply(); };
-    $("aimNext").onclick = () => { aim.dayMs += 86400000; $("aimDate").value = new Date(aim.dayMs + 9 * 3600000).toISOString().slice(0, 10); aimApply(); };
+    $("aimPrev").onclick = () => { aim.dayMs -= 86400000; $("aimDate").value = AstroNotes.Jst.date(aim.dayMs); aimApply(); };
+    $("aimNext").onclick = () => { aim.dayMs += 86400000; $("aimDate").value = AstroNotes.Jst.date(aim.dayMs); aimApply(); };
     // 地図の中心を観測地点にする（検索と同じ観測地点。アプリ全体の地点は変えない）
     $("aimPick").onclick = async () => {
       const c = AimMap.center();
@@ -469,7 +469,7 @@ function openAim(preset) {
     aim.target = AstroNotesAlign.targetById("fuji");
     aimFillParts();
   }
-  if (!$("aimDate").value) $("aimDate").value = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  if (!$("aimDate").value) $("aimDate").value = AstroNotes.Jst.date(Date.now());
   // メニューから来たときは、目標と天体を先に入れる
   const pre = preset && AIM_PRESETS[preset];
   // 許可はログインで変わるので、開くたびに目標の一覧を作り直す（選んでいたものは残る）

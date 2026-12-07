@@ -15,11 +15,11 @@ const fixture={tleText:read('fixtures/iss-20260929.tle'),index:JSON.parse(read('
    page.on('pageerror',error=>errors.push(error.message));
    await context.route('**/*',route=>{
     const url=new URL(route.request().url());if(url.origin!==base.origin){external++;return route.abort();}
-    if(url.pathname.endsWith('/iss-cooperative-fixture.html'))return route.fulfill({contentType:'text/html',body:'<!doctype html><title>ISS scheduling fixture</title>'});
+    if(url.pathname.endsWith('/iss-cooperative-fixture.html'))return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><title>ISS scheduling fixture</title>'});
     return route.continue();
    });
    await page.goto(new URL('iss-cooperative-fixture.html',base).href);
-   for(const file of ['astronotes-astro.js','astronotes-iss.js'])await page.addScriptTag({url:new URL(file,base).href});
+   for(const file of ['astronotes-core.js','astronotes-astro.js','astronotes-iss.js'])await page.addScriptTag({url:new URL(file,base).href});
    const result=await page.evaluate(async({base,fixture})=>{
     const io=await import(new URL('vendor/satellite/io.js',base)),pr=await import(new URL('vendor/satellite/propagation.js',base)),tr=await import(new URL('vendor/satellite/transforms.js',base));
     const sat={twoline2satrec:io.twoline2satrec,propagate:pr.propagate,gstime:pr.gstime,eciToEcf:tr.eciToEcf,ecfToLookAngles:tr.ecfToLookAngles},I=AstroNotesISS;

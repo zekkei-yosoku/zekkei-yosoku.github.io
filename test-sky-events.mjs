@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const require=createRequire(import.meta.url),engine=require('./vendor/astronomy-engine-2.1.19.min.js');
 const DAY=86400000,MIN=60000,point={latitude:35.68,longitude:139.76,elevation:0};
 const fromMs=Date.parse('2026-12-01T00:00:00+09:00'),toMs=fromMs+31*DAY;
-const files=['astronotes-home-time.js','astronotes-astro.js','astronotes-bodies.js','astronotes-lunar-names.js','experiments/moon-map/astronotes-almanac-dashboard.js'];
+const files=['astronotes-core.js','astronotes-home-time.js','astronotes-astro.js','astronotes-bodies.js','astronotes-lunar-names.js','experiments/moon-map/astronotes-almanac-dashboard.js'];
 const code=files.map(file=>readFileSync(new URL(file,import.meta.url),'utf8'));
 function context(){const c={Date,performance,setTimeout,Astronomy:engine};vm.createContext(c);for(const src of code)vm.runInContext(src,c);return c;}
 function run(c,more={}){return c.AstroNotesAlmanacDashboard.skyEvents({point,fromMs,toMs,kinds:['moon','planet','meteor'],...more});}

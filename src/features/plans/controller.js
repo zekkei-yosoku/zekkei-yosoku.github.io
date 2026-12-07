@@ -38,7 +38,7 @@ function planSnapshot(button) {
     }
   } else if(kind==='skymap') {
     const p=SkyMapUI.shareState(),t=p.target,at=p.at,observer={...p.observer,elevation:p.observer.groundManualM??p.ground??0},eyeM=p.eyeM;
-    const target={id:t.id,name:t.name,latitude:t.latitude,longitude:t.longitude,groundM:t.groundM??(t.id==='fuji'?3776:0),parts:t.parts.map(x=>({id:x.id,name:x.name,m:x.m,...(Number.isFinite(x.latitude)&&Number.isFinite(x.longitude)?{latitude:x.latitude,longitude:x.longitude}:{})}))};if(t.kind)target.kind=t.kind;if(Number.isFinite(t.widthM))target.widthM=t.widthM;
+    const target=AstroNotesPlan.sharedTarget(t);
     payload={v:1,kind:'aim',o:AstroNotesPlan.compactPoint(observer,eyeM),at,t:target,body:p.body,part:p.partId??t.parts[0].id,limb:p.limb,matchMode:p.matchMode||'overlap',air:aimAirSettings.mode,l:globalThis.TrialExplore?.active()?globalThis.TrialExplore.camera().l:{on:true,mode:'manual',focal:50,
     sensor:'full',portrait:false,grid:'none'},pan:globalThis.TrialExplore?.active()?globalThis.TrialExplore.camera().pan:[0,0]};
     const camera=globalThis.TrialExplore?.active()?globalThis.TrialExplore.camera():null;if(camera?.timelapse)payload.timelapse={...camera.timelapse};
@@ -56,8 +56,7 @@ function planSnapshot(button) {
     if(host._pick?.busy||host._pick?.ghost||host._lensGesture?.points.size)throw new Error('図から指を離してから開いてください。');
     const t=aim.target,at=host._lookAt,observer={...(globalThis.TrialExplore?.active()?SkyMapUI.selectionState()?.observer:aimFromPoint()),...spec.obs,name:host._planObserverName || aimFromPoint()?.name || '撮影地点'};
     const part=AstroNotesAlign.partOf(t,aim.partId),focal=+host.querySelector('[data-lens-focal]').value;
-    const target={id:t.id,name:t.name,latitude:t.latitude,longitude:t.longitude,groundM:t.groundM ?? (t.id==='fuji'?3776:0),parts:t.parts.map(p=>({id:p.id,name:p.name,m:p.m,...(Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)?{latitude:p.latitude,longitude:p.longitude}:{})}))};
-    if(t.kind)target.kind=t.kind;if(Number.isFinite(t.widthM))target.widthM=t.widthM;
+    const target=AstroNotesPlan.sharedTarget(t);
     payload={v:1,kind:'aim',o:AstroNotesPlan.compactPoint(observer,spec.eyeM),at,t:target,body:aim.body,part:globalThis.TrialExplore?.active()?(aim.partId??t.parts[0].id):aim.partId,limb:aim.limb,matchMode:aim.matchMode||'limb',
       air:aimAirSettings.mode,l:{...aimLens,focal},pan:[...(host._lensOffset || [0,0])],...(AstroNotesTimelapse.settings(host._timelapseConfig)?{timelapse:{...host._timelapseConfig}}:{})};
     const scene=document.createElement('canvas');scene.width=cv.width;scene.height=cv.height;
@@ -117,14 +116,14 @@ function restoreSharedPlan(recent = null, options = {}) {
   aimAirSettings.mode=p.air;resetAimAirLoad();aimCal.seq.cancel();aimCal.cache.clear();aim.spotCache=null;aimRidgeCache.clear();
   AstroNotesAtmosphere.configure(p.air,aimAirSettings);if(options.persist!==false)store.set('sorami.aimAir',aimAirSettings);aimAirSync();
   if(arguments.length&&options.persist!==false){store.set('sorami.aimFrom',aim.from);store.set('sorami.lens',aimLens);}
-  $('aimDate').value=new Date(p.at+32400000).toISOString().slice(0,10);
+  $('aimDate').value=AstroNotes.Jst.date(p.at);
   aim.pendingPlan=p;globalThis.AstroNotesTrialOverlap?.restore?.(p);
 }
 // NOTEBOOK の予定（2026-10-20）。値は履歴の「重ねる条件」と同じ形。アカウントごとに分けて保存し、ログイン中は RecordSync でサーバーと同期する
 let scheduleStore=null,notebookTab='points';
 const notebookTabs={points:'notebookPointsTab',targets:'notebookTargetsTab',opportunities:'notebookOpportunitiesTab',plans:'notebookPlansTab'};
 const notebookOrder=Object.keys(notebookTabs);
-const schedule=()=>scheduleStore||(scheduleStore=AstroNotesSchedule.create({read:store.get,write:store.set,scope:()=>auth?.loginId||'guest',validate:p=>{try{return p?.kind==='aim'?AstroNotesPlan.decode(AstroNotesPlan.encode(p)):null;}catch{return null;}}}));
+const schedule=()=>scheduleStore||(scheduleStore=AstroNotesSchedule.create({read:store.get,write:store.set,scope:()=>auth?.loginId||'guest',validate:AstroNotesPlan.roundTripAim}));
 function setNotebookTab(tab,focus=false){
   notebookTab=Object.hasOwn(notebookTabs,tab)?tab:'points';
   $('recordsView').dataset.tab=notebookTab;
@@ -146,7 +145,7 @@ function renderNotebook(){
   const host=$('scheduleHub');if(!host)return;host.replaceChildren();
   if(!auth?.token||!toolAllowed('records'))return;
   const now=Date.now(),rows=schedule().list(),soon=rows.filter(r=>r.end>=now-86400000),past=rows.filter(r=>r.end<now-86400000).reverse();
-  const day=ms=>Math.floor((ms+32400000)/86400000);
+  const day=AstroNotes.Jst.dayIndex;
   const row=(r,isPast)=>{
     const v=r.value,line=document.createElement('div');line.className='history-row schedule-row';
     const b=document.createElement('button');b.type='button';b.className='list-item';

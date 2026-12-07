@@ -14,11 +14,7 @@ const MAX_M=50000,UNKNOWN=255,RAYS=Math.round(SECTOR_DEG/STEP_DEG),BIN=5;
 const TREE_RANGE_M=5000,TREE_END_M=300;
 // A saved or shipped map is used only with the same reading of the data; bump when the walk or its rules change.
 const VERSION='vm2-near30-crown2-tree5k-bin25-sea0';
-function destination(lat,lon,az,m){const d=m/R,a=lat*RAD,t=az*RAD,b=Math.asin(Math.sin(a)*Math.cos(d)+Math.cos(a)*Math.sin(d)*Math.cos(t));
- return {latitude:b/RAD,longitude:lon+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(a),Math.cos(d)-Math.sin(a)*Math.sin(b))/RAD};}
-function bearingM(a,b){const p=a.latitude*RAD,q=b.latitude*RAD,dl=(b.longitude-a.longitude)*RAD;
- const az=(Math.atan2(Math.sin(dl)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(dl))/RAD+360)%360;
- const h=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(dl/2)**2;return {azimuth:az,m:2*R*Math.asin(Math.min(1,Math.sqrt(h)))};}
+const {destinationM:destination,bearingM}=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 // The levels tested, top first: the target's named parts and every fifth of its height above its ground.
 function levelsFor(target){
  const ground=Number.isFinite(target?.groundM)?target.groundM:0,named=(target?.parts||[]).filter(p=>Number.isFinite(p.m)&&p.m>ground+5).map(p=>({m:p.m,name:p.name||p.id||null}));

@@ -16,7 +16,7 @@ const date=T.date,time=T.time,num=v=>Number.isFinite(v)?v.toFixed(1):'—',NAMES
 const bodyTabs=()=>[['sun','太陽','☀'],['moon','月','☾'],...(/\/trial\//.test(g.location?.pathname||'')?[['venus','金星','♀\uFE0E']]:[])];
 // 金星の輝いている側の向き。見ている方向の真上から時計回りの角度
 function limbAngle(body,sun){const rad=Math.PI/180,vec=s=>{const a=s.geometricAltitude*rad,z=s.azimuth*rad;return[Math.cos(a)*Math.sin(z),Math.cos(a)*Math.cos(z),Math.sin(a)];
-},f=vec(body),l=vec(sun),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],up=[-f[2]*f[0],-f[2]*f[1],1-f[2]*f[2]],right=[f[1]*up[2]-f[2]*up[1],f[2]*up[0]-f[0]*up[2],f[0]*up[1]-f[1]*up[0]];return Math.atan2(dot(l,right),dot(l,up));}
+},f=vec(body),l=vec(sun),{dot,cross}=AstroNotes.Vec3,up=[-f[2]*f[0],-f[2]*f[1],1-f[2]*f[2]],right=cross(f,up);return Math.atan2(dot(l,right),dot(l,up));}
 function venusState(at,o,astro){const s=g.AstroNotesBodies.state('venus',at,o,{refraction:false}),light=g.AstroNotesBodies.light('venus',at),state={azimuth:s.azimuth,geometricAltitude:s.altitude,illuminatedFraction:light.fraction,magnitude:light.magnitude,distanceAU:s.distanceAU,
 diameterArcsec:s.angularRadius*7200,elongation:light.elongation,visibility:light.visibility};return {...state,limb:limbAngle(state,astro.sun(at,o))};}
 const stateOf=(body,at,o,astro)=>body==='venus'?venusState(at,o,astro):astro[body](at,o);

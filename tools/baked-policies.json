@@ -1,0 +1,63 @@
+{
+ "record-alignment-policy": [
+  "createRecordAlignmentPolicy"
+ ],
+ "record-height-policy": [
+  "createRecordHeightPolicy"
+ ],
+ "record-height-preference": [
+  "preferRecordHeight"
+ ],
+ "record-height-scan": [
+  "scanRecordHeights"
+ ],
+ "record-opportunity-scan": [
+  "createOpportunityScan"
+ ],
+ "record-search-cache": [
+  "createRecordSearchCache"
+ ],
+ "record-sort-policy": [
+  "createRecordSort"
+ ],
+ "record-transfer-policy": [
+  "createRecordTransfer"
+ ],
+ "server-opportunity-preferences": [
+  "createServerOpportunityPreferences",
+  "geometricOpportunitySettings"
+ ],
+ "server-opportunity-scan": [
+  "createServerOpportunityScan"
+ ],
+ "overlap-scope-policy": [
+  "createOverlapPolicy"
+ ],
+ "native-ground-point": [
+  "createNativeGroundPoint"
+ ],
+ "exact-polygon-distance": [
+  "exactScaledPolygonDistance",
+  "prepareExactPolygonDistance"
+ ],
+ "exact-time-memo": [
+  "createExactTimeMemo"
+ ],
+ "preview-path-runs": [
+  "nearestPathRun",
+  "visibleDayRuns"
+ ],
+ "exact-terrain-batch": [
+  "createExactTerrainBatch"
+ ],
+ "indexed-search-ridge": [
+  "createIndexedSearchRidge"
+ ],
+ "resident-ridge-index": [
+  "createResidentHeightIndex"
+ ],
+ "ridge-fan-bounds": [
+  "createMetricFanBounds",
+  "ridgeZoomRange"
+ ]
+}

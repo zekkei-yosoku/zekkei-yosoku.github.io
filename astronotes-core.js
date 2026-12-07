@@ -20,7 +20,7 @@
   function setTimezoneOffset(seconds) {
     if (typeof seconds === "number" && Number.isFinite(seconds)) tzOffset = seconds * 1000;
   }
-  const DEG = Math.PI / 180;
+  const DEG = Math.PI / 180, EARTH_RADIUS_M = 6371008.8;
 
   // ---------------------------------------------------------------- Geo
   const Geo = {
@@ -41,6 +41,31 @@
       const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
       return 2 * Geo.earthRadiusKm * Math.asin(Math.min(1, Math.sqrt(h)));
     },
+    // 距離をメートルで渡す destination。経度は丸めない。候補探索の部品が使う（式を変えると保存済みの見通し地図と合わなくなる）。
+    destinationM(lat, lon, az, m) {
+      const d = m / EARTH_RADIUS_M, a = lat * DEG, t = az * DEG, b = Math.asin(Math.sin(a) * Math.cos(d) + Math.cos(a) * Math.sin(d) * Math.cos(t));
+      return { latitude: b / DEG, longitude: lon + Math.atan2(Math.sin(t) * Math.sin(d) * Math.cos(a), Math.cos(d) - Math.sin(a) * Math.sin(b)) / DEG };
+    },
+    // a から b への方位（度、0〜360）と距離（m）。
+    bearingM(a, b) {
+      const p = a.latitude * DEG, q = b.latitude * DEG, dl = (b.longitude - a.longitude) * DEG;
+      const az = (Math.atan2(Math.sin(dl) * Math.cos(q), Math.cos(p) * Math.sin(q) - Math.sin(p) * Math.cos(q) * Math.cos(dl)) / DEG + 360) % 360;
+      const h = Math.sin((q - p) / 2) ** 2 + Math.cos(p) * Math.cos(q) * Math.sin(dl / 2) ** 2;
+      return { azimuth: az, m: 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h))) };
+    },
+    // 仰角 alpha（ラジアン）で目の高さ eye から出た視線の、距離 d での高さ。地球の半径は大気差込みの effectiveR。地面へ戻らなければ Infinity。
+    sightHeight(effectiveR, eye, alpha) {
+      return (d) => { const t = d / effectiveR, den = Math.cos(t) - Math.tan(alpha) * Math.sin(t); return den > 0 ? (effectiveR + eye) / den - effectiveR : Infinity; };
+    },
+    // 地点 p が環 ring（[経度, 緯度]）の辺から limitM 未満か。k は経度1度の縮み（cos 緯度）。距離は1度=111195m の近似。
+    nearRingEdge(ring, p, k, limitM) {
+      return ring.some((a, i) => { const b = ring[(i + 1) % ring.length], dx = (b[0] - a[0]) * k, dy = b[1] - a[1], u = Math.max(0, Math.min(1, ((p.longitude - a[0]) * k * dx + (p.latitude - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot((p.longitude - a[0]) * k - u * dx, p.latitude - a[1] - u * dy) * 111195 < limitM; });
+    },
+    // 点 (x, y) が環 [[x, y], ...]（閉じていなくてよい）の内側か。経度緯度なら x=経度・y=緯度。
+    insideRing(ring, x, y) {
+      let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if ((ring[i][1] > y) !== (ring[j][1] > y) && x < (ring[j][0] - ring[i][0]) * (y - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]) on = !on; return on;
+    },
     // 方位の差を -180〜180 で返す（a が b より時計回りなら正）。
     angleDiff(a, b) { return ((a - b + 540) % 360) - 180; },
     // 緯度経度が数として入っているか（範囲は見ない）。
@@ -60,9 +85,21 @@
 
   // 地点の時差（Cal）ではなく、常に日本時間で日を区切る計算。画面ごとに +9時間の式を書かず、ここを使う。
   const JST_MS = 9 * 3600000, DAY_MS = 86400000;
+  // 並んだ数 list のうち value に最も近い位置と差。空なら index -1・差 Infinity。最初に見つかった最小を返す。
+  function nearestIndex(list, value) { let index = -1, delta = Infinity; list.forEach((x, i) => { const d = Math.abs(x - value); if (d < delta) { delta = d; index = i; } }); return { index, delta }; }
+  // list の要素のうち key(要素) が value に最も近いもの（同じ近さなら先のもの）。
+  const nearestBy = (list, value, key) => list.reduce((a, b) => (Math.abs(key(b) - value) < Math.abs(key(a) - value) ? b : a));
+  // 3次元ベクトル。
+  const Vec3 = Object.freeze({ dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] });
+
+  // バイト列の SHA-256 を16進文字列で返す（同梱データの版の照合に使う）。
+  const Digest = Object.freeze({ async sha256Hex(bytes) { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), v => v.toString(16).padStart(2, '0')).join(''); } });
+
   const Jst = Object.freeze({
     dayStart(ms) { return Math.floor((ms + JST_MS) / DAY_MS) * DAY_MS - JST_MS; },
     date(ms) { return new Date(ms + JST_MS).toISOString().slice(0, 10); },
+    // 日本時間の日の通し番号（1970-01-01 が 0）。日の差や日ごとのまとめに使う。
+    dayIndex(ms) { return Math.floor((ms + JST_MS) / DAY_MS); },
   });
 
   // ---------------------------------------------------------------- JST 暦
@@ -345,9 +382,8 @@
     }
     indexNearest(ms) {
       if (!this.times.length) return null;
-      let best = 0, bestDelta = Infinity;
-      this.times.forEach((t, i) => { const d = Math.abs(t - ms); if (d < bestDelta) { bestDelta = d; best = i; } });
-      return bestDelta <= 1800000 ? best : null;
+      const { index, delta } = nearestIndex(this.times, ms);
+      return delta <= 1800000 ? index : null;
     }
     valueAt(v, ms) { const i = this.indexNearest(ms); return i === null ? null : this.valueAtIndex(v, i); }
     // Open-Meteo hourly: 降水は直前1時間の合計、日射は直前1時間の平均。
@@ -379,10 +415,12 @@
       return endMs > startMs && coveredTo >= endMs;
     }
     values(v, s, e) { return this.indices(s, e, v).map((i) => this.valueAtIndex(v, i)).filter((x) => x !== null); }
-    mean(v, s, e) { const a = this.values(v, s, e); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; }
-    max(v, s, e) { const a = this.values(v, s, e); return a.length ? Math.max(...a) : null; }
-    min(v, s, e) { const a = this.values(v, s, e); return a.length ? Math.min(...a) : null; }
-    sum(v, s, e) { const a = this.values(v, s, e); return a.length ? a.reduce((x, y) => x + y, 0) : null; }
+    // 値が1つも無ければ null。
+    ofValues(v, s, e, f) { const a = this.values(v, s, e); return a.length ? f(a) : null; }
+    mean(v, s, e) { return this.ofValues(v, s, e, (a) => a.reduce((x, y) => x + y, 0) / a.length); }
+    max(v, s, e) { return this.ofValues(v, s, e, (a) => Math.max(...a)); }
+    min(v, s, e) { return this.ofValues(v, s, e, (a) => Math.min(...a)); }
+    sum(v, s, e) { return this.ofValues(v, s, e, (a) => a.reduce((x, y) => x + y, 0)); }
   }
 
   // 用語の使い分け:
@@ -1139,7 +1177,7 @@
   };
 
   const AstroNotes = {
-    Geo, Cal, JstCal: Cal, Jst, Sun, Moon, Curve, T, Series, MODELS, MODEL_NAMES,
+    Geo, Cal, JstCal: Cal, Jst, Digest, Vec3, nearestIndex, nearestBy, Sun, Moon, Curve, T, Series, MODELS, MODEL_NAMES,
     HOME_VARS, OFFSET_VARS, PROFILE_LEVELS, PROFILE_VARS, needsProfile,
     CLOUD_LAYERS, SCORERS, PHENOMENA, RANKS, RECORD_OUTCOMES, recordKind, outcomesFor, longNameOf, actualWord, outcomeFromActual,
     decodeLocation, buildURL, fetchForecast, cachedFetch, fetchWithRetry, RETRY_WAIT_MS, OM_CACHE_TTL_MS, readingAt,

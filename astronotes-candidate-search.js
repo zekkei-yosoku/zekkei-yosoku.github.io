@@ -110,10 +110,9 @@ function decode(bytes){
  for(let r=0;r<ROWS;r++){let v=0;for(let c=0;c<COLS;c++){const i=r*COLS+c;v=(v+(bytes[i]|bytes[n+i]<<8))&65535;out[i]=v;}}
  return out;
 }
-function destination(lat,lon,az,m){const d=m/R,a=lat*RAD,t=az*RAD,b=Math.asin(Math.sin(a)*Math.cos(d)+Math.cos(a)*Math.sin(d)*Math.cos(t));return {latitude:b/RAD,longitude:lon+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(a),Math.cos(d)-Math.sin(a)*Math.sin(b))/RAD};}
-function bearingM(a,b){const p=a.latitude*RAD,q=b.latitude*RAD,dl=(b.longitude-a.longitude)*RAD;
- const az=(Math.atan2(Math.sin(dl)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(dl))/RAD+360)%360;
- const h=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(dl/2)**2;return {azimuth:az,m:2*R*Math.asin(Math.min(1,Math.sqrt(h)))};}
+// 近すぎるセル（NEAR_M 未満）と対象自身のセルを飛ばして読む。
+const farCells=(own,read)=>(gx,gy,a,z)=>{if(z>=NEAR_M&&!own?.has(gx+','+gy))read(gx,gy,a,z);};
+const {destinationM:destination,bearingM}=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 // Height above the sea-level sphere along the ray, as model-evaluator.js traces it: eye + b d + d^2/(2 R k).
 function profile(observer,ray){
  const eye=observer.elevation+(observer.eyeM??1.5),c=1/(2*R*(ray.refractionK||1)),D=ray.maxM;
@@ -141,7 +140,7 @@ function walkGrid(x0,y0,x1,y1,d0,d1,visit){
  }
  return true;
 }
-const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+const sha=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Digest.sha256Hex;
 function endpointKey(observer,ray){
  const endpoint=ray.endpoint;
  if(!endpoint||typeof ray.targetKey!=='string'||!ray.targetKey)return null;
@@ -286,7 +285,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
  function collectMeshes(observer,azimuth,maxM,needed,own,ownMeshes,endpoint=null){
   const remember=(code,a)=>{if(a<(needed.get(code)??Infinity))needed.set(code,a);};
   const fine=meshReader((code,_,a)=>remember(code,a));
-  const visit=(gx,gy,a,z)=>{if(z>=NEAR_M&&!own?.has(gx+','+gy))fine(gx,gy,a,z);};
+  const visit=farCells(own,fine);
   const chord=[],onEdge=value=>Math.abs(value-Math.round(value))<1e-10;
   for(const {from,to,d,end} of sightline(observer,azimuth,maxM,endpoint)){
    const x0=from.longitude*LON/COLS,y0=from.latitude*LAT/ROWS,x1=to.longitude*LON/COLS,y1=to.latitude*LAT/ROWS;
@@ -697,7 +696,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
      const peak=h<0?Math.max(lo,Math.min(z,Math.sqrt(-h/c))):lo;
      angle=Math.max(angle,Math.atan(slope(peak))/RAD);
     });
-    const visit=(gx,gy,a,z)=>{if(z>=NEAR_M&&!own?.has(gx+','+gy))roof(gx,gy,a,z);};
+    const visit=farCells(own,roof);
     for(const {from,to,d,end} of sightline(observer,azimuth,range)){
      cells(from,to,d,end,visit);
      if(now()>=deadline){await yieldWalk();requireCurrent(isCurrent);deadline=now()+6;}
@@ -731,11 +730,7 @@ const BASE='https://data.source.coop/tge-labs/meta-chm-v2/chm/';
 function quadkey(x,y,z=ZOOM){let q='';for(let i=z;i>0;i--){const m=1<<(i-1);q+=((x&m)?1:0)+((y&m)?2:0);}return q;}
 function tileOf(lat,lon){const n=2**ZOOM;return {x:Math.floor((lon+180)/360*n),y:Math.floor((1-Math.asinh(Math.tan(lat*RAD))/Math.PI)/2*n)};}
 const merc=(lat,lon)=>[RM*lon*RAD,RM*Math.log(Math.tan(Math.PI/4+lat*RAD/2))];
-function destination(lat,lon,az,m){const d=m/R,a=lat*RAD,t=az*RAD,b=Math.asin(Math.sin(a)*Math.cos(d)+Math.cos(a)*Math.sin(d)*Math.cos(t));
- return {latitude:b/RAD,longitude:lon+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(a),Math.cos(d)-Math.sin(a)*Math.sin(b))/RAD};}
-function bearingM(a,b){const p=a.latitude*RAD,q=b.latitude*RAD,dl=(b.longitude-a.longitude)*RAD;
- const az=(Math.atan2(Math.sin(dl)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(dl))/RAD+360)%360;
- const h=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(dl/2)**2;return {azimuth:az,m:2*R*Math.asin(Math.min(1,Math.sqrt(h)))};}
+const {destinationM:destination,bearingM}=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 // The TIFF directories a COG needs (classic TIFF, either byte order). An array that lies past the bytes read is returned
 // as {at,count,size} for the caller to fetch.
 function directories(buf){
@@ -874,11 +869,7 @@ const MAX_M=50000,UNKNOWN=255,RAYS=Math.round(SECTOR_DEG/STEP_DEG),BIN=5;
 const TREE_RANGE_M=5000,TREE_END_M=300;
 // A saved or shipped map is used only with the same reading of the data; bump when the walk or its rules change.
 const VERSION='vm2-near30-crown2-tree5k-bin25-sea0';
-function destination(lat,lon,az,m){const d=m/R,a=lat*RAD,t=az*RAD,b=Math.asin(Math.sin(a)*Math.cos(d)+Math.cos(a)*Math.sin(d)*Math.cos(t));
- return {latitude:b/RAD,longitude:lon+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(a),Math.cos(d)-Math.sin(a)*Math.sin(b))/RAD};}
-function bearingM(a,b){const p=a.latitude*RAD,q=b.latitude*RAD,dl=(b.longitude-a.longitude)*RAD;
- const az=(Math.atan2(Math.sin(dl)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(dl))/RAD+360)%360;
- const h=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(dl/2)**2;return {azimuth:az,m:2*R*Math.asin(Math.min(1,Math.sqrt(h)))};}
+const {destinationM:destination,bearingM}=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 // The levels tested, top first: the target's named parts and every fifth of its height above its ground.
 function levelsFor(target){
  const ground=Number.isFinite(target?.groundM)?target.groundM:0,named=(target?.parts||[]).filter(p=>Number.isFinite(p.m)&&p.m>ground+5).map(p=>({m:p.m,name:p.name||p.id||null}));
@@ -999,8 +990,8 @@ const RAD=Math.PI/180;
 // Files are per 2nd-order mesh (6 digits, about 10 km).
 const Geo=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 const part=Geo.mesh2;
-function inside(ring,x,y){let on=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++)if((ring[i][1]>y)!==(ring[j][1]>y)&&x<(ring[j][0]-ring[i][0])*(y-ring[i][1])/(ring[j][1]-ring[i][1])+ring[i][0])on=!on;return on;}
-const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+const inside=Geo.insideRing;
+const sha=globalThis.AstroNotes.Digest.sha256Hex;
 // A row: [id, name, aim latitude, aim longitude, ground m, height m, LOD, columns]; a column: [top dm, east/north dm pairs].
 function shape(row){
  const [id,name,lat,lon,groundM,heightM,lod,cols]=row,kx=111320*Math.cos(lat*RAD),ky=110540;
@@ -1095,7 +1086,7 @@ const Geo=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must loa
 const mesh=Geo.mesh2;
 function meshesIn([w,s,e,n]){const out=new Set();for(let y=Math.floor(s*12)/12;y<=n+1/24;y+=1/12)for(let x=Math.floor(w*8)/8;x<=e+1/16;x+=1/8){const la=Math.min(n,Math.max(s,y+1e-9)),lo=Math.min(e,Math.max(w,x+1e-9));out.add(mesh(la,lo));}out.add(mesh(s,w));out.add(mesh(n,e));out.add(mesh(s,e));
 out.add(mesh(n,w));return [...out];}
-const sha=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+const sha=globalThis.AstroNotes.Digest.sha256Hex;
 const pts=g=>{const out=[];for(let i=0;i<g.length;i+=2)out.push({lat:g[i]/1e7,lon:g[i+1]/1e7});return out;};
 // The Overpass "out geom" shape the place provider already parses.
 function element(row){
@@ -1303,7 +1294,7 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
   if(!Number.isFinite(observer.elevation)||!Number.isFinite(maxM)||maxM<=0||!Number.isFinite(altitude)||!(refractionK>0))return {status:'unknown',missing:1,reason:'invalid-ray'};
   const eye=observer.elevation+(observer.eyeM??1.5),effectiveR=R*refractionK,theta=maxM/effectiveR;
   const alpha=Number.isFinite(endpoint?.elevation)?Math.atan2((effectiveR+endpoint.elevation)*Math.cos(theta)-(effectiveR+eye),(effectiveR+endpoint.elevation)*Math.sin(theta)):altitude*RAD;
-  const height=d=>{const angle=d/effectiveR,den=Math.cos(angle)-Math.tan(alpha)*Math.sin(angle);return den>0?(effectiveR+eye)/den-effectiveR:Infinity;};
+  const height=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo.sightHeight(effectiveR,eye,alpha);
   let checked=0,missing=0,minMarginM=Infinity,hit=null,d=0,steps=0,lastSource=null,lastHeight=null,endpointUncertain=false,farUncertain=false,refinementUnavailable=false;
   // The highest ground seen from the eye: up to which height the target is hidden at maxM.
   let skyAlpha=-Infinity,skyAt=null,skyM=null;const seenD=[],seenH=[];
@@ -1418,7 +1409,7 @@ const rad=Math.PI/180,G=()=>globalThis.AstroNotesTerrain||(typeof require==='fun
 let cached=null;const modelChecks=new WeakMap(),compiled=new WeakMap();
 const targetFrame=t=>JSON.stringify([t.id,t.latitude,t.longitude,t.groundM,t.parts]);
 const hash=value=>{const text=JSON.stringify(value);let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);return h>>>0;};
-const validPoint=p=>Array.isArray(p)&&p.length>=3&&p.slice(0,3).every(Number.isFinite),sub=(a,b)=>a.map((x,i)=>x-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0);
+const validPoint=p=>Array.isArray(p)&&p.length>=3&&p.slice(0,3).every(Number.isFinite),sub=(a,b)=>a.map((x,i)=>x-b[i]),cross=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Vec3.cross,dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0);
 // Existing drawing solids are convex volumes, not ordered polygon boundaries.
 // Incremental hulls keep that contract; explicit triangle meshes are never
 // convexified, preserving concavities and openings in their supplied geometry.
@@ -1523,8 +1514,7 @@ return {model,bounds,compatible,anchor,geometry,pick,preset,visible};
 'use strict';
 const Surface=globalThis.AstroNotesTrialSurface||(typeof require==='function'?require('./scene-surface.js'):null);
 const Core=()=>globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})();
-const rad=Math.PI/180,DAY=86400000,R=6371008.8,Geo=()=>globalThis.AstroNotesTerrain||(typeof require==='function'?require('../../../astronotes-terrain.js'):null),inside=(r,p)=>{let yes=false;for(let i=0,j=r.length-1;i<r.length;
-j=i++)if((r[i][1]>p.latitude)!==(r[j][1]>p.latitude)&&p.longitude<(r[j][0]-r[i][0])*(p.latitude-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;return yes;};
+const rad=Math.PI/180,DAY=86400000,R=6371008.8,Geo=()=>globalThis.AstroNotesTerrain||(typeof require==='function'?require('../../../astronotes-terrain.js'):null),inside=(r,p)=>Core().Geo.insideRing(r,p.longitude,p.latitude);
 function valid(c,target){
  if(!c||![c.heightM,c.xM].every(Number.isFinite)||!['center','upper','lower'].includes(c.limb))return false;
  if(!c.basis)return c.heightM>=(target.groundM??0)&&c.heightM<=Math.max(...target.parts.map(p=>p.m));
@@ -1542,7 +1532,7 @@ function geometry(obs,target,c,align){const anchor=anchorAt(obs,target,c),g=alig
 const roadCache=new WeakMap();
 function roadAt(data,p){let boxes=roadCache.get(data);if(!boxes){boxes=(data.features||[]).filter(f=>['2000','2010','2020'].includes(f.function)).map(f=>{const r=f.coordinatesLonLatHeight;
 return {f,box:[Math.min(...r.map(v=>v[0])),Math.min(...r.map(v=>v[1])),Math.max(...r.map(v=>v[0])),Math.max(...r.map(v=>v[1]))]};});roadCache.set(data,boxes);}let result=null;
-const k=Math.cos(p.latitude*rad),nearEdge=r=>r.some((a,i)=>{const b=r[(i+1)%r.length],dx=(b[0]-a[0])*k,dy=b[1]-a[1],u=Math.max(0,Math.min(1,((p.longitude-a[0])*k*dx+(p.latitude-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot((p.longitude-a[0])*k-u*dx,p.latitude-a[1]-u*dy)*111195<.1;});
+const k=Math.cos(p.latitude*rad),nearEdge=r=>Core().Geo.nearRingEdge(r,p,k,.1);
  for(const {f,box:b} of boxes)if(Core().Geo.inBox(p,b)&&inside(f.coordinatesLonLatHeight,p)&&!(f.interiorRingsLonLatHeight||[]).some(h=>inside(h,p))){if(!f.structureClassificationKnown||f.nonTerrainStructure)return null;
  if(!nearEdge(f.coordinatesLonLatHeight)&&!(f.interiorRingsLonLatHeight||[]).some(nearEdge))result=f;}
  return result;
@@ -1563,7 +1553,7 @@ function make({align,bodies,terrain,sidewalks,yieldTask=typeof AstroNotesLibrary
  const pathCache=new Map();
  function guesses(plan,seed){const start=day(plan.at),key=plan.body+','+start+','+(plan.atmosphere||'');let path=pathCache.get(key);if(!path){path=[];const ref={latitude:35.68626,longitude:139.73068,elevation:30};for(let t=start;t<start+DAY;t+=120000){const s=bodies.state(plan.body,t,ref);
  path.push({at:t,azimuth:s.azimuth});}pathCache.set(key,path);while(pathCache.size>4)pathCache.delete(pathCache.keys().next().value);
- }const bearing=Geo().inverse(seed.latitude,seed.longitude,plan.target.latitude,plan.target.longitude).azimuth,diff=a=>Math.abs(((a-bearing+540)%360)-180),ordered=path.slice().sort((a,b)=>diff(a.azimuth)-diff(b.azimuth)),out=[];
+ }const bearing=Geo().inverse(seed.latitude,seed.longitude,plan.target.latitude,plan.target.longitude).azimuth,diff=a=>Math.abs(Core().Geo.angleDiff(a,bearing)),ordered=path.slice().sort((a,b)=>diff(a.azimuth)-diff(b.azimuth)),out=[];
  for(const q of ordered){if(out.every(t=>Math.abs(t-q.at)>4*3600000))out.push(q.at);if(out.length===2)break;}return out;}
  async function solve(plan,seed){
   const c=plan.composition;if(!valid(c,plan.target)||!windowValid(plan.timeWindow))return {solutions:[],reason:'invalid-composition-or-time-window'};
@@ -1720,9 +1710,10 @@ function groupTree(groups){
 }
 function outlineClusters(polygons,rings){
  if(clusterCache.has(polygons))return clusterCache.get(polygons);
- const order=rings.map((r,i)=>i).sort((a,b)=>(rings[a].minX+rings[a].maxX)-(rings[b].minX+rings[b].maxX)||a-b),groups=[];
+ const byCentre=axis=>(a,b)=>(rings[a]['min'+axis]+rings[a]['max'+axis])-(rings[b]['min'+axis]+rings[b]['max'+axis])||a-b;
+ const order=rings.map((r,i)=>i).sort(byCentre('X')),groups=[];
  for(let k=0;k<order.length;k+=32){
-  const members=order.slice(k,k+32).sort((a,b)=>(rings[a].minY+rings[a].maxY)-(rings[b].minY+rings[b].maxY)||a-b);
+  const members=order.slice(k,k+32).sort(byCentre('Y'));
   for(let m=0;m<members.length;m+=8){const ids=members.slice(m,m+8);let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
    for(const i of ids){const r=rings[i];if(r.minX<minX)minX=r.minX;if(r.maxX>maxX)maxX=r.maxX;if(r.minY<minY)minY=r.minY;if(r.maxY>maxY)maxY=r.maxY;}
    groups.push({ids,minX,minY,maxX,maxY});
@@ -1940,8 +1931,9 @@ function surfaceDomainKey(point){
  if(!Array.isArray(polygons)||!Array.isArray(lines)||!polygons.length&&!lines.length)return null;
  const coordinate=p=>Array.isArray(p)&&p.length>=2&&p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
  if(lines.some(line=>!Array.isArray(line)||line.length<2||!line.every(coordinate)))return null;
- if(polygons.some(poly=>!Array.isArray(poly)||!poly.length||poly.some(ring=>!Array.isArray(ring)||ring.length<3||!ring.every(coordinate))))return null;
- if(within&&(!Array.isArray(within)||within.some(poly=>!Array.isArray(poly)||!poly.length||poly.some(ring=>!Array.isArray(ring)||ring.length<3||!ring.every(coordinate)))))return null;
+ const badPolygon=poly=>!Array.isArray(poly)||!poly.length||poly.some(ring=>!Array.isArray(ring)||ring.length<3||!ring.every(coordinate));
+ if(polygons.some(badPolygon))return null;
+ if(within&&(!Array.isArray(within)||within.some(badPolygon)))return null;
  const eye=point.eyeM??point.eyeHeightAGL??1.5;if(!Number.isFinite(eye)||eye<0)return null;
  const absolute=point.heightBasis==='constant-absolute-floor'||point.sourceEvidence?.heightBasis==='constant-absolute-floor';
  const floor=absolute?(point.standingElevationM??point.surfaceElevationM):Number.isFinite(point.surfaceAglM)?point.surfaceAglM:point.surfaceHeightM;
@@ -2034,7 +2026,7 @@ async function surfaceInverse(plan,seed,range,timeSeeds,deps){
   }else if(distanceM>0){
    // Preserve the old explicit-composition distance constraint while replacing
    // its geographic/time caps with the supplied surface and time range.
-   const angles=domain.polygons.flatMap(r=>r[0]).map(([lon,lat])=>{const g=Geo().inverse(target.latitude,target.longitude,lat,lon);return (((g.azimuth-inverse.azimuth+540)%360)-180)*rad*distanceM;}),bound=[Math.min(0,...angles),Math.max(0,...angles)];
+   const angles=domain.polygons.flatMap(r=>r[0]).map(([lon,lat])=>{const g=Geo().inverse(target.latitude,target.longitude,lat,lon);return Core().Geo.angleDiff(g.azimuth,inverse.azimuth)*rad*distanceM;}),bound=[Math.min(0,...angles),Math.max(0,...angles)];
    for(const t of timeStarts){if(exhausted||cancelled||solutions.length>=(deps.maxSolutions??Infinity))break;
    await optimize([0,(t-range.start)/1000],x=>[Geo().destination(target.latitude,target.longitude,inverse.azimuth+x[0]/distanceM/rad,distanceM/1000),range.start+x[1]*1000],[bound,[0,(range.end-range.start)/1000]],[1,5],domain.contains);
    }
@@ -2055,11 +2047,12 @@ async function localGuides(plan,domain,{groundM,eyeM=1.5,align,bodies,isCurrent=
  }
  const localPoint=p=>Geo().distanceKm(domain.origin.latitude,domain.origin.longitude,p.latitude,p.longitude)*1000<=domain.radiusM+.01;
 
+ const nearerPlan=(a,b)=>Math.abs(a.at-plan.at)-Math.abs(b.at-plan.at);
  for(const part of (plan.target?.parts||[]).slice(0,12)){
   if(!isCurrent())return {guides:[],partial:true,cancelled:true};if(!part.id||!Number.isFinite(part.m)||typeof part.name!=='string'||!part.name.trim())continue;
   const anchor=align.partTarget?.(plan.target,part.id)||plan.target,local={...plan,target:{...anchor,rim:null,parts:[part]},partId:part.id,matchMode:'limb',composition:null,limb:'center'};
   const track=tracks.get(part.id)||[],insideArea=p=>(domain.geometry.polygons||[]).some(r=>inside(r[0],p)&&!r.slice(1).some(h=>inside(h,p)));
-  const direct=track.filter(p=>localPoint(p)&&insideArea(p)).sort((a,b)=>Math.abs(a.at-plan.at)-Math.abs(b.at-plan.at))[0];
+  const direct=track.filter(p=>localPoint(p)&&insideArea(p)).sort(nearerPlan)[0];
   if(direct){
    const g=align.geometryFrom({...direct,elevation:groundM,eyeM},local.target,{partId:part.id,eyeM}),st=bodies.state(plan.body,direct.at,{...direct,elevation:groundM+eyeM});
    const residual=g&&align.viewProjector(g.azimuth,g.angle)(st.azimuth,st.apparentAltitude);
@@ -2075,7 +2068,7 @@ async function localGuides(plan,domain,{groundM,eyeM=1.5,align,bodies,isCurrent=
     hints.push({line,latitude:a[1]+u*d[1],longitude:a[0]+u*d[0],at:p.at+t*(q.at-p.at)});
    }
   }
-  hints.sort((a,b)=>Math.abs(a.at-plan.at)-Math.abs(b.at-plan.at));
+  hints.sort(nearerPlan);
   const starts=hints.filter((h,i)=>hints.findIndex(p=>p.line===h.line&&Math.abs(p.at-h.at)<60000)===i).slice(0,3);if(!starts.length)starts.push(null);
   let found=null;
   for(const hint of starts){
@@ -2302,7 +2295,7 @@ const cache=new WeakMap(),earthA=6378137,earthE2=6.6943799901413165e-3;
 function ecef(lat,lon,h){const a=lat*rad,b=lon*rad,n=earthA/Math.sqrt(1-earthE2*Math.sin(a)**2);return [(n+h)*Math.cos(a)*Math.cos(b),(n+h)*Math.cos(a)*Math.sin(b),(n*(1-earthE2)+h)*Math.sin(a)];}
 const reference=ecef(35.68626,139.73068,0),local=(lat,lon,h)=>ecef(lat,lon,h).map((v,i)=>v-reference[i]);
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),sub=(a,b)=>a.map((x,i)=>x-b[i]);
-function inside(r,p){let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p[1])!==(r[j][1]>p[1])&&p[0]<(r[j][0]-r[i][0])*(p[1]-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;return yes;}
+const inside=(r,p)=>globalThis.AstroNotes.Geo.insideRing(r,p[0],p[1]);
 function faceHit(rings,origin,direction,maxM,quadratic=[0,0,0]){
  if(!rings.length||rings[0].length<3)return null;const ring=rings[0],normal=[0,0,0];
  for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length];normal[0]+=(a[1]-b[1])*(a[2]+b[2]);normal[1]+=(a[2]-b[2])*(a[0]+b[0]);normal[2]+=(a[0]-b[0])*(a[1]+b[1]);}
@@ -2393,7 +2386,7 @@ function create({align,shooting,bodies,index,surfaceAt,terrain=null,prefilter=tr
   if(!prepared&&prefilter&&geometry&&['moon','sun'].includes(plan.body)){
    const key=plan.body+','+start+','+(plan.atmosphere||'standard');let path=paths.get(key);
    if(!path){path=[];const ref={latitude:35.68626,longitude:139.73068,elevation:30};for(let t=start;t<=start+86400000;t+=60000){const st=bodies.state(plan.body,t,ref);path.push([st.azimuth,st.apparentAltitude]);}paths.set(key,path);while(paths.size>4)paths.delete(paths.keys().next().value);}
-   if(!path.some(([az,alt])=>Math.abs(((az-geometry.azimuth+540)%360)-180)<3&&alt>-3&&alt<geometry.angle+3))return {status:'unknown',recommend:false,deferred:true,assumedObserver:obs,surface,reason:'pilot-prefilter-deferred-not-certified-no-event'};
+   if(!path.some(([az,alt])=>Math.abs(globalThis.AstroNotes.Geo.angleDiff(az,geometry.azimuth))<3&&alt>-3&&alt<geometry.angle+3))return {status:'unknown',recommend:false,deferred:true,assumedObserver:obs,surface,reason:'pilot-prefilter-deferred-not-certified-no-event'};
   }
   let events=(prepared?[prepared.event]:shooting.eventsFor(plan,obs,start,{align,isMountain:()=>false})).filter(e=>(prepared||shooting.matches(e,plan,()=>false))&&e.at>=start&&e.at<start+86400000&&(mode==='model-los'||plan.body!=='moon'||e.sunAltitude<0));
   if(!prepared&&plan.timeWindow?.kind&&plan.timeWindow.kind!=='none'){const times=Composition.windowEvents(plan,obs,bodies);events=events.filter(e=>Composition.inWindow(e.at,plan.timeWindow,times));}
@@ -2650,9 +2643,7 @@ if(typeof module==='object'&&module.exports)module.exports=api;
 'use strict';
 const day=at=>(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Jst.dayStart(at);
 const point=(latitude,longitude)=>({latitude,longitude});
-function inside(ring,lat,lon){let on=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){
- const a=ring[i],b=ring[j];if((a[1]>lat)!==(b[1]>lat)&&lon<(b[0]-a[0])*(lat-a[1])/(b[1]-a[1])+a[0])on=!on;
-}return on;}
+const inside=(ring,lat,lon)=>(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo.insideRing(ring,lon,lat);
 // Generate positions inside sidewalk geometry, not a list of named viewpoints.
 // Heights of 0 in a 2D road model are deliberately not used as ground heights.
 function sampleSidewalks(data,limit=600){
@@ -2664,8 +2655,8 @@ function sampleSidewalks(data,limit=600){
   const lo=Math.min(...ring.map(p=>p[0])),hi=Math.max(...ring.map(p=>p[0])),a=Math.min(...ring.map(p=>p[1])),b=Math.max(...ring.map(p=>p[1]));
   const dy=12.5/111195,dx=dy/Math.max(.1,Math.cos((a+b)*Math.PI/360));
   // Narrow sidewalks can miss the grid. Sample inside each edge, never on its boundary.
-  const holes=feature.interiorRingsLonLatHeight||[],k=Math.cos((a+b)*Math.PI/360),near=r=>p=>r.some((u,i)=>{const v=r[(i+1)%r.length],x=(v[0]-u[0])*k,y=v[1]-u[1],t=Math.max(0,Math.min(1,((p.longitude-u[0])*k*x+(p.latitude-u[1])*y)/(x*x+y*y||1)));
-  return Math.hypot((p.longitude-u[0])*k-t*x,p.latitude-u[1]-t*y)*111195<.1;}),eligible=p=>inside(ring,p.latitude,p.longitude)&&!holes.some(h=>inside(h,p.latitude,p.longitude))&&!near(ring)(p)&&!holes.some(h=>near(h)(p));
+  const holes=feature.interiorRingsLonLatHeight||[],k=Math.cos((a+b)*Math.PI/360),near=r=>p=>(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo.nearRingEdge(r,p,k,.1),
+  eligible=p=>inside(ring,p.latitude,p.longitude)&&!holes.some(h=>inside(h,p.latitude,p.longitude))&&!near(ring)(p)&&!holes.some(h=>near(h)(p));
   const candidates=[];
   for(let lat=a+dy/2;lat<b;lat+=dy)for(let lon=lo+dx/2;lon<hi;lon+=dx)if(inside(ring,lat,lon)&&!(feature.interiorRingsLonLatHeight||[]).some(hole=>inside(hole,lat,lon)))candidates.push(point(lat,lon));
   for(let i=1;i<ring.length;i++){const u=ring[i-1],v=ring[i],x=(v[0]-u[0])*k,y=v[1]-u[1],length=Math.hypot(x,y);if(!length)continue;let found=false;
@@ -2733,7 +2724,11 @@ function create({loadData,evaluate,clock=()=>performance.now(),yieldTask=()=>new
  }
  return {search,clear:()=>cache.clear()};
 }
-return {create,sampleSidewalks,keyFor,day,mapLink};
+// 面が地上でないか（test(tags, 層を見ないか)）を面 f に当てる判定を作る。公園の親の面だけは層（layer）を見ない。
+// place-provider（nonGround）と generic-evaluator（raised）が同じ規則を使う。
+const parkParentOnly=f=>f.kind==='park'&&!f.walking&&!f.building&&!f.tags?.highway&&!f.tags?.['area:highway']&&f.polygons?.length>0;
+const areaTest=test=>f=>test(f.tags,parkParentOnly(f));
+return {create,sampleSidewalks,keyFor,day,mapLink,areaTest};
 });
 
 /* Trial: acquire actual walking surfaces around inverse-search regions.
@@ -2760,10 +2755,12 @@ const nonGround=(t,ignoreLayer=false)=>!!t&&(t.location==='roof'||t.location==='
 // A park boundary's layer orders overlaps; a negative layer is not an underground floor.
 // Keep the path's own structure tags, and explicit raised/indoor tags on the parent.
 // Check highway tags too: movement constraints temporarily set walking=false.
-const nonGroundArea=f=>nonGround(f.tags,f.kind==='park'&&!f.walking&&!f.building&&!f.tags?.highway&&!f.tags?.['area:highway']&&f.polygons?.length>0);
+const nonGroundArea=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})()).areaTest(nonGround);
+// 立てない面（水・建物・立入禁止・地上でない面）。
+const excludedAreas=features=>features.filter(f=>(f.water||f.building||forbidden(f.tags)||nonGroundArea(f))&&f.polygons.length);
 function hash(s){let x=2166136261;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619);}return (x>>>0).toString(16);}
 function distance(a,b){return Math.hypot((a[0]-b[0])*Math.cos((a[1]+b[1])*RAD/2),a[1]-b[1])*M;}
-function inside(r,p){let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p.latitude)!==(r[j][1]>p.latitude)&&p.longitude<(r[j][0]-r[i][0])*(p.latitude-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;return yes;}
+const inside=(r,p)=>Geo.insideRing(r,p.longitude,p.latitude);
 const contains=(f,p)=>(!f.bbox||bboxPoint(p,f.bbox))&&f.polygons.some(poly=>inside(poly[0],p)&&!poly.slice(1).some(r=>inside(r,p)));
 const boxesMeet=(a,b)=>!a||!b||a[0]<=b[2]&&b[0]<=a[2]&&a[1]<=b[3]&&b[1]<=a[3];
 const walkingSquare=f=>f.tags.highway==='pedestrian'&&(f.tags.area==='yes'||f.tags['area:highway']);
@@ -2926,7 +2923,7 @@ function sampleFeatures(features,regions,{spacingM=30,maxPoints=480,skipPoints=0
  const generationBudget=maxPoints+skipPoints;
  const areas=features.filter(f=>f.kind&&f.polygons.length),waters=features.filter(f=>f.water),rivers=features.filter(f=>['river','canal'].includes(f.tags.waterway)),buildings=features.filter(f=>f.building),groups=[],unknownGeometry=features.filter(f=>f.geometryIncomplete).map(f=>f.id);
  let generationLimited=false,excludedPoints=0,excludedFeatures=0;
- const surfaces=new Map(),excluded=features.filter(f=>(f.water||f.building||forbidden(f.tags)||nonGroundArea(f))&&f.polygons.length);
+ const surfaces=new Map(),excluded=excludedAreas(features);
  const surfaceFor=(f,area,p)=>{
   const direct={polygons:f.walking&&(f.tags.area==='yes'||f.tags['area:highway'])?f.polygons:[],lines:f.walking&&f.tags.area!=='yes'&&!f.tags['area:highway']?f.lines:[],...(f.position?{position:f.position}:{})};
   if(!f.walking||!area||!area.polygons.length||area===f)return direct;
@@ -3015,7 +3012,7 @@ function movementDomain(seed,features,{radiusM=600,allComponents=false}={}){
  const origin={latitude:seed.latitude,longitude:seed.longitude},c=Math.cos(origin.latitude*RAD);
  const usable=f=>f.walking&&!f.geometryIncomplete&&!forbidden(f.tags)&&!nonGround(f.tags);
  const area=features.find(f=>f.sourceId===seed.placeId&&f.polygons.length&&(f.kind||f.tags.area==='yes'||f.tags['area:highway']))||features.find(f=>f.kind==='park'&&contains(f,origin));
- const excluded=features.filter(f=>(f.water||f.building||forbidden(f.tags)||nonGroundArea(f))&&f.polygons.length);
+ const excluded=excludedAreas(features);
  const riverbank=seed.placeKind==='riverbank'&&!area,waters=features.filter(f=>f.water),rivers=features.filter(f=>['river','canal'].includes(f.tags.waterway));
  const nearbySegments=rows=>rows.flatMap(f=>f.lines.flatMap(l=>l.slice(1).map((b,i)=>[l[i],b]))).filter(l=>edgeBoxInReach({bbox:[Math.min(l[0][0],l[1][0]),Math.min(l[0][1],l[1][1]),Math.max(l[0][0],l[1][0]),Math.max(l[0][1],l[1][1])]},origin,radiusM+300,c));
  const shores=riverbank?nearbySegments(waters):[],axes=riverbank?nearbySegments(rivers):[];
@@ -3309,7 +3306,7 @@ const Composition=root.AstroNotesCandidateComposition||(typeof require==='functi
 const Core=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})();
 const TowerQuality=Model.towerQuality||(typeof require==='function'?require('./tower-quality.js'):null);
 const R=6371008.8,D=Math.PI/180;
-function inside(r,p){let on=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p[1])!==(r[j][1]>p[1])&&p[0]<(r[j][0]-r[i][0])*(p[1]-r[i][1])/(r[j][1]-r[i][1])+r[i][0])on=!on;return on;}
+const inside=(r,p)=>Core.Geo.insideRing(r,p[0],p[1]);
 function angularDistance(a,b){const alt1=a[1]*D,alt2=b[1]*D,daz=(a[0]-b[0])*D;return Math.atan2(Math.hypot(Math.cos(alt2)*Math.sin(daz),Math.cos(alt1)*Math.sin(alt2)-Math.sin(alt1)*Math.cos(alt2)*Math.cos(daz)),Math.sin(alt1)*Math.sin(alt2)+Math.cos(alt1)*Math.cos(alt2)*Math.cos(daz))/D;}
 function cameraAxis(plan,observer,state,geometry,align,halfX,halfY){
  const lens=plan.lens;if(lens.axis)return lens.axis;
@@ -3363,7 +3360,7 @@ function photographability(body,state,sunAltitude){
 const TERRAIN_CEILING_M=3800;
 function skyRange(eye,altitude,k){
  // A computational horizon for the DEM model, not a proof of absent buildings.
- const effectiveR=R*k,alpha=altitude*D,height=d=>{const t=d/effectiveR,den=Math.cos(t)-Math.tan(alpha)*Math.sin(t);return den>0?(effectiveR+eye)/den-effectiveR:Infinity;};
+ const effectiveR=R*k,alpha=altitude*D,height=Core.Geo.sightHeight(effectiveR,eye,alpha);
  let lo=Math.max(0,-alpha*effectiveR),hi=Math.max(1000,lo+1000);while(height(hi)<TERRAIN_CEILING_M&&hi<Math.PI*effectiveR/2)hi*=2;
  for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(height(mid)<TERRAIN_CEILING_M)lo=mid;else hi=mid;}
  return Math.max(1000,hi);
@@ -3379,7 +3376,7 @@ function standingMetadata(position,data,seed){
  const raised=(t,ignoreLayer=false)=>t&&(t.location==='roof'||t.location==='rooftop'||t.location==='underground'||t.indoor==='yes'||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||t.covered==='yes'
   ||t.level!=null&&Number(t.level)!==0||!ignoreLayer&&t.layer!=null&&Number(t.layer)!==0);
  // Match place-provider's parent-only rule; the walking source keeps its own layer.
- const raisedArea=f=>raised(f.tags,f.kind==='park'&&!f.walking&&!f.building&&!f.tags?.highway&&!f.tags?.['area:highway']&&f.polygons?.length>0);
+ const raisedArea=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})()).areaTest(raised);
  if(!source&&seed.sourceEvidence?.kind!=='PLATEAU-pedestrian-surface')return false;
  if(forbidden(source?.tags)||areas.some(f=>forbidden(f.tags)))return false;
  const knownRaised=seed.nonTerrainStructure&&seed.standingSurfaceKnown&&[seed.surfaceAglM,seed.surfaceHeightM,seed.surfaceElevationM].some(Number.isFinite);
@@ -3775,6 +3772,7 @@ if(typeof module==='object'&&module.exports)module.exports={createGeneric,lensCh
 'use strict';
 const api=root.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null);
 const Composition=root.AstroNotesCandidateComposition||(typeof require==='function'?require('./composition.js'):null);
+const angleDiff=(root.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo.angleDiff;
 const allowedPoint=p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<85&&Math.abs(p.longitude)<=180;
 function requestKey(p){return JSON.stringify([p.owner,p.body,p.target,p.partId,p.limb,p.matchMode,p.profile,p.strict,p.composition,!!p.compositionInvalid,p.timeWindow,p.timeSpec||{kind:'day',at:api.day(p.at)},p.atmosphere,p.lens?.mode==='unspecified'?{mode:'unspecified'}:p.lens,p.extraTargets,
 p.requireAllTargets,p.includeRoads===true,...(p.overlapMembers?[p.overlapMembers]:[]),...(p.pointNight?[{pointNight:true}]:[]),...(p.seedBand?[{seedBand:p.seedBand.key,...(p.seedBand.status?{status:p.seedBand.status,body:p.seedBand.body}:{})}]:[])]);}
@@ -3784,7 +3782,7 @@ p.requireAllTargets,p.includeRoads===true,...(p.overlapMembers?[p.overlapMembers
 function inSeedBand(band,seed){
  const t=band.target,R=6371,rad=Math.PI/180,dLat=(seed.latitude-t.latitude)*rad,dLon=(seed.longitude-t.longitude)*rad,mean=(seed.latitude+t.latitude)/2*rad;
  const x=dLon*Math.cos(mean)*R,y=dLat*R,dist=Math.hypot(x,y),bearing=(Math.atan2(x,y)/rad+360)%360,pad=Math.max(.05,Math.atan2((seed.radiusM||250)/1000,Math.max(dist,.05))/rad);
- for(const [b,d,w,hw=0] of band.samples){const delta=Math.abs(((bearing-b+540)%360)-180),width=w+Math.atan(hw/Math.max(dist,.05))/rad;if(delta<=width+pad&&dist<=d+(seed.radiusM||250)/1000)return true;}
+ for(const [b,d,w,hw=0] of band.samples){const delta=Math.abs(angleDiff(bearing,b)),width=w+Math.atan(hw/Math.max(dist,.05))/rad;if(delta<=width+pad&&dist<=d+(seed.radiusM||250)/1000)return true;}
  return false;
 }
 function bandSeeds(inverse,band){
@@ -4240,7 +4238,7 @@ const cache=new WeakMap(),rad=Math.PI/180;
 const Geo=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 const point=Geo.isLatLon;
 const within=Geo.inBox;
-function inside(r,p){let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p.latitude)!==(r[j][1]>p.latitude)&&p.longitude<(r[j][0]-r[i][0])*(p.latitude-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;return yes;}
+const inside=(r,p)=>Geo.insideRing(r,p.longitude,p.latitude);
 function edgeDistance(r,p){const k=Math.cos(p.latitude*rad);let distance=Infinity;for(let i=1;i<r.length;i++){const a=r[i-1],b=r[i],x=(b[0]-a[0])*k,y=b[1]-a[1],u=Math.max(0,Math.min(1,((p.longitude-a[0])*k*x+(p.latitude-a[1])*y)/(x*x+y*y||1)));
 distance=Math.min(distance,Math.hypot((p.longitude-a[0])*k-u*x,p.latitude-a[1]-u*y)*111195);}return distance;}
 function prepared(data,kind){
@@ -4568,6 +4566,8 @@ const refinementIcon='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidde
 const sortOptions=[['time','早い時刻順'],['time-desc','遅い時刻順'],['recommended','おすすめ順'],['name','地点名順'],['name-desc','地点名の逆順'],
  ['kind','種類順'],['kind-desc','種類の逆順'],['angle','低い角度順'],['angle-desc','高い角度順']];
 const day=at=>globalThis.AstroNotesCandidateDiscovery?.day(at)??globalThis.AstroNotes.Jst.dayStart(at);
+// 候補を地図の選択へ渡すときの条件の鍵（天体・目標・位置・縁・日・重ね方）。記録の候補（myplaces）と探す（ui.js）が同じものを使う。
+const contextKey=s=>JSON.stringify([s.body,s.target,s.partId,s.limb,day(s.at),s.matchMode||'limb']);
 const clockText=at=>Number.isFinite(at)?new Date(at+32400000).toISOString().slice(11,16):'時刻未確認';
 const uncertainty=row=>[row.record?.result==='partial'?'一部見える対象':'',row.quality?.surveyed?'調査で確認':'',row.quality?.hiddenBelow?.text||'',
  row.quality?.visibility==='unknown'?'見通し未確認':'',row.quality?.buildingHeights==='estimated'?'建物の高さは推定':'',row.quality?.trees==='unread'?'木の高さ未確認':'',row.frame?.status==='unknown'?'全体の画角未確認':''].filter(Boolean);
@@ -5024,7 +5024,7 @@ function reset(){
  revision.cancel();groups.clear();windows.clear();visibleEntries=[];selectedId=null;mapHits=[];mapMode=false;
  control?.remove();control=null;list=null;scope='';filterScope='';refinementOpen=false;mapScroll=null;suspendedView=null;
 }
-const api={mount,configure,renderRecorded,previewFor,positionChoices,positionKey,positionPlace,candidateKey,registerRegistered:register,registerAdditional:register,unregister,apply,kinds,accepts,compare,inRecords,showMap,suspend,reset,
+const api={mount,configure,renderRecorded,previewFor,contextKey,positionChoices,positionKey,positionPlace,candidateKey,registerRegistered:register,registerAdditional:register,unregister,apply,kinds,accepts,compare,inRecords,showMap,suspend,reset,
  countNewPlaces,fixedSurveyedInRecords,visibleRows:()=>visibleEntries.filter(currentEntry).map(e=>e.row)};
 globalThis.AstroNotesCandidatePicker=api;
 if(typeof module!=='undefined')module.exports={recordedEntries,recordedPlan,recordedRow,passageOf,uncertainty,candidateTimeText,positionChoices,membersOf,kinds,accepts,compare,candidateKey,mergeEntries,placePriority,areaOf,areaText,inRecords,countNewPlaces,fixedSurveyedInRecords};
@@ -5046,7 +5046,7 @@ const dataBase=document.querySelector('meta[name="astronotes-data-base"]')?.cont
 async function readData(name,{signal,expectedHash=dataHashes[name],version=dataTag,priority}={}){
  const r=await fetch(dataBase+name+'?v='+version,{signal,priority});
  if(!r.ok)throw Error('data');
- const bytes=await r.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+ const bytes=await r.arrayBuffer(),hash=await globalThis.AstroNotes.Digest.sha256Hex(bytes);
  if(hash!==expectedHash)throw Error('data-version');
  return JSON.parse(new TextDecoder().decode(bytes));
 }
@@ -5293,7 +5293,7 @@ const stop=()=>{if(autoSearchTimer!==null)clearTimeout(autoSearchTimer);autoSear
 // The refraction settings only: weather the view loads later for a chosen place (気象予報) must not discard the places
 // already found when going back to the list (2026-11-11, seen on the iPhone). The evaluator keys its own caches by the data.
 const air=()=>JSON.stringify([typeof aimAirSettings==='undefined'?'standard':aimAirSettings]);
-const context=s=>JSON.stringify([s.body,s.target,s.partId,s.limb,AstroNotesCandidateDiscovery.day(s.at),s.matchMode||'limb']);
+const context=s=>AstroNotesCandidatePicker.contextKey(s);
 function missingSearchTime() {
  if (timeChoice !== 'window') return null;
  if (!windowStart) return 'candidateSearchStart';

@@ -1,3 +1,5 @@
+// 画面と同じく core（globalThis.AstroNotes）を先に読む
+import './astronotes-core.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

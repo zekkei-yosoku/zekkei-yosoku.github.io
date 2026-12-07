@@ -289,7 +289,7 @@ function createMapView(ids) {
           // 拡大縮小の手ぶれで回らないよう、8°ひねるまでは向きを変えない
           const angle = Math.atan2(b.clientY - a.clientY, b.clientX - a.clientX) * 180 / Math.PI;
           if (pinch.angle === undefined) { pinch.angle = angle; pinch.turned = 0; }
-          const step = ((angle - pinch.angle + 540) % 360) - 180; pinch.angle = angle; pinch.turned += step;
+          const step = AstroNotes.Geo.angleDiff(angle, pinch.angle); pinch.angle = angle; pinch.turned += step;
           if (pinch.spinning || Math.abs(pinch.turned) > 8) { bearing = (bearing - (pinch.spinning ? step : pinch.turned) + 720) % 360; pinch.spinning = true; schedule(); }
         }
         if (pinch.base === null) { pinch.base = dist; pinch.baseZoom = view.zoom; return; }

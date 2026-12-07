@@ -141,7 +141,7 @@ function aimRenderList() {
 }
 
 function aimShowDay(day, spot = null) {
-  $("aimDate").value = new Date(day + 9 * 3600000).toISOString().slice(0, 10);
+  $("aimDate").value = AstroNotes.Jst.date(day);
   aim.spot = spot;
   // その日の候補地が出そろったら、このスポットを選んだ状態にする
   aim.wantSpot = spot ? spot.id : null;

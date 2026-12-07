@@ -28,6 +28,8 @@ const aim = { target: null, body: AstroNotesBodies.definition(store.get("sorami.
 aim.bodySeq = AstroNotesLibrary.gate(); aim.limbsByBody = {};
 
 /// 目標の高さで線の長さが変わる（富士山は150km、避雷針は3km）ので、地図の倍率も合わせる
+// 点列を折れ線のパスにする（線の重ね描きで同じパスを何度も引く）。
+function aimPolylinePath(ctx, points) { ctx.beginPath(); points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); }
 function aimZoomFor(target, partId) {
   const m = (AstroNotesAlign.partOf(target, partId) || {}).m;
   if (!Number.isFinite(m)) return 9;
@@ -379,8 +381,7 @@ AimMap.setOverlay((ctx, { project, width, height }) => {
     ctx.globalAlpha = 1;
 
     // 観測点の並び。地図の地から浮かせるため、暗い縁取り → 光 → 芯 の順に重ねる
-    const path = () => { ctx.beginPath();
-      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); };
+    const path = () => aimPolylinePath(ctx, pts);
     ctx.setLineDash(dash);
     ctx.strokeStyle = ink; ctx.lineWidth = 5.5; path(); ctx.stroke();
     ctx.globalAlpha = 0.35; ctx.strokeStyle = color; ctx.lineWidth = 7; path(); ctx.stroke();
@@ -446,7 +447,7 @@ AimMap.setOverlay((ctx, { project, width, height }) => {
     ctx.save();
     ctx.lineJoin = "round"; ctx.lineCap = "round";
     if (rp.length > 1) {
-      const trace = () => { ctx.beginPath(); rp.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); };
+      const trace = () => aimPolylinePath(ctx, rp);
       ctx.strokeStyle = ink; ctx.lineWidth = 7; trace(); ctx.stroke();
       ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; trace(); ctx.stroke();
       ctx.strokeStyle = rc; ctx.lineWidth = 2; trace(); ctx.stroke();

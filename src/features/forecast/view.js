@@ -363,7 +363,7 @@ const moonGlyphAt = (atMs, observer) => iconFor("moon", atMs, { observer, portra
 /// 途中は実在の時刻の位置ではない。指を離すと正確な日時の計算へ戻る
 function blendBodyState(a, b, f) {
   const out = { ...(f < 0.5 ? a : b) };
-  const wrap = (x, y) => { const d = (((y - x) % 360) + 540) % 360 - 180; return (((x + d * f) % 360) + 360) % 360; };
+  const wrap = (x, y) => { const d = AstroNotes.Geo.angleDiff((y - x) % 360, 0); return (((x + d * f) % 360) + 360) % 360; };
   for (const k of ["azimuth", "brightLimbZenithAngle"]) if (Number.isFinite(a[k]) && Number.isFinite(b[k])) out[k] = wrap(a[k], b[k]);
   for (const k of ["altitude", "apparentAltitude", "geometricAltitude", "illuminatedFraction", "angularRadius", "upperRadius", "lowerRadius"])
     if (Number.isFinite(a[k]) && Number.isFinite(b[k])) out[k] = a[k] + (b[k] - a[k]) * f;

@@ -720,7 +720,7 @@ function trialPreparation(createOptions){
  const module={exports:{}};
  const discovery=require('./src/features/candidates/search.js');
  const script=readFileSync(new URL('./src/features/candidates/generic-search.js',import.meta.url),'utf8');
- runInNewContext(script,{module,AbortController,setTimeout,clearTimeout,AstroNotesCandidateDiscovery:{...discovery},
+ runInNewContext(script,{module,AbortController,setTimeout,clearTimeout,AstroNotes:require('./astronotes-core.js'),AstroNotesCandidateDiscovery:{...discovery},
   AstroNotesCandidateComposition:{...C,inverseSeeds:async()=>({seeds:[]})}});
  return module.exports.createGenericSearch({yieldTask:async()=>{},provider:{load:async()=>({points:recommendedPoints(1),coverage:{nextCursor:null}})},
   evaluate:async(p,q)=>recommendedRow(q),...createOptions});
