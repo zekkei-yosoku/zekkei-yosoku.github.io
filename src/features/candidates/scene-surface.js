@@ -5,7 +5,7 @@ const rad=Math.PI/180,G=()=>globalThis.AstroNotesTerrain||(typeof require==='fun
 let cached=null;const modelChecks=new WeakMap(),compiled=new WeakMap();
 const targetFrame=t=>JSON.stringify([t.id,t.latitude,t.longitude,t.groundM,t.parts]);
 const hash=value=>{const text=JSON.stringify(value);let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);return h>>>0;};
-const validPoint=p=>Array.isArray(p)&&p.length>=3&&p.slice(0,3).every(Number.isFinite),sub=(a,b)=>a.map((x,i)=>x-b[i]),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0);
+const validPoint=p=>Array.isArray(p)&&p.length>=3&&p.slice(0,3).every(Number.isFinite),sub=(a,b)=>a.map((x,i)=>x-b[i]),cross=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Vec3.cross,dot=(a,b)=>a.reduce((n,x,i)=>n+x*b[i],0);
 // Existing drawing solids are convex volumes, not ordered polygon boundaries.
 // Incremental hulls keep that contract; explicit triangle meshes are never
 // convexified, preserving concavities and openings in their supplied geometry.

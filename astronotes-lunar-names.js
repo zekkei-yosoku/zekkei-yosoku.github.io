@@ -1,6 +1,6 @@
 /* Calendar names are cultural conventions; events use geocentric ecliptic longitude. */
 (function(g){'use strict';
-const T=g.AstroNotesHomeTime||(typeof require==='function'?require('./astronotes-home-time.js'):null),DAY=86400000,MONTHS=[
+const T=g.AstroNotesHomeTime||(typeof require==='function'?require('./astronotes-home-time.js'):null),Core=g.AstroNotes||(typeof require==='function'?require('./astronotes-core.js'):null),DAY=86400000,MONTHS=[
  ['ウルフムーン','Wolf Moon','冬のオオカミにちなむ呼び名'],['スノームーン','Snow Moon','雪の多い季節にちなむ呼び名'],
  ['ワームムーン','Worm Moon','春の地面に現れる虫にちなむ呼び名'],['ピンクムーン','Pink Moon','春に咲くピンク色の花にちなむ呼び名'],
  ['フラワームーン','Flower Moon','花が咲く季節にちなむ呼び名'],['ストロベリームーン','Strawberry Moon','イチゴの収穫期にちなむ呼び名'],
@@ -22,7 +22,7 @@ function calendar(year,A){
   prev=cur;prevT=t;
  }
  min=extremum(minT,A,1);max=extremum(maxT,A,-1);
- const full=events.filter(e=>e.kind===2),autumn=solar(year,8,180,A),harvest=full.reduce((a,b)=>Math.abs(b.at-autumn)<Math.abs(a.at-autumn)?b:a),hunter=full[full.indexOf(harvest)+1];
+ const full=events.filter(e=>e.kind===2),autumn=solar(year,8,180,A),harvest=Core.nearestBy(full,autumn,e=>e.at),hunter=full[full.indexOf(harvest)+1];
  const boundaries=[solar(year-1,11,270,A),solar(year,2,0,A),solar(year,5,90,A),autumn,solar(year,11,270,A),solar(year+1,2,0,A)];
  for(const e of full){const month=Number(localDate(e.at).slice(5,7))-1;e.name=MONTHS[month];e.tags=[];
   if(e===harvest)e.name=['ハーベストムーン','Harvest Moon','北半球の秋分に最も近い満月'];else if(e===hunter)e.name=['ハンターズムーン','Hunter’s Moon','ハーベストムーンの次の満月'];

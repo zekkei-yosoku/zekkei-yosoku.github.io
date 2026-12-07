@@ -109,7 +109,8 @@
   urban:kind.startsWith('moon')?slimProfile(urban):null,geometry:kind==='fuji'?{available:g.available,classification:g.classification,fraction:g.fraction,distanceKm:g.distanceKm,apparentSize:g.apparentSize?{widthDeg:g.apparentSize.widthDeg,heightDeg:g.apparentSize.heightDeg,deg:g.apparentSize.deg,
   moonDiameters:g.apparentSize.moonDiameters,key:g.apparentSize.key,label:g.apparentSize.label}:null}:null,dayMs:kind==='moonDetail'?dayMs:null};
  }
- const hashVisibility=async input=>'visibility:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(input))))).map(n=>n.toString(16).padStart(2,'0')).join('');
+ const Core=global.AstroNotes||(typeof require!=='undefined'?require('./astronotes-core.js'):null);
+ const hashVisibility=async input=>'visibility:'+await Core.Digest.sha256Hex(new TextEncoder().encode(JSON.stringify(input)));
  async function validateVisibility(dto,input){
   if(!dto||dto.schemaVersion!==1||dto.algorithmVersion!==VERSION||key(dto.place)!==key(input.place)||!Number.isFinite(dto.asOf)||!Number.isFinite(dto.bundle?.fetchedAt)||!Number.isFinite(dto.bundle?.utcOffsetSeconds)||!dto.weeks||!Array.isArray(dto.days)||dto.days.length>14||
   typeof dto.visibilityKey!=='string')throw Error('可視予測を確認できません');

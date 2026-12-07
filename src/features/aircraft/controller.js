@@ -116,8 +116,7 @@ function planeSkyAt(at) {
     }
   }
   const w = plane.wind; if (!w || w.id !== AstroNotesRoutes.AIRPORT.id) return null;
-  let index = -1, delta = Infinity;
-  w.times.forEach((time, i) => { const d = Math.abs(time - at); if (d < delta) { delta = d; index = i; } });
+  const { index, delta } = AstroNotes.nearestIndex(w.times, at);
   if (index < 0 || delta > 3600000 || !Number.isFinite(w.low?.[index])) return null;
   const rain = w.rain?.[index] ?? 0, low = w.low[index];
   return { fine: !(rain >= 0.1) && low < 63, observed: false, at: w.times[index], text: `下層雲${Math.round(low)}%${rain >= 0.1 ? `・降水${rain.toFixed(1)}mm` : ""}` };
@@ -377,8 +376,7 @@ function planeWindAt(at) {
     if(best)return {at:best.t,direction:best.wdir,speed:best.wspdKt*0.514444,observed:true};
   }
   const w=plane.wind;if(!w||w.id!==AstroNotesRoutes.AIRPORT.id)return null;
-  let index=-1,delta=Infinity;
-  w.times.forEach((time,i)=>{const d=Math.abs(time-at);if(d<delta){delta=d;index=i;}});
+  const {index,delta}=AstroNotes.nearestIndex(w.times,at);
   if(index<0||delta>3600000||!Number.isFinite(w.dir[index])||!Number.isFinite(w.speed[index]))return null;
   return {at:w.times[index],direction:w.dir[index],speed:w.speed[index]};
 }

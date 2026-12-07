@@ -3,8 +3,7 @@
 'use strict';
 const Surface=globalThis.AstroNotesTrialSurface||(typeof require==='function'?require('./scene-surface.js'):null);
 const Core=()=>globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})();
-const rad=Math.PI/180,DAY=86400000,R=6371008.8,Geo=()=>globalThis.AstroNotesTerrain||(typeof require==='function'?require('../../../astronotes-terrain.js'):null),inside=(r,p)=>{let yes=false;for(let i=0,j=r.length-1;i<r.length;
-j=i++)if((r[i][1]>p.latitude)!==(r[j][1]>p.latitude)&&p.longitude<(r[j][0]-r[i][0])*(p.latitude-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;return yes;};
+const rad=Math.PI/180,DAY=86400000,R=6371008.8,Geo=()=>globalThis.AstroNotesTerrain||(typeof require==='function'?require('../../../astronotes-terrain.js'):null),inside=(r,p)=>Core().Geo.insideRing(r,p.longitude,p.latitude);
 function valid(c,target){
  if(!c||![c.heightM,c.xM].every(Number.isFinite)||!['center','upper','lower'].includes(c.limb))return false;
  if(!c.basis)return c.heightM>=(target.groundM??0)&&c.heightM<=Math.max(...target.parts.map(p=>p.m));
@@ -22,7 +21,7 @@ function geometry(obs,target,c,align){const anchor=anchorAt(obs,target,c),g=alig
 const roadCache=new WeakMap();
 function roadAt(data,p){let boxes=roadCache.get(data);if(!boxes){boxes=(data.features||[]).filter(f=>['2000','2010','2020'].includes(f.function)).map(f=>{const r=f.coordinatesLonLatHeight;
 return {f,box:[Math.min(...r.map(v=>v[0])),Math.min(...r.map(v=>v[1])),Math.max(...r.map(v=>v[0])),Math.max(...r.map(v=>v[1]))]};});roadCache.set(data,boxes);}let result=null;
-const k=Math.cos(p.latitude*rad),nearEdge=r=>r.some((a,i)=>{const b=r[(i+1)%r.length],dx=(b[0]-a[0])*k,dy=b[1]-a[1],u=Math.max(0,Math.min(1,((p.longitude-a[0])*k*dx+(p.latitude-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot((p.longitude-a[0])*k-u*dx,p.latitude-a[1]-u*dy)*111195<.1;});
+const k=Math.cos(p.latitude*rad),nearEdge=r=>Core().Geo.nearRingEdge(r,p,k,.1);
  for(const {f,box:b} of boxes)if(Core().Geo.inBox(p,b)&&inside(f.coordinatesLonLatHeight,p)&&!(f.interiorRingsLonLatHeight||[]).some(h=>inside(h,p))){if(!f.structureClassificationKnown||f.nonTerrainStructure)return null;
  if(!nearEdge(f.coordinatesLonLatHeight)&&!(f.interiorRingsLonLatHeight||[]).some(nearEdge))result=f;}
  return result;
@@ -43,7 +42,7 @@ function make({align,bodies,terrain,sidewalks,yieldTask=typeof AstroNotesLibrary
  const pathCache=new Map();
  function guesses(plan,seed){const start=day(plan.at),key=plan.body+','+start+','+(plan.atmosphere||'');let path=pathCache.get(key);if(!path){path=[];const ref={latitude:35.68626,longitude:139.73068,elevation:30};for(let t=start;t<start+DAY;t+=120000){const s=bodies.state(plan.body,t,ref);
  path.push({at:t,azimuth:s.azimuth});}pathCache.set(key,path);while(pathCache.size>4)pathCache.delete(pathCache.keys().next().value);
- }const bearing=Geo().inverse(seed.latitude,seed.longitude,plan.target.latitude,plan.target.longitude).azimuth,diff=a=>Math.abs(((a-bearing+540)%360)-180),ordered=path.slice().sort((a,b)=>diff(a.azimuth)-diff(b.azimuth)),out=[];
+ }const bearing=Geo().inverse(seed.latitude,seed.longitude,plan.target.latitude,plan.target.longitude).azimuth,diff=a=>Math.abs(Core().Geo.angleDiff(a,bearing)),ordered=path.slice().sort((a,b)=>diff(a.azimuth)-diff(b.azimuth)),out=[];
  for(const q of ordered){if(out.every(t=>Math.abs(t-q.at)>4*3600000))out.push(q.at);if(out.length===2)break;}return out;}
  async function solve(plan,seed){
   const c=plan.composition;if(!valid(c,plan.target)||!windowValid(plan.timeWindow))return {solutions:[],reason:'invalid-composition-or-time-window'};
@@ -200,9 +199,10 @@ function groupTree(groups){
 }
 function outlineClusters(polygons,rings){
  if(clusterCache.has(polygons))return clusterCache.get(polygons);
- const order=rings.map((r,i)=>i).sort((a,b)=>(rings[a].minX+rings[a].maxX)-(rings[b].minX+rings[b].maxX)||a-b),groups=[];
+ const byCentre=axis=>(a,b)=>(rings[a]['min'+axis]+rings[a]['max'+axis])-(rings[b]['min'+axis]+rings[b]['max'+axis])||a-b;
+ const order=rings.map((r,i)=>i).sort(byCentre('X')),groups=[];
  for(let k=0;k<order.length;k+=32){
-  const members=order.slice(k,k+32).sort((a,b)=>(rings[a].minY+rings[a].maxY)-(rings[b].minY+rings[b].maxY)||a-b);
+  const members=order.slice(k,k+32).sort(byCentre('Y'));
   for(let m=0;m<members.length;m+=8){const ids=members.slice(m,m+8);let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
    for(const i of ids){const r=rings[i];if(r.minX<minX)minX=r.minX;if(r.maxX>maxX)maxX=r.maxX;if(r.minY<minY)minY=r.minY;if(r.maxY>maxY)maxY=r.maxY;}
    groups.push({ids,minX,minY,maxX,maxY});
@@ -420,8 +420,9 @@ function surfaceDomainKey(point){
  if(!Array.isArray(polygons)||!Array.isArray(lines)||!polygons.length&&!lines.length)return null;
  const coordinate=p=>Array.isArray(p)&&p.length>=2&&p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
  if(lines.some(line=>!Array.isArray(line)||line.length<2||!line.every(coordinate)))return null;
- if(polygons.some(poly=>!Array.isArray(poly)||!poly.length||poly.some(ring=>!Array.isArray(ring)||ring.length<3||!ring.every(coordinate))))return null;
- if(within&&(!Array.isArray(within)||within.some(poly=>!Array.isArray(poly)||!poly.length||poly.some(ring=>!Array.isArray(ring)||ring.length<3||!ring.every(coordinate)))))return null;
+ const badPolygon=poly=>!Array.isArray(poly)||!poly.length||poly.some(ring=>!Array.isArray(ring)||ring.length<3||!ring.every(coordinate));
+ if(polygons.some(badPolygon))return null;
+ if(within&&(!Array.isArray(within)||within.some(badPolygon)))return null;
  const eye=point.eyeM??point.eyeHeightAGL??1.5;if(!Number.isFinite(eye)||eye<0)return null;
  const absolute=point.heightBasis==='constant-absolute-floor'||point.sourceEvidence?.heightBasis==='constant-absolute-floor';
  const floor=absolute?(point.standingElevationM??point.surfaceElevationM):Number.isFinite(point.surfaceAglM)?point.surfaceAglM:point.surfaceHeightM;
@@ -514,7 +515,7 @@ async function surfaceInverse(plan,seed,range,timeSeeds,deps){
   }else if(distanceM>0){
    // Preserve the old explicit-composition distance constraint while replacing
    // its geographic/time caps with the supplied surface and time range.
-   const angles=domain.polygons.flatMap(r=>r[0]).map(([lon,lat])=>{const g=Geo().inverse(target.latitude,target.longitude,lat,lon);return (((g.azimuth-inverse.azimuth+540)%360)-180)*rad*distanceM;}),bound=[Math.min(0,...angles),Math.max(0,...angles)];
+   const angles=domain.polygons.flatMap(r=>r[0]).map(([lon,lat])=>{const g=Geo().inverse(target.latitude,target.longitude,lat,lon);return Core().Geo.angleDiff(g.azimuth,inverse.azimuth)*rad*distanceM;}),bound=[Math.min(0,...angles),Math.max(0,...angles)];
    for(const t of timeStarts){if(exhausted||cancelled||solutions.length>=(deps.maxSolutions??Infinity))break;
    await optimize([0,(t-range.start)/1000],x=>[Geo().destination(target.latitude,target.longitude,inverse.azimuth+x[0]/distanceM/rad,distanceM/1000),range.start+x[1]*1000],[bound,[0,(range.end-range.start)/1000]],[1,5],domain.contains);
    }
@@ -535,11 +536,12 @@ async function localGuides(plan,domain,{groundM,eyeM=1.5,align,bodies,isCurrent=
  }
  const localPoint=p=>Geo().distanceKm(domain.origin.latitude,domain.origin.longitude,p.latitude,p.longitude)*1000<=domain.radiusM+.01;
 
+ const nearerPlan=(a,b)=>Math.abs(a.at-plan.at)-Math.abs(b.at-plan.at);
  for(const part of (plan.target?.parts||[]).slice(0,12)){
   if(!isCurrent())return {guides:[],partial:true,cancelled:true};if(!part.id||!Number.isFinite(part.m)||typeof part.name!=='string'||!part.name.trim())continue;
   const anchor=align.partTarget?.(plan.target,part.id)||plan.target,local={...plan,target:{...anchor,rim:null,parts:[part]},partId:part.id,matchMode:'limb',composition:null,limb:'center'};
   const track=tracks.get(part.id)||[],insideArea=p=>(domain.geometry.polygons||[]).some(r=>inside(r[0],p)&&!r.slice(1).some(h=>inside(h,p)));
-  const direct=track.filter(p=>localPoint(p)&&insideArea(p)).sort((a,b)=>Math.abs(a.at-plan.at)-Math.abs(b.at-plan.at))[0];
+  const direct=track.filter(p=>localPoint(p)&&insideArea(p)).sort(nearerPlan)[0];
   if(direct){
    const g=align.geometryFrom({...direct,elevation:groundM,eyeM},local.target,{partId:part.id,eyeM}),st=bodies.state(plan.body,direct.at,{...direct,elevation:groundM+eyeM});
    const residual=g&&align.viewProjector(g.azimuth,g.angle)(st.azimuth,st.apparentAltitude);
@@ -555,7 +557,7 @@ async function localGuides(plan,domain,{groundM,eyeM=1.5,align,bodies,isCurrent=
     hints.push({line,latitude:a[1]+u*d[1],longitude:a[0]+u*d[0],at:p.at+t*(q.at-p.at)});
    }
   }
-  hints.sort((a,b)=>Math.abs(a.at-plan.at)-Math.abs(b.at-plan.at));
+  hints.sort(nearerPlan);
   const starts=hints.filter((h,i)=>hints.findIndex(p=>p.line===h.line&&Math.abs(p.at-h.at)<60000)===i).slice(0,3);if(!starts.length)starts.push(null);
   let found=null;
   for(const hint of starts){

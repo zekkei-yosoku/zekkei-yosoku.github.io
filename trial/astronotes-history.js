@@ -1,7 +1,7 @@
 /* Bounded, browser-local history. No network or account synchronization. */
 const AstroNotesHistory = (() => {
  const safeText=(v,n=200)=>typeof v==='string'&&v.length<=n&&!/[\u0000-\u001f]/u.test(v);
- const coord=(globalThis.AstroNotes||(typeof require!=='undefined'?require('./astronotes-core.js'):null)).Geo.isLatLon;
+ const Core=globalThis.AstroNotes||(typeof require!=='undefined'?require('./astronotes-core.js'):null),coord=Core.Geo.isLatLon;
  function place(p){
   if(!coord(p)||!safeText(p.name))return null;
   const out={id:safeText(p.id)?p.id:`recent:${p.latitude},${p.longitude}`,name:p.name,latitude:p.latitude,longitude:p.longitude};
@@ -17,7 +17,7 @@ const AstroNotesHistory = (() => {
   const clean=(kind,row)=>{if(!row||!Number.isFinite(row.usedAt))return null;const value=kind==='places'?place(row.value):validatePlan(row.value);return value?{value,usedAt:row.usedAt}:null;};
   function reload(){const s=read(key(),null);state={};for(const k of ['places','plans'])state[k]=(Array.isArray(s?.[k])?s[k]:[]).map(r=>clean(k,r)).filter(Boolean).sort((a,b)=>b.usedAt-a.usedAt).slice(0,limit);}
   reload();
-  const identity=(kind,v)=>kind==='places'?`${v.latitude},${v.longitude}`:JSON.stringify([v.t,v.o,v.body,v.part,v.limb,v.matchMode||'limb',Math.floor((v.at+32400000)/86400000)]);
+  const identity=(kind,v)=>kind==='places'?`${v.latitude},${v.longitude}`:JSON.stringify([v.t,v.o,v.body,v.part,v.limb,v.matchMode||'limb',Core.Jst.dayIndex(v.at)]);
   const save=next=>{if(!write(key(),next))return false;state=next;return true;};
   function add(kind,value,{derived=false}={}){value=kind==='places'?place(value):validatePlan(value);if(!value)return false;reload();const id=identity(kind,value);if(kind==='places'&&derived){const old=state.places.find(r=>identity(kind,r.value)===id);if(old)value={...value,...old.value};
   }return save({...state,[kind]:[{value,usedAt:now()},...state[kind].filter(r=>identity(kind,r.value)!==id)].slice(0,limit)});}

@@ -3,6 +3,7 @@
 'use strict';
 const api=root.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null);
 const Composition=root.AstroNotesCandidateComposition||(typeof require==='function'?require('./composition.js'):null);
+const angleDiff=(root.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo.angleDiff;
 const allowedPoint=p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<85&&Math.abs(p.longitude)<=180;
 function requestKey(p){return JSON.stringify([p.owner,p.body,p.target,p.partId,p.limb,p.matchMode,p.profile,p.strict,p.composition,!!p.compositionInvalid,p.timeWindow,p.timeSpec||{kind:'day',at:api.day(p.at)},p.atmosphere,p.lens?.mode==='unspecified'?{mode:'unspecified'}:p.lens,p.extraTargets,
 p.requireAllTargets,p.includeRoads===true,...(p.overlapMembers?[p.overlapMembers]:[]),...(p.pointNight?[{pointNight:true}]:[]),...(p.seedBand?[{seedBand:p.seedBand.key,...(p.seedBand.status?{status:p.seedBand.status,body:p.seedBand.body}:{})}]:[])]);}
@@ -12,7 +13,7 @@ p.requireAllTargets,p.includeRoads===true,...(p.overlapMembers?[p.overlapMembers
 function inSeedBand(band,seed){
  const t=band.target,R=6371,rad=Math.PI/180,dLat=(seed.latitude-t.latitude)*rad,dLon=(seed.longitude-t.longitude)*rad,mean=(seed.latitude+t.latitude)/2*rad;
  const x=dLon*Math.cos(mean)*R,y=dLat*R,dist=Math.hypot(x,y),bearing=(Math.atan2(x,y)/rad+360)%360,pad=Math.max(.05,Math.atan2((seed.radiusM||250)/1000,Math.max(dist,.05))/rad);
- for(const [b,d,w,hw=0] of band.samples){const delta=Math.abs(((bearing-b+540)%360)-180),width=w+Math.atan(hw/Math.max(dist,.05))/rad;if(delta<=width+pad&&dist<=d+(seed.radiusM||250)/1000)return true;}
+ for(const [b,d,w,hw=0] of band.samples){const delta=Math.abs(angleDiff(bearing,b)),width=w+Math.atan(hw/Math.max(dist,.05))/rad;if(delta<=width+pad&&dist<=d+(seed.radiusM||250)/1000)return true;}
  return false;
 }
 function bandSeeds(inverse,band){

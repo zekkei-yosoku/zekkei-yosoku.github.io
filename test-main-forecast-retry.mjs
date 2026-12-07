@@ -13,7 +13,7 @@ function harness({cache=false}={}){
  let now=start,next=0,route=null,respond=null;const timers=new Map(),listeners=new Set(),requests=[],data=new Map(),nodes=new Map(),errors=[];
  const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,innerHTML:'',textContent:'',open:false,button:{},querySelector(){return this.button;},setAttribute(){},removeAttribute(){},focus(){}});return nodes.get(id);};
  const document={hidden:false,addEventListener(event,fn){assert.equal(event,'visibilitychange');listeners.add(fn);},removeEventListener(event,fn){listeners.delete(fn);}};
- const sandbox={AstroNotesLibrary:Library,S,document,navigator:{onLine:true},console:{warn:(...args)=>errors.push(args)},
+ const sandbox={AstroNotesLibrary:Library,AstroNotes:S,AstroNotesSavedRounds:require('./astronotes-saved-rounds.js'),S,document,navigator:{onLine:true},console:{warn:(...args)=>errors.push(args)},
   Date:class extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}},
   setTimeout(fn,delay){const id=++next;timers.set(id,{fn,at:now+delay,delay});return id;},clearTimeout:id=>timers.delete(id),
   $:node,place:{id:'fixture',name:'合成地点',latitude:35,longitude:139,elevation:10,eyeHeightAGL:1.5,terrain:null},

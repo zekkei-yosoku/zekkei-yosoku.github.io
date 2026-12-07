@@ -16,6 +16,7 @@
  */
 (function (global) {
   "use strict";
+  const Core = (global.AstroNotes || (typeof require !== "undefined" ? require("./astronotes-core.js") : null));
 
   const A = global.AstroNotesAstro || (typeof require !== "undefined" ? require("./astronotes-astro.js") : null);
   if (!A) throw new Error("astro が先に要ります");
@@ -282,7 +283,7 @@
       const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
       const north = b.latitude - a.latitude;
       const cosLat = Math.max(0.001, Math.cos(q.latitude * DEG));
-      const east = (((b.longitude - a.longitude + 540) % 360) - 180) * cosLat;
+      const east = Core.Geo.angleDiff(b.longitude, a.longitude) * cosLat;
       const norm = Math.hypot(north, east);
       let half = halfWidthKm;
       if (norm > 0) {

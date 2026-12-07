@@ -19,9 +19,10 @@ test('共通化した式を持ち主の外に書き足さない',()=>{
 });
 
 test('名前だけ違う同じ形の関数を増やさない',()=>{
- const now=scanDuplicates(base.duplicateFunctions.minNodes),known=base.duplicateFunctions.known,errors=[];
- for(const [hash,places] of now)if(!(hash in known))errors.push(`新しい重複 ${hash}: ${places.join(' | ')}。片方を共通部品にして両方から使う`);
- for(const hash of Object.keys(known))if(!now.has(hash))errors.push(`重複 ${hash}（${known[hash]}）が無くなった。tools/reuse-baseline.json から消す`);
+ const now=scanDuplicates(base.duplicateFunctions.minNodes),{known,engineMirrors}=base.duplicateFunctions,errors=[];
+ // 本体の外に2つ以上ある組は共通化する。外に1つだけで残りが計算本体の組（engineMirrors）は、本体が自己完結のため残る写しとして基準で管理する。
+ for(const [hash,places] of now){const list=places.outside>1?known:engineMirrors;if(!(hash in list))errors.push(`新しい重複 ${hash}: ${places.join(' | ')}。${places.outside>1?'片方を共通部品にして両方から使う':'計算本体の関数を本体の外へ書き写さない。本体の公開関数か core を使う'}`);}
+ for(const [name,list] of [['known',known],['engineMirrors',engineMirrors]])for(const hash of Object.keys(list))if(!now.has(hash))errors.push(`重複 ${hash}（${list[hash]}）が無くなった。tools/reuse-baseline.json の ${name} から消す`);
  assert.deepEqual(errors,[]);
 });
 

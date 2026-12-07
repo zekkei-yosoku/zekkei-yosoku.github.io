@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const context = vm.createContext({});
+vm.runInContext(readFileSync(new URL("../astronotes-core.js", import.meta.url), "utf8"), context);
 vm.runInContext(readFileSync(new URL("../astronotes-routes.js", import.meta.url), "utf8"), context);
 const { operationFor, operationStatus } = context.AstroNotesRoutes;
 const at = (time) => `2026-11-24T${time}+09:00`;

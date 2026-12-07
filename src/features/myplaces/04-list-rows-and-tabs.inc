@@ -51,7 +51,7 @@ function openInAim(place, row) {
   aimSetFrom(AstroNotesShooting.savedObserver(place), { keepMap: true });
   if (row) {
     aim.candPick = null; aim.spot = null; aim.wantSpot = null; aim.wantKey = null; aim.candSide = row.side;
-    el('aimDate').value = new Date(S.Cal.startOfDay(row.at) + 9 * 3600000).toISOString().slice(0, 10);
+    el('aimDate').value = AstroNotes.Jst.date(S.Cal.startOfDay(row.at));
     aim.plannerTransfer={at:row.at,body:aim.body,latitude:place.latitude,longitude:place.longitude,day:AstroNotesShooting.day(row.at)};
     aimApply();
   }

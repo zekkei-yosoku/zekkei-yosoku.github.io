@@ -5,7 +5,8 @@ const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
 function load(){
  const c={console,Date,Math,Number,Promise,globalThis:null};c.globalThis=c;vm.createContext(c);
  c.AstroNotesBodies=require('./astronotes-bodies.js');
- vm.runInContext(readFileSync(new URL('./astronotes-home-time.js',import.meta.url),'utf8'),c);
+ vm.runInContext(readFileSync(new URL('./astronotes-core.js',import.meta.url),'utf8'),c);
+vm.runInContext(readFileSync(new URL('./astronotes-home-time.js',import.meta.url),'utf8'),c);
  vm.runInContext(readFileSync(new URL('./astronotes-astro.js',import.meta.url),'utf8'),c);
  vm.runInContext(readFileSync(new URL('./astronotes-almanac-dashboard.js',import.meta.url),'utf8'),c);
  vm.runInContext(html.slice(html.indexOf('function almanacEvents('),html.indexOf("if(typeof document!=='undefined')document.addEventListener('visibilitychange'")),c);

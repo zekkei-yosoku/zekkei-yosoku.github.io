@@ -101,7 +101,7 @@ test('surface hulls are bound to the exact drawing geometry and reject a mixed m
 
 test('surface module can initialize before lazy hull data and returns identical geometry after load',async()=>{
  const vm=await import('node:vm'),fs=await import('node:fs'),S=require('./src/features/candidates/scene-surface.js'),H=require('./src/features/candidates/scene-hulls.js');
- const c=vm.createContext({AstroNotesTerrain:require('./astronotes-terrain.js')});
+ const c=vm.createContext({AstroNotes:require('./astronotes-core.js'),AstroNotesTerrain:require('./astronotes-terrain.js')});
  vm.runInContext(fs.readFileSync(new URL('./src/features/candidates/scene-surface.js',import.meta.url),'utf8'),c);
  assert.equal(c.AstroNotesTrialSurface.model(A,target),null,'do not recompute large hulls or cache incomplete geometry while data is absent');
  c.AstroNotesTrialSurfaceHulls=H;

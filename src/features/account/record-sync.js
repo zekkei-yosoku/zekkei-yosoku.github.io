@@ -4,16 +4,17 @@ import {toItem} from './status.js';
 import {accountSync} from './sync-bridge.js';
 const RecordSync = (() => {
   const SNAP = "sorami.recordSync.v1:", PREFIX = "rec:";
+  const byId = (v) => Array.isArray(v) ? v.filter((r) => r && typeof r.id === "string").map((r) => [r.id, r]) : [];
   const kinds = {
     obs: { key: (id) => AstroNotesLibrary.keys(id).observations, empty: [],
-      items: (v) => Array.isArray(v) ? v.filter((r) => r && typeof r.id === "string").map((r) => [r.id, r]) : [],
+      items: byId,
       build: (m) => [...m.values()], clean: (v) => AstroNotesLibrary.cleanObservation(v) },
     shape: { key: (id) => AstroNotesLibrary.keys(id).shapes, empty: {},
       items: (v) => v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v) : [],
       build: (m) => Object.fromEntries(m),
       clean: (v) => v && Number.isFinite(v.latitude) && Number.isFinite(v.longitude) && AstroNotesShooting.cleanShape(v.shape) ? { latitude: v.latitude, longitude: v.longitude, shape: AstroNotesShooting.cleanShape(v.shape) } : null },
     plan: { key: (id) => "sorami.schedule.v1:" + encodeURIComponent(id), empty: [],
-      items: (v) => Array.isArray(v) ? v.filter((r) => r && typeof r.id === "string").map((r) => [r.id, r]) : [],
+      items: byId,
       build: (m) => [...m.values()].sort((a, b) => a.start - b.start),
       clean: (v) => v && typeof v.id === "string" && v.id.length <= 40 && Number.isFinite(v.start) && Number.isFinite(v.savedAt) ? v : null },
   };

@@ -14,7 +14,7 @@ const dataBase=document.querySelector('meta[name="astronotes-data-base"]')?.cont
 async function readData(name,{signal,expectedHash=dataHashes[name],version=dataTag,priority}={}){
  const r=await fetch(dataBase+name+'?v='+version,{signal,priority});
  if(!r.ok)throw Error('data');
- const bytes=await r.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+ const bytes=await r.arrayBuffer(),hash=await globalThis.AstroNotes.Digest.sha256Hex(bytes);
  if(hash!==expectedHash)throw Error('data-version');
  return JSON.parse(new TextDecoder().decode(bytes));
 }
@@ -261,7 +261,7 @@ const stop=()=>{if(autoSearchTimer!==null)clearTimeout(autoSearchTimer);autoSear
 // The refraction settings only: weather the view loads later for a chosen place (気象予報) must not discard the places
 // already found when going back to the list (2026-11-11, seen on the iPhone). The evaluator keys its own caches by the data.
 const air=()=>JSON.stringify([typeof aimAirSettings==='undefined'?'standard':aimAirSettings]);
-const context=s=>JSON.stringify([s.body,s.target,s.partId,s.limb,AstroNotesCandidateDiscovery.day(s.at),s.matchMode||'limb']);
+const context=s=>AstroNotesCandidatePicker.contextKey(s);
 function missingSearchTime() {
  if (timeChoice !== 'window') return null;
  if (!windowStart) return 'candidateSearchStart';

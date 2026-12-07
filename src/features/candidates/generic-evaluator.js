@@ -6,7 +6,7 @@ const Composition=root.AstroNotesCandidateComposition||(typeof require==='functi
 const Core=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})();
 const TowerQuality=Model.towerQuality||(typeof require==='function'?require('./tower-quality.js'):null);
 const R=6371008.8,D=Math.PI/180;
-function inside(r,p){let on=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p[1])!==(r[j][1]>p[1])&&p[0]<(r[j][0]-r[i][0])*(p[1]-r[i][1])/(r[j][1]-r[i][1])+r[i][0])on=!on;return on;}
+const inside=(r,p)=>Core.Geo.insideRing(r,p[0],p[1]);
 function angularDistance(a,b){const alt1=a[1]*D,alt2=b[1]*D,daz=(a[0]-b[0])*D;return Math.atan2(Math.hypot(Math.cos(alt2)*Math.sin(daz),Math.cos(alt1)*Math.sin(alt2)-Math.sin(alt1)*Math.cos(alt2)*Math.cos(daz)),Math.sin(alt1)*Math.sin(alt2)+Math.cos(alt1)*Math.cos(alt2)*Math.cos(daz))/D;}
 function cameraAxis(plan,observer,state,geometry,align,halfX,halfY){
  const lens=plan.lens;if(lens.axis)return lens.axis;
@@ -60,7 +60,7 @@ function photographability(body,state,sunAltitude){
 const TERRAIN_CEILING_M=3800;
 function skyRange(eye,altitude,k){
  // A computational horizon for the DEM model, not a proof of absent buildings.
- const effectiveR=R*k,alpha=altitude*D,height=d=>{const t=d/effectiveR,den=Math.cos(t)-Math.tan(alpha)*Math.sin(t);return den>0?(effectiveR+eye)/den-effectiveR:Infinity;};
+ const effectiveR=R*k,alpha=altitude*D,height=Core.Geo.sightHeight(effectiveR,eye,alpha);
  let lo=Math.max(0,-alpha*effectiveR),hi=Math.max(1000,lo+1000);while(height(hi)<TERRAIN_CEILING_M&&hi<Math.PI*effectiveR/2)hi*=2;
  for(let i=0;i<40;i++){const mid=(lo+hi)/2;if(height(mid)<TERRAIN_CEILING_M)lo=mid;else hi=mid;}
  return Math.max(1000,hi);
@@ -76,7 +76,7 @@ function standingMetadata(position,data,seed){
  const raised=(t,ignoreLayer=false)=>t&&(t.location==='roof'||t.location==='rooftop'||t.location==='underground'||t.indoor==='yes'||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||t.covered==='yes'
   ||t.level!=null&&Number(t.level)!==0||!ignoreLayer&&t.layer!=null&&Number(t.layer)!==0);
  // Match place-provider's parent-only rule; the walking source keeps its own layer.
- const raisedArea=f=>raised(f.tags,f.kind==='park'&&!f.walking&&!f.building&&!f.tags?.highway&&!f.tags?.['area:highway']&&f.polygons?.length>0);
+ const raisedArea=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})()).areaTest(raised);
  if(!source&&seed.sourceEvidence?.kind!=='PLATEAU-pedestrian-surface')return false;
  if(forbidden(source?.tags)||areas.some(f=>forbidden(f.tags)))return false;
  const knownRaised=seed.nonTerrainStructure&&seed.standingSurfaceKnown&&[seed.surfaceAglM,seed.surfaceHeightM,seed.surfaceElevationM].some(Number.isFinite);

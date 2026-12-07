@@ -11,14 +11,14 @@ test('日時は下部固定欄に集約し、見え方と撮影地で同じ時�
  assert.match(p,/footer\.className='preview-datetime-footer'/);assert.match(p,/footer\.append\(dateRow\)/);
  assert.match(p,/AstroNotesScrollTimeline.mount\(\{root:footerTimeline/,'共通部品でiPhoneの時刻目盛りを横スクロールできる');
  assert.match(p,/mode==='places'\?mapRange:look\.querySelector\('\[data-look-range\]'\)/,'撮影地は出入線、見え方は図の時間幅');
- assert.match(p,/focusin',e=>e\.target\.toggleAttribute\('data-pointer-focus',!keyNav\)/,'指で閉じたカレンダーから戻っても日付に青枠を出さない');assert.match(css,/\[data-pointer-focus\]:focus\{outline:none\}/);
+ assert.match(p,/ToolDateTimeBar\.trackPointerFocus\(root\)/,'指で閉じたカレンダーから戻っても日付に青枠を出さない（共通の trackPointerFocus を使う）');assert.match(readFileSync(new URL('./astronotes-datetime-ui.js',import.meta.url),'utf8'),/focusin',e=>e\.target\.toggleAttribute\?\.\('data-pointer-focus',!keyNav\)/);assert.match(css,/\[data-pointer-focus\]:focus\{outline:none\}/);
  assert.match(p,/state\.set\(state\.reference\);\}if\(timeDialog\.open\)timeDialog\.close\(\);/,'基準時刻へ移動したら設定を閉じる');
  assert.ok(css.lastIndexOf('#aimView .aim-look-time,')>css.lastIndexOf('#aimView .aim-look-time{'),'重複した時刻バーの非表示が後勝ちになる');
 });
 test('E79 総点検で見つけた下部欄まわりの不具合を戻さない',()=>{
  const p=h.slice(h.indexOf('<script id="previewPresentation">')),css=h.slice(h.indexOf('<style id="previewStyles">'),h.indexOf('</style></head>'));
  assert.match(h,/e\.target\.closest\("\.mapwrap, canvas, input, select:not\(#sortSelect\), textarea, \.preview-footer-track"\)/,'時間バーの左端からなぞってもメニューを開かない');
- assert.match(p,/root\.addEventListener\('focusin',e=>e\.target\.toggleAttribute\('data-pointer-focus',!keyNav\)\)/,'天体・目標の選択から戻っても青枠を出さない');
+ assert.match(p,/ToolDateTimeBar\.trackPointerFocus\(root\)/,'天体・目標の選択から戻っても青枠を出さない');
  assert.match(css,/#aimView button\[data-pointer-focus\]:focus\{outline:none\}/);
  assert.match(p,/if\(\(!state\|\|look\.hidden\)&&clock\.value\)clock\.value='';/,'図が無い時に前の時刻を残さない');
  assert.match(p,/if\(dateValue&&Number\.isFinite\(aim\.dayMs\)\)/,'日付が入る前に曜日だけを出さない');
@@ -33,7 +33,7 @@ test('E79 総点検で見つけた下部欄まわりの不具合を戻さない'
 test('予測の取得中に天体へ移動すると先に開き、後着の通信失敗でも画面を変えない',async()=>{
  const Library=createRequire(import.meta.url)('./astronotes-library.js'),nodes=new Map(),draws=[];let route=null,rejectRequest,requests=0;
  const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,innerHTML:'',textContent:'',setAttribute(){}});return nodes.get(id);};
- const x=vm.createContext({AstroNotesLibrary:Library,AstroNotesPrediction:{fresh:()=>false,fetch(){requests++;return new Promise((resolve,reject)=>{rejectRequest=reject;});}},
+ const x=vm.createContext({AstroNotesLibrary:Library,AstroNotesSavedRounds:createRequire(import.meta.url)('./astronotes-saved-rounds.js'),AstroNotesPrediction:{fresh:()=>false,fetch(){requests++;return new Promise((resolve,reject)=>{rejectRequest=reject;});}},
   place:{name:'合成地点',latitude:35,longitude:139},routeFromHash:()=>route,$:node,S:{},forecastSummary:null,renderSkeleton:()=>'',extrasRetry:{reset(){}},
   restoreSharedPlan:()=>null,viewState:{},almanacPlayback:null,almanacTimeline:null,aim:{},SkyMapUI:{leave(){},open(){}},clearAdminView(){},
   currentView:'list',window:{scrollY:0,scrollTo(){}},picked:null,listScrollY:0,selectedDay:{},nextAimCustomRequest(){},localStorage:{setItem(){}},

@@ -11,7 +11,7 @@ function create(){
 }
 function dayLabel(row,now=Date.now()){
  if(row.end<now)return '過ぎた予定';
- const day=ms=>Math.floor((ms+32400000)/86400000),d=day(row.start)-day(now);
+ const day=globalThis.AstroNotes.Jst.dayIndex,d=day(row.start)-day(now);
  return row.start<=now?'撮影時間内':d===0?'今日':d===1?'明日':d<100?'あと'+d+'日':new Date(row.start+32400000).getUTCFullYear()+'年';
 }
 const api={create,dayLabel};g.AstroNotesJourney=api;

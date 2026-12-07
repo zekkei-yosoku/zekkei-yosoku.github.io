@@ -363,7 +363,7 @@ function nightBandShape(body,target,raw,L,R,eyeM){
  const crossing=(a,b)=>{
  let yes=allowed(a)?a:b,no=allowed(a)?b:a;
  for(let k=0;k<20;k++){
- const longitude=yes.longitude+((no.longitude-yes.longitude+540)%360-180)/2,mid={latitude:(yes.latitude+no.latitude)/2,longitude:(longitude+540)%360-180,at:(yes.at+no.at)/2,elevation:eyeM};
+ const longitude=yes.longitude+AstroNotes.Geo.angleDiff(no.longitude,yes.longitude)/2,mid={latitude:(yes.latitude+no.latitude)/2,longitude:AstroNotes.Geo.angleDiff(longitude,0),at:(yes.at+no.at)/2,elevation:eyeM};
  if(inside(mid))yes=mid;else no=mid;}
  return yes;};
  const clip=points=>{const out=[];for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],aa=allowed(a),bb=allowed(b);if(aa)out.push(a);if(aa!==bb)out.push(crossing(a,b));}return out.length>=3?out:[];};
@@ -1178,7 +1178,6 @@ function setTitle(h){
  const view=$('skyMapView'),showBodyInTitle=!view.classList.contains('map-ws')||view.hasAttribute('data-explore-sheet');
  const label=(title.getAttribute('aria-expanded')==='true'?'撮影条件を閉じる：':'撮影条件を開く：')+[place,...(showBodyInTitle?[body]:[]),values.target,alignment].join('、');if(title.getAttribute('aria-label')!==label)title.setAttribute('aria-label',label);
 }
-const pad2=n=>String(n).padStart(2,'0');
 // 撮影条件や見え方から地図へ戻った時、同じ撮影地点と対象なら利用者が動かした位置と縮尺を保つ。
 const viewKey=h=>{const s=h.session;return JSON.stringify([s.observer?.latitude,s.observer?.longitude,s.target?.id,s.target?.latitude,s.target?.longitude,s.partId]);};
 // その日に天体の円盤が対象の本体に掛かる時間。目標方位の通過の前後だけを、見え方と同じ外形と見かけの高度で調べる。
@@ -1219,7 +1218,7 @@ function updateCard(h){
  const text=geo?'対象まで '+km+' ・ 方位 '+geo.azimuth.toFixed(1)+'°':ready?'':'上の条件から撮影地点と対象を選ぶと、重なる時間が出ます';
  if(place.textContent!==name)place.textContent=name;if(meta.textContent!==text)meta.textContent=text;
  const windows=ready?overlapWindows(h):null,bodyName=AstroNotesBodies.definitions.find(d=>d.id===s.body)?.name||'天体';
- const fmt=at=>{const d=new Date(at+JST);return pad2(d.getUTCHours())+':'+pad2(d.getUTCMinutes());};
+ const fmt=hhmm;
  const label=!ready||!geo?'':windows===undefined?'重なる時間を調べています…':windows===null?'重なる時間を計算できません':windows.length?'重なる '+windows.map(w=>w.brief?fmt(w.from)+'頃（1分未満）':fmt(w.from)+'〜'+fmt(w.to)).join('・'):'この日は'+bodyName+'が対象に重ならない';
  if(overlap.textContent!==label)overlap.textContent=label;overlap.hidden=!label;overlap.dataset.at=windows?.length?String(windows[0].from):'';overlap.disabled=!windows?.length;
  overlap.classList.toggle('map-ws-card-hit',!!windows?.length);

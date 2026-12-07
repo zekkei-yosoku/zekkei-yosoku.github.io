@@ -141,7 +141,7 @@ async function opportunityGeometryTurn(id){
  opportunityGeometryTurns.set(id,chain);if(before)await before;
  return ()=>{release();if(opportunityGeometryTurns.get(id)===chain)opportunityGeometryTurns.delete(id);};
 }
-async function opportunityDigest(value){const bytes=new TextEncoder().encode(JSON.stringify(value)),digest=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}
+async function opportunityDigest(value){return AstroNotes.Digest.sha256Hex(new TextEncoder().encode(JSON.stringify(value)));}
 function opportunitySemantic(pair){
  // The same fields the server's inputHash ignores: labels, record metadata.
  const value=structuredClone({...pair,id:undefined,record:undefined,sourcePlaceId:undefined});

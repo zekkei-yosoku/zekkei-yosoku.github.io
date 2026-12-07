@@ -7,7 +7,7 @@ let pinsOn=store.get('sorami.candidatePins',true)!==false;
 let candidateState={status:'idle',rows:[],failed:0},candidateSheet=null,selectedCandidate=null;
 const candidateCache=new Map();
 const overlapGate=AstroNotesShooting.hapticGate({vibrate:ms=>{if(!document.hidden&&store.get('sorami.haptic',true)!==false)navigator.vibrate?.(ms);}});
-const contextOf=s=>JSON.stringify([s.body,s.target,s.partId,s.limb,AstroNotesShooting.day(s.at),s.matchMode||'limb']);
+const contextOf=s=>AstroNotesCandidatePicker.contextKey(s);
 function pointsForPlan(s){
  return placesFor(s.target.id).filter(x=>x.record.observer&&finite(x.record.target.latitude)&&finite(x.record.target.longitude)&&AstroNotesTerrain.distanceKm(x.record.target.latitude,x.record.target.longitude,s.target.latitude,s.target.longitude)<NEAR_KM);
 }

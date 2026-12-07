@@ -501,7 +501,7 @@ function openInAim(place, row) {
   aimSetFrom(AstroNotesShooting.savedObserver(place), { keepMap: true });
   if (row) {
     aim.candPick = null; aim.spot = null; aim.wantSpot = null; aim.wantKey = null; aim.candSide = row.side;
-    el('aimDate').value = new Date(S.Cal.startOfDay(row.at) + 9 * 3600000).toISOString().slice(0, 10);
+    el('aimDate').value = AstroNotes.Jst.date(S.Cal.startOfDay(row.at));
     aim.plannerTransfer={at:row.at,body:aim.body,latitude:place.latitude,longitude:place.longitude,day:AstroNotesShooting.day(row.at)};
     aimApply();
   }
@@ -558,7 +558,7 @@ let pinsOn=store.get('sorami.candidatePins',true)!==false;
 let candidateState={status:'idle',rows:[],failed:0},candidateSheet=null,selectedCandidate=null;
 const candidateCache=new Map();
 const overlapGate=AstroNotesShooting.hapticGate({vibrate:ms=>{if(!document.hidden&&store.get('sorami.haptic',true)!==false)navigator.vibrate?.(ms);}});
-const contextOf=s=>JSON.stringify([s.body,s.target,s.partId,s.limb,AstroNotesShooting.day(s.at),s.matchMode||'limb']);
+const contextOf=s=>AstroNotesCandidatePicker.contextKey(s);
 function pointsForPlan(s){
  return placesFor(s.target.id).filter(x=>x.record.observer&&finite(x.record.target.latitude)&&finite(x.record.target.longitude)&&AstroNotesTerrain.distanceKm(x.record.target.latitude,x.record.target.longitude,s.target.latitude,s.target.longitude)<NEAR_KM);
 }
@@ -838,7 +838,7 @@ function renderSheet() {
   for(const t of sheetState.draftTargets){
     const row=document.createElement('div');row.className='fav-row my-draft-target';const text=document.createElement('div');text.className='my-record';const name=document.createElement('strong');name.textContent=t.name;text.append(name);
     const stamps=list.filter(r=>r.placeId===place.id&&r.target.key===t.key&&!r.removed&&r.createdAt>0).map(r=>r.createdAt);
-    const sub=document.createElement('span');sub.className='tiny sub-line';sub.textContent=stamps.length?'登録日 '+new Date(Math.min(...stamps)+32400000).toISOString().slice(0,10).replaceAll('-','/'):'未保存';text.append(sub);
+    const sub=document.createElement('span');sub.className='tiny sub-line';sub.textContent=stamps.length?'登録日 '+AstroNotes.Jst.date(Math.min(...stamps)).replaceAll('-','/'):'未保存';text.append(sub);
     const remove=document.createElement('button');remove.type='button';remove.className='chip';remove.textContent='外す';remove.setAttribute('aria-label',t.name+'を対象から外す');remove.onclick=()=>{if(!sheetOwnerMatches())return;sheetState.draftTargets=sheetState.draftTargets.filter(x=>x.key!==t.key);
     el('myRecordSaved').hidden=true;renderSheet();};row.append(text,remove);appendRecordAlignment(row,t);recs.append(row);
   }
@@ -908,7 +908,7 @@ function renderShapeDates(host,pairs,token){
     const point={...row.place,id:'shape-candidate:'+place.id+':'+row.place.latitude+','+row.place.longitude};delete point.shape;
     openWith(point,target,{...row.event,body,shapeType:shape.type},state.ctx);
    }}).catch(error=>{if(current()){status.textContent='候補の表示を完了できませんでした。再試行してください。';globalThis.AstroNotesErrors?.note('records.shape-date-rows',error);}});
-   const last=page.cursor>page.origin?new Date(page.cursor-1+9*3600000).toISOString().slice(0,10).replaceAll('-','/'):'';
+   const last=page.cursor>page.origin?AstroNotes.Jst.date(page.cursor-1).replaceAll('-','/'):'';
    status.textContent=!target?'この対象は構図に使えません。':page.outside?'天体の軌道がこの範囲から見た対象に届きません。':page.loading?'線上・範囲内を計算しています…':
     page.partial==='elevation'?'標高を取得できず、確認できていない位置があります。':page.partial==='invalid'?'線・範囲を編集して形を確認してください。':
     page.partial==='limit'?'広いため調べ切れていません。線・範囲を小さく分けて再試行してください。':page.partial?'候補を確認できませんでした。再試行してください。':(last?last+
@@ -952,7 +952,7 @@ function openWith(place, t, row, ctx) {
   if (el('aimTarget').value !== t.id) { el('aimTarget').value = t.id; aim.partId = null; aim.partsTargetKey = null; el('aimPart').value = ''; }
   adoptOverlap(row);
   aimSetFrom(AstroNotesShooting.savedObserver(place), { keepMap: true });
-  if (row) { aim.candPick = null; aim.spot = null; aim.wantSpot = null; aim.wantKey = null; aim.candSide = row.side; el('aimDate').value = new Date(S.Cal.startOfDay(row.at) + 9 * 3600000).toISOString().slice(0, 10);
+  if (row) { aim.candPick = null; aim.spot = null; aim.wantSpot = null; aim.wantKey = null; aim.candSide = row.side; el('aimDate').value = AstroNotes.Jst.date(S.Cal.startOfDay(row.at));
   aim.plannerTransfer={at:row.at,body:aim.body,latitude:place.latitude,longitude:place.longitude,day:AstroNotesShooting.day(row.at)}; }
   aimApply();
 }
@@ -2789,7 +2789,7 @@ function recordSearchReset(){
 }
 
 // This code runs inside the existing MyPlacesUI closure in the trial only.
-const opportunityDateAt=at=>new Date(at+32400000).toISOString().slice(0,10);
+const opportunityDateAt=AstroNotes.Jst.date;
 const opportunityBounds=date=>{const [y,m,d]=date.split('-').map(Number),start=Date.UTC(y,m-1,d)-32400000;return [start,start+86400000];};
 const opportunityPageRows=8;
 const opportunityPageEnd=start=>Math.max(start,Math.min(aimCandidateSearchEnd(),start+7*DAY));
@@ -3198,7 +3198,7 @@ async function opportunityGeometryTurn(id){
  opportunityGeometryTurns.set(id,chain);if(before)await before;
  return ()=>{release();if(opportunityGeometryTurns.get(id)===chain)opportunityGeometryTurns.delete(id);};
 }
-async function opportunityDigest(value){const bytes=new TextEncoder().encode(JSON.stringify(value)),digest=await crypto.subtle.digest('SHA-256',bytes);return [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,'0')).join('');}
+async function opportunityDigest(value){return AstroNotes.Digest.sha256Hex(new TextEncoder().encode(JSON.stringify(value)));}
 function opportunitySemantic(pair){
  // The same fields the server's inputHash ignores: labels, record metadata.
  const value=structuredClone({...pair,id:undefined,record:undefined,sourcePlaceId:undefined});

@@ -68,10 +68,9 @@ async function syncNow() {
           const batch = state.pushQueue.slice(0, 500);
           const favoriteById = firstById(state.favorites);
           const sightingById = firstById(state.sightings);
-          const favs = batch.filter(q => q.kind === "fav")
-            .map(q => { const f = favoriteById.get(q.id); return f ? toItem(f) : toItem({ id: q.id }, true); });
-          const sights = batch.filter(q => q.kind === "sight")
-            .map(q => { const x = sightingById.get(q.id); return x ? toItem(x) : toItem({ id: q.id }, true); });
+          const itemsOf = (kind, byId) => batch.filter(q => q.kind === kind)
+            .map(q => { const x = byId.get(q.id); return x ? toItem(x) : toItem({ id: q.id }, true); });
+          const favs = itemsOf("fav", favoriteById), sights = itemsOf("sight", sightingById);
           const recs = records() ? records().items(batch.filter(q => q.kind === "rec").map(q => q.id)) : [];
           const res = await apiCall("POST", "/sync", { favorites: favs, sightings: sights,
             ...(recs.length ? { records: recs.map(({ sent, ...r }) => r) } : {}) });

@@ -220,7 +220,17 @@ const AstroNotesPlan = (() => {
     document.addEventListener('click',e=>{const quick=e.target.closest('[data-quick-save]');if(quick){if(!quick.disabled)quickSave?.(quick.dataset.quickSave,quick);return;}const b=e.target.closest('[data-plan-action]');if(b)open(b.dataset.planAction,b);});
     return {open,refreshPermissions:()=>{if(d.open&&current&&localSave){const hidden=$('planKeep').hidden;refreshKeep();if(hidden!==$('planKeep').hidden){if($('planKeep').hidden)clearSaved();validate();}}}};
   }
-  return {valid,encode,encodeLink,decode,compactPoint,expandPoint,stamp,escapeIcs,fold,dateTime,event,ics,google,link,mapLink,image,mount};
+  // 撮影計画として保存できる形か（符号化して戻せる「ねらう」の計画だけ通す）。履歴と予定が使う。
+  function roundTripAim(p) { try { return p?.kind === 'aim' ? decode(encode(p)) : null; } catch { return null; } }
+  // 共有・保存する計画に載せる目標。画面の目標から必要な項目だけ写す。
+  function sharedTarget(t) {
+    const target = { id: t.id, name: t.name, latitude: t.latitude, longitude: t.longitude, groundM: t.groundM ?? (t.id === 'fuji' ? 3776 : 0),
+      parts: t.parts.map(x => ({ id: x.id, name: x.name, m: x.m, ...(Number.isFinite(x.latitude) && Number.isFinite(x.longitude) ? { latitude: x.latitude, longitude: x.longitude } : {}) })) };
+    if (t.kind) target.kind = t.kind;
+    if (Number.isFinite(t.widthM)) target.widthM = t.widthM;
+    return target;
+  }
+  return {valid,encode,encodeLink,decode,roundTripAim,sharedTarget,compactPoint,expandPoint,stamp,escapeIcs,fold,dateTime,event,ics,google,link,mapLink,image,mount};
 })();
 
 /* Legacy global names remain aliases for cached integrations. */

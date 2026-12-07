@@ -18,6 +18,7 @@
  */
 (function (global) {
   "use strict";
+  const Core = (global.AstroNotes || (typeof require !== "undefined" ? require("./astronotes-core.js") : null));
 
   const DEG = Math.PI / 180;
 
@@ -107,7 +108,7 @@
       south = -head > TAILWIND_LIMIT_MS;
     } else {
       // 滑走路の軸は 330°/150°。風がその軸の北寄り半面から吹けば北風運用
-      const diff = ((windFromDeg - 330 + 540) % 360) - 180;
+      const diff = Core.Geo.angleDiff(windFromDeg, 330);
       south = Math.abs(diff) >= 90;
     }
     return operationKey(south ? "south" : "north", hourJst, fine);
@@ -537,7 +538,7 @@
     const la2 = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(b));
     const lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la),
       Math.cos(d) - Math.sin(la) * Math.sin(la2));
-    return { latitude: la2 / DEG, longitude: ((lo2 / DEG + 540) % 360) - 180 };
+    return { latitude: la2 / DEG, longitude: Core.Geo.angleDiff(lo2 / DEG, 0) };
   }
   function bearingDeg(aLat, aLon, bLat, bLon) {
     const y = Math.sin((bLon - aLon) * DEG) * Math.cos(bLat * DEG);
@@ -805,7 +806,7 @@
     const ops = {};
     for (const r of airport.runways) {
       if (axisOff(r.headingDegT) > 25) continue;
-      const same = Math.abs(((r.headingDegT - main.headingDegT + 540) % 360) - 180) < 90;
+      const same = Math.abs(Core.Geo.angleDiff(r.headingDegT, main.headingDegT)) < 90;
       const key = same ? "a" : "b";
       (ops[key] ||= { heading: same ? main.headingDegT : (main.headingDegT + 180) % 360, landing: [], takeoff: [] });
       ops[key].landing.push(r.ident); ops[key].takeoff.push(r.ident);

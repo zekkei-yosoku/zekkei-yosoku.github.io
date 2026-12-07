@@ -23,7 +23,7 @@ function recordSearchReset(){
 }
 
 // This code runs inside the existing MyPlacesUI closure in the trial only.
-const opportunityDateAt=at=>new Date(at+32400000).toISOString().slice(0,10);
+const opportunityDateAt=AstroNotes.Jst.date;
 const opportunityBounds=date=>{const [y,m,d]=date.split('-').map(Number),start=Date.UTC(y,m-1,d)-32400000;return [start,start+86400000];};
 const opportunityPageRows=8;
 const opportunityPageEnd=start=>Math.max(start,Math.min(aimCandidateSearchEnd(),start+7*DAY));

@@ -3,9 +3,7 @@
 'use strict';
 const day=at=>(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Jst.dayStart(at);
 const point=(latitude,longitude)=>({latitude,longitude});
-function inside(ring,lat,lon){let on=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){
- const a=ring[i],b=ring[j];if((a[1]>lat)!==(b[1]>lat)&&lon<(b[0]-a[0])*(lat-a[1])/(b[1]-a[1])+a[0])on=!on;
-}return on;}
+const inside=(ring,lat,lon)=>(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo.insideRing(ring,lon,lat);
 // Generate positions inside sidewalk geometry, not a list of named viewpoints.
 // Heights of 0 in a 2D road model are deliberately not used as ground heights.
 function sampleSidewalks(data,limit=600){
@@ -17,8 +15,8 @@ function sampleSidewalks(data,limit=600){
   const lo=Math.min(...ring.map(p=>p[0])),hi=Math.max(...ring.map(p=>p[0])),a=Math.min(...ring.map(p=>p[1])),b=Math.max(...ring.map(p=>p[1]));
   const dy=12.5/111195,dx=dy/Math.max(.1,Math.cos((a+b)*Math.PI/360));
   // Narrow sidewalks can miss the grid. Sample inside each edge, never on its boundary.
-  const holes=feature.interiorRingsLonLatHeight||[],k=Math.cos((a+b)*Math.PI/360),near=r=>p=>r.some((u,i)=>{const v=r[(i+1)%r.length],x=(v[0]-u[0])*k,y=v[1]-u[1],t=Math.max(0,Math.min(1,((p.longitude-u[0])*k*x+(p.latitude-u[1])*y)/(x*x+y*y||1)));
-  return Math.hypot((p.longitude-u[0])*k-t*x,p.latitude-u[1]-t*y)*111195<.1;}),eligible=p=>inside(ring,p.latitude,p.longitude)&&!holes.some(h=>inside(h,p.latitude,p.longitude))&&!near(ring)(p)&&!holes.some(h=>near(h)(p));
+  const holes=feature.interiorRingsLonLatHeight||[],k=Math.cos((a+b)*Math.PI/360),near=r=>p=>(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo.nearRingEdge(r,p,k,.1),
+  eligible=p=>inside(ring,p.latitude,p.longitude)&&!holes.some(h=>inside(h,p.latitude,p.longitude))&&!near(ring)(p)&&!holes.some(h=>near(h)(p));
   const candidates=[];
   for(let lat=a+dy/2;lat<b;lat+=dy)for(let lon=lo+dx/2;lon<hi;lon+=dx)if(inside(ring,lat,lon)&&!(feature.interiorRingsLonLatHeight||[]).some(hole=>inside(hole,lat,lon)))candidates.push(point(lat,lon));
   for(let i=1;i<ring.length;i++){const u=ring[i-1],v=ring[i],x=(v[0]-u[0])*k,y=v[1]-u[1],length=Math.hypot(x,y);if(!length)continue;let found=false;
@@ -86,5 +84,9 @@ function create({loadData,evaluate,clock=()=>performance.now(),yieldTask=()=>new
  }
  return {search,clear:()=>cache.clear()};
 }
-return {create,sampleSidewalks,keyFor,day,mapLink};
+// 面が地上でないか（test(tags, 層を見ないか)）を面 f に当てる判定を作る。公園の親の面だけは層（layer）を見ない。
+// place-provider（nonGround）と generic-evaluator（raised）が同じ規則を使う。
+const parkParentOnly=f=>f.kind==='park'&&!f.walking&&!f.building&&!f.tags?.highway&&!f.tags?.['area:highway']&&f.polygons?.length>0;
+const areaTest=test=>f=>test(f.tags,parkParentOnly(f));
+return {create,sampleSidewalks,keyFor,day,mapLink,areaTest};
 });

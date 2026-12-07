@@ -199,7 +199,7 @@ function aimCalDraw() {
     const event = rows.find((e) => e.side === aim.candSide) || rows[0];
     aim.candPick = null; aim.spot = null; aim.wantSpot = null; aim.wantKey = null;
     aim.candSide = event ? event.side : null;
-    $("aimDate").value = new Date(day + 9 * 3600000).toISOString().slice(0, 10);
+    $("aimDate").value = AstroNotes.Jst.date(day);
     if(!$("aimCalendar").dataset?.datetimeEditor)$("aimCalendar").close();
     aimApply();
     if($("aimCalendar").dataset?.datetimeEditor)aimCalDraw();
@@ -273,7 +273,7 @@ for (const id of ["aimCalYear", "aimCalMonth"]) $(id).onchange = () => {
 $("aimCalToday").onclick = () => {
   const day = S.JstCal.startOfDay(Date.now());
   aim.candPick = null; aim.spot = null; aim.wantSpot = null; aim.wantKey = null; aim.candSide = null;
-  $("aimDate").value = new Date(day + 9 * 3600000).toISOString().slice(0, 10);
+  $("aimDate").value = AstroNotes.Jst.date(day);
   if(!$("aimCalendar").dataset?.datetimeEditor)$("aimCalendar").close();
   aimApply();
   if($("aimCalendar").dataset?.datetimeEditor){const d=new Date(day+32400000);aimCal.year=d.getUTCFullYear();aimCal.month=d.getUTCMonth();aimCalRender();}
@@ -953,7 +953,7 @@ function candidateDatesMarkup(ev, entry, plan, at) {
       + `<span class="sub-line">${aimSideName(e.side,plan.body)} ${S.JstCal.hhmm(e.at)}${!AstroNotesBodies.definition(plan.body).limbs ? " " + AstroNotesBodies.sky(e.sunAltitude) : ""}${lit}</span></button>`;
   }).join("");
   const complete=entry&&entry.searchedUntil>=aimCandidateSearchEnd();
-  const last=entry&&entry.searchedUntil>S.Cal.startOfDay(entry.origin)?new Date(entry.searchedUntil-86400000+9*3600000).toISOString().slice(0,10).replaceAll('-','/'):'';
+  const last=entry&&entry.searchedUntil>S.Cal.startOfDay(entry.origin)?AstroNotes.Jst.date(entry.searchedUntil-86400000).replaceAll('-','/'):'';
   const scanned=`<div class="candidate-heading"><span>重なる日時</span><span role="status">${last?last+"まで探索済み":""}</span></div>`;
   const none=ev.length?'':'<p class="tiny">探索済みの期間には候補がありません。</p>';
   const more=complete?'<p class="tiny">対応する日付の終わり（2100年）まで探索しました。</p>':`<button type="button" class="fav-btn tiny" data-from-more${entry?.morePromise?' disabled':''}>${entry?.morePromise?'先の候補を計算しています…':'さらに先の候補を探す'}</button>`;
@@ -1085,7 +1085,7 @@ async function aimRenderFrom() {
       // その日へ。候補地の選択はやめる（見え方は観測地点の近く）。地図へは送らない（図がすぐ下で変わる）。
       // 候補地は押した日の側（日の入の日を押したのに日の出側の候補地が出ていた）
       aim.candPick = null; aim.spot = null; aim.wantSpot = null; aim.wantKey = null; aim.candSide = el.dataset.fromSide;
-      $("aimDate").value = new Date(+el.dataset.fromDay + 9 * 3600000).toISOString().slice(0, 10);
+      $("aimDate").value = AstroNotes.Jst.date(+el.dataset.fromDay);
       const at = +el.dataset.fromAt, obs = aimObserverAt(f, ground);
       aim.plannerTransfer = {at, body:aim.body, latitude:obs.latitude, longitude:obs.longitude, day:+el.dataset.fromDay};
       aimApply();
