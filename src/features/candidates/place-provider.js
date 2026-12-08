@@ -17,12 +17,10 @@ const key=p=>p.longitude.toFixed(7)+','+p.latitude.toFixed(7);
 const Geo=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 const bboxPoint=Geo.inBox;
 const forbidden=t=>['private','no'].includes(t?.access)||['private','no'].includes(t?.foot);
-const nonGround=(t,ignoreLayer=false)=>!!t&&(t.location==='roof'||t.location==='rooftop'||t.location==='underground'||t.indoor==='yes'||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||t.covered==='yes'
- ||t.level!=null&&String(t.level)!=='0'||!ignoreLayer&&finite(Number(t.layer))&&Number(t.layer)!==0);
 // A park boundary's layer orders overlaps; a negative layer is not an underground floor.
 // Keep the path's own structure tags, and explicit raised/indoor tags on the parent.
 // Check highway tags too: movement constraints temporarily set walking=false.
-const nonGroundArea=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})()).areaTest(nonGround);
+const {nonGround,nonGroundArea}=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})());
 // 立てない面（水・建物・立入禁止・地上でない面）。
 const excludedAreas=features=>features.filter(f=>(f.water||f.building||forbidden(f.tags)||nonGroundArea(f))&&f.polygons.length);
 function hash(s){let x=2166136261;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619);}return (x>>>0).toString(16);}

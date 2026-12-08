@@ -84,9 +84,13 @@ function create({loadData,evaluate,clock=()=>performance.now(),yieldTask=()=>new
  }
  return {search,clear:()=>cache.clear()};
 }
-// 面が地上でないか（test(tags, 層を見ないか)）を面 f に当てる判定を作る。公園の親の面だけは層（layer）を見ない。
-// place-provider（nonGround）と generic-evaluator（raised）が同じ規則を使う。
+// タグが地上でない（屋上・地下・屋内・橋・覆い・0 以外の階や層）か。place-provider と generic-evaluator が共有する唯一の規則。
+// 階（level）と層（layer）は数値の 0 だけを地上とみなし、空や数値で読めない値（"0;1" など）は地上でないとする（屋上を地上と取り違えない側）。
+const nonZero=v=>v!=null&&!(String(v).trim()!==''&&Number(v)===0);
+const nonGround=(t,ignoreLayer=false)=>!!t&&(t.location==='roof'||t.location==='rooftop'||t.location==='underground'||t.indoor==='yes'||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||t.covered==='yes'
+ ||nonZero(t.level)||!ignoreLayer&&nonZero(t.layer));
+// 面 f に当てる版。公園の親の面だけは層（layer）を見ない。
 const parkParentOnly=f=>f.kind==='park'&&!f.walking&&!f.building&&!f.tags?.highway&&!f.tags?.['area:highway']&&f.polygons?.length>0;
-const areaTest=test=>f=>test(f.tags,parkParentOnly(f));
-return {create,sampleSidewalks,keyFor,day,mapLink,areaTest};
+const nonGroundArea=f=>nonGround(f.tags,parkParentOnly(f));
+return {create,sampleSidewalks,keyFor,day,mapLink,nonGround,nonGroundArea};
 });
