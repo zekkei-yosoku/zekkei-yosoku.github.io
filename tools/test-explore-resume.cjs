@@ -1,4 +1,5 @@
 require('./no-open-meteo.cjs');
+const {watchPageErrors}=require('./page-errors.cjs');
 // 2026-11-25 ユーザー「重なる日時の候補を押してもボタンが効いてない」「別のAppに飛んで戻ると一覧に移動してる」
 // 「一覧に移動すると条件変わってないのに毎回検索始める」:
 // 1) the view loads weather (気象予報) after the dates were found; the date buttons still move the time.
@@ -30,7 +31,7 @@ const day=Date.parse('2026-11-25T16:52:00+09:00');
     };
    });
    await context.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin===new URL(base).origin)return r.continue();if(u.hostname==='cyberjapandata.gsi.go.jp')return r.fulfill({status:404,headers:{'access-control-allow-origin':'*'},body:''});if(/zekkei-api|localhost:8787/.test(u.origin))return r.fulfill({json:{allowed:true,tool:'skymap',loginId:'date-test',tools,favorites:[],sightings:[],records:[],rev:1}});return r.abort();});
-   const p=await context.newPage(),errors=[];p.setDefaultTimeout(30000);p.on('pageerror',e=>errors.push(e.message));
+   const p=await context.newPage(),{errors,reload}=watchPageErrors(p);p.setDefaultTimeout(30000);
    const boot=async()=>{await p.waitForFunction(()=>typeof SkyMapUI==='object'&&typeof AstroNotesCandidatePicker==='object'&&typeof startupSessionReady!=='undefined');
     await p.evaluate(async()=>{await startupSessionReady;await AstroNotesAssets.ensureModels();groundAt=async()=>25;aimBuildingDays=async()=>window.__days;});};
    await p.goto(base+'#/explore');await boot();
@@ -53,7 +54,7 @@ const day=Date.parse('2026-11-25T16:52:00+09:00');
    // 2) The page goes to the background and iOS reloads it.
    await p.evaluate(()=>{Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});
    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('astronotes.exploreResume')).stage),'preview');
-   await p.reload();await boot();
+   await reload();await boot();
    await p.waitForFunction(({at,id})=>document.getElementById('skyMapView').dataset.exploreStage==='preview'&&SkyMapUI.selectionState()?.at===at&&SkyMapUI.selectionState()?.candidateOpportunity?.id===id,{at:second,id});
    assert.equal(await p.evaluate(()=>dateFixture.loads.length),0,'the view comes back without searching');
    await p.locator('#exploreBackToCandidates').click();await p.waitForFunction(()=>document.getElementById('skyMapView').hasAttribute('data-explore-sheet'));
@@ -63,7 +64,7 @@ const day=Date.parse('2026-11-25T16:52:00+09:00');
    assert.equal(await p.evaluate(()=>document.getElementById('candidateSearchAction').dataset.state),'idle');
    // A reload on the list keeps the list too.
    await p.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});
-   await p.reload();await boot();
+   await reload();await boot();
    await p.waitForFunction(()=>document.getElementById('skyMapView').hasAttribute('data-explore-sheet')&&AstroNotesCandidatePicker.visibleRows().length===2);
    assert.equal(await p.evaluate(()=>dateFixture.loads.length),0);
    // 3) The confirmed rows of a large unfinished search survive reload and
@@ -82,7 +83,7 @@ const day=Date.parse('2026-11-25T16:52:00+09:00');
    const stored=await p.evaluate(()=>localStorage.getItem('astronotes.exploreResume'));
    assert(stored&&stored.length<20000,'only the rows and coverage summary belong in the reload snapshot');
    assert.equal(JSON.parse(stored).search.result.coverage.loaded,undefined);
-   await p.reload();await boot();
+   await reload();await boot();
    await p.waitForFunction(()=>document.getElementById('candidateSearchAction')?.textContent==='続きを探す'&&AstroNotesCandidatePicker.visibleRows().length===2);
    assert.deepEqual(await cached(),before);
    assert.equal(await p.evaluate(()=>dateFixture.loads.length),0);
@@ -98,7 +99,7 @@ const day=Date.parse('2026-11-25T16:52:00+09:00');
    await p.waitForFunction(()=>document.getElementById('skyMapView').dataset.exploreStage==='map');
    await p.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});
    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('astronotes.exploreResume')).stage),'map');
-   await p.reload();await boot();
+   await reload();await boot();
    await p.locator('#skyMapView[data-explore-stage="map"] #skyMapCanvas').waitFor({state:'visible'});
    await p.waitForFunction(()=>AstroNotesCandidatePicker.exportSearch()?.result.rows.length===3);
    assert.equal(await p.locator('#skyMapView').getAttribute('data-explore-sheet'),null);
@@ -111,7 +112,7 @@ const day=Date.parse('2026-11-25T16:52:00+09:00');
    await p.waitForFunction(()=>document.getElementById('skyMapView').dataset.exploreStage==='preview');
    await p.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));});
    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('astronotes.exploreResume')).from),'map');
-   await p.reload();await boot();
+   await reload();await boot();
    await p.getByRole('button',{name:'地図へ戻る',exact:true}).waitFor({state:'visible'});
    await p.getByRole('button',{name:'地図へ戻る',exact:true}).click();
    await p.locator('#skyMapView[data-explore-stage="map"] #skyMapCanvas').waitFor({state:'visible'});
