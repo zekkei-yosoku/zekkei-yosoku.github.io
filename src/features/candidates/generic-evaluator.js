@@ -73,10 +73,8 @@ function standingMetadata(position,data,seed){
  // not carry the area's restrictions/structures outside the fetched region.
  if(data.coverage?.fetchedRegions&&!data.coverage.fetchedRegions.some(r=>inBounds(r.bbox)))return false;
  const source=features.find(f=>f.sourceId===seed.sourceId||f.id===seed.polygonId),areas=features.filter(contains),forbidden=t=>['no','private'].includes(t?.access)||['no','private'].includes(t?.foot);
- const raised=(t,ignoreLayer=false)=>t&&(t.location==='roof'||t.location==='rooftop'||t.location==='underground'||t.indoor==='yes'||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||t.covered==='yes'
-  ||t.level!=null&&Number(t.level)!==0||!ignoreLayer&&t.layer!=null&&Number(t.layer)!==0);
- // Match place-provider's parent-only rule; the walking source keeps its own layer.
- const raisedArea=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})()).areaTest(raised);
+ // place-provider と同じ規則（search.js）。歩ける面そのものは自分の層を見る。
+ const {nonGround:raised,nonGroundArea:raisedArea}=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})());
  if(!source&&seed.sourceEvidence?.kind!=='PLATEAU-pedestrian-surface')return false;
  if(forbidden(source?.tags)||areas.some(f=>forbidden(f.tags)))return false;
  const knownRaised=seed.nonTerrainStructure&&seed.standingSurfaceKnown&&[seed.surfaceAglM,seed.surfaceHeightM,seed.surfaceElevationM].some(Number.isFinite);

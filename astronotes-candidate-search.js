@@ -2724,11 +2724,15 @@ function create({loadData,evaluate,clock=()=>performance.now(),yieldTask=()=>new
  }
  return {search,clear:()=>cache.clear()};
 }
-// 面が地上でないか（test(tags, 層を見ないか)）を面 f に当てる判定を作る。公園の親の面だけは層（layer）を見ない。
-// place-provider（nonGround）と generic-evaluator（raised）が同じ規則を使う。
+// タグが地上でない（屋上・地下・屋内・橋・覆い・0 以外の階や層）か。place-provider と generic-evaluator が共有する唯一の規則。
+// 階（level）と層（layer）は数値の 0 だけを地上とみなし、空や数値で読めない値（"0;1" など）は地上でないとする（屋上を地上と取り違えない側）。
+const nonZero=v=>v!=null&&!(String(v).trim()!==''&&Number(v)===0);
+const nonGround=(t,ignoreLayer=false)=>!!t&&(t.location==='roof'||t.location==='rooftop'||t.location==='underground'||t.indoor==='yes'||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||t.covered==='yes'
+ ||nonZero(t.level)||!ignoreLayer&&nonZero(t.layer));
+// 面 f に当てる版。公園の親の面だけは層（layer）を見ない。
 const parkParentOnly=f=>f.kind==='park'&&!f.walking&&!f.building&&!f.tags?.highway&&!f.tags?.['area:highway']&&f.polygons?.length>0;
-const areaTest=test=>f=>test(f.tags,parkParentOnly(f));
-return {create,sampleSidewalks,keyFor,day,mapLink,areaTest};
+const nonGroundArea=f=>nonGround(f.tags,parkParentOnly(f));
+return {create,sampleSidewalks,keyFor,day,mapLink,nonGround,nonGroundArea};
 });
 
 /* Trial: acquire actual walking surfaces around inverse-search regions.
@@ -2750,12 +2754,10 @@ const key=p=>p.longitude.toFixed(7)+','+p.latitude.toFixed(7);
 const Geo=(globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo;
 const bboxPoint=Geo.inBox;
 const forbidden=t=>['private','no'].includes(t?.access)||['private','no'].includes(t?.foot);
-const nonGround=(t,ignoreLayer=false)=>!!t&&(t.location==='roof'||t.location==='rooftop'||t.location==='underground'||t.indoor==='yes'||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||t.covered==='yes'
- ||t.level!=null&&String(t.level)!=='0'||!ignoreLayer&&finite(Number(t.layer))&&Number(t.layer)!==0);
 // A park boundary's layer orders overlaps; a negative layer is not an underground floor.
 // Keep the path's own structure tags, and explicit raised/indoor tags on the parent.
 // Check highway tags too: movement constraints temporarily set walking=false.
-const nonGroundArea=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})()).areaTest(nonGround);
+const {nonGround,nonGroundArea}=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})());
 // 立てない面（水・建物・立入禁止・地上でない面）。
 const excludedAreas=features=>features.filter(f=>(f.water||f.building||forbidden(f.tags)||nonGroundArea(f))&&f.polygons.length);
 function hash(s){let x=2166136261;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619);}return (x>>>0).toString(16);}
@@ -3373,10 +3375,8 @@ function standingMetadata(position,data,seed){
  // not carry the area's restrictions/structures outside the fetched region.
  if(data.coverage?.fetchedRegions&&!data.coverage.fetchedRegions.some(r=>inBounds(r.bbox)))return false;
  const source=features.find(f=>f.sourceId===seed.sourceId||f.id===seed.polygonId),areas=features.filter(contains),forbidden=t=>['no','private'].includes(t?.access)||['no','private'].includes(t?.foot);
- const raised=(t,ignoreLayer=false)=>t&&(t.location==='roof'||t.location==='rooftop'||t.location==='underground'||t.indoor==='yes'||t.bridge&&t.bridge!=='no'||t.tunnel&&t.tunnel!=='no'||t.covered==='yes'
-  ||t.level!=null&&Number(t.level)!==0||!ignoreLayer&&t.layer!=null&&Number(t.layer)!==0);
- // Match place-provider's parent-only rule; the walking source keeps its own layer.
- const raisedArea=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})()).areaTest(raised);
+ // place-provider と同じ規則（search.js）。歩ける面そのものは自分の層を見る。
+ const {nonGround:raised,nonGroundArea:raisedArea}=(globalThis.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null)||(()=>{throw Error('candidate search.js must be loaded first');})());
  if(!source&&seed.sourceEvidence?.kind!=='PLATEAU-pedestrian-surface')return false;
  if(forbidden(source?.tags)||areas.some(f=>forbidden(f.tags)))return false;
  const knownRaised=seed.nonTerrainStructure&&seed.standingSurfaceKnown&&[seed.surfaceAglM,seed.surfaceHeightM,seed.surfaceElevationM].some(Number.isFinite);

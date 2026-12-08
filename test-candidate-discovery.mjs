@@ -65,3 +65,11 @@ test('モデル範囲を満たす結果は現地保証フラグと分離して�
 test('地図リンクは候補そのものの座標を端末へ渡し、不正座標を拒否する',()=>{const p={latitude:35.7119003406,longitude:139.8088988752};assert(D.mapLink(p,'Android 16').href.startsWith('geo:35.7119003,139.8088989'));assert.equal(D.mapLink(p,'iPhone; CPU iPhone OS 26_2 like Mac OS X').href,'geo-navigation:///place?coordinate=35.7119003,139.8088989');assert(D.mapLink(p,'iPhone; CPU iPhone OS 18_0').href.startsWith('https://maps.apple.com/'));assert(D.mapLink(p,'Windows').choose);assert.equal(D.mapLink({latitude:NaN,longitude:139},'Android'),null);});
 
 test('Safariの凍結OS UAとデスクトップ表示iPadを扱いMacを誤判別しない',()=>{const p={latitude:35,longitude:139};assert(D.mapLink(p,'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) Version/26.2 Mobile/15E148 Safari/604.1').href.startsWith('geo-navigation:'));const ipad='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Version/26.2 Safari/605.1.15';assert(D.mapLink(p,ipad,5).href.startsWith('geo-navigation:'));assert(D.mapLink(p,ipad,0).href.startsWith('https://maps.apple.com/'));});
+test('地上でない判定は1つの規則で、階・層は数値の0だけを地上とみなす',()=>{
+ const g=D.nonGround;
+ for(const t of [{},{level:'0'},{level:0},{level:'0.0'},{layer:'0'},{layer:0}])assert.equal(g(t),false,JSON.stringify(t));
+ for(const t of [{level:'1'},{level:'-1'},{level:''},{level:'0;1'},{layer:'1;2'},{layer:''},{layer:'-1'},{location:'roof'},{bridge:'yes'},{covered:'yes'}])assert.equal(g(t),true,JSON.stringify(t));
+ assert.equal(g({layer:'1;2'},true),false);assert.equal(g(null),false);
+ const park={kind:'park',tags:{layer:'-1'},polygons:[[[]]]};
+ assert.equal(D.nonGroundArea(park),false);assert.equal(D.nonGroundArea({...park,kind:'garden'}),true);
+});
