@@ -23,6 +23,9 @@ const day=Date.parse('2026-11-25T16:52:00+09:00');
      const url=new URL(input instanceof Request?input.url:input,location.href);
      if(url.hostname==='cyberjapandata2.gsi.go.jp')return Promise.resolve(Response.json({elevation:25,hsrc:'DEM5A'}));
      if(url.hostname==='cyberjapandata.gsi.go.jp')return Promise.resolve(new Response(null,{status:404}));
+     // 気象は端末内で即座に失敗させる。予報期間（実際の今日+14日）に検査日が入ると取得が走り、
+     // 読み直しの瞬間に WebKit が取り消した取得を pageerror として報告するため（アプリは catch 済み）。
+     if(/(^|\.)open-meteo\.com$/.test(url.hostname))return Promise.resolve(new Response(null,{status:503}));
      return fetch(input,options);
     };
    });
