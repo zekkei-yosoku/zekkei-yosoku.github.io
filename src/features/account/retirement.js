@@ -6,7 +6,7 @@ import {renderAuthButton} from './status.js';
 import {adoptToken} from './remember-and-token.js';
 import {authFail} from './auth-panels.js';
 import {checkPw} from './password-policy.js';
-import {openAccountSheet} from './account-actions.js';
+import {openAccountSheet,openPasswordForm} from './account-actions.js';
 import {openAccountSheet2,showCodes} from './recovery-codes.js';
 import {clearAdminView} from './admin-view.js';
 function clearRetiredStorage(loginId) {
@@ -47,10 +47,17 @@ $("enablePw").onclick = async () => {
     if($("accountSheet").open)openAccountSheet();
   } catch (e) { accountFail(e.message); }
 };
-$("disablePw").onclick = async () => {
-  if (!confirm("パスワードでのログインをやめます。\n代わりの回復コードを発行します。必ず保存してください。")) return;
-  try { const r = await apiTransport("POST", "/password/disable", {}); adoptToken(r); showCodes(r.codes); openAccountSheet2(); }
-  catch (e) { accountFail(e.message); }
+$("changePw").onclick = openPasswordForm;
+$("pwSwitch").onclick = async () => {
+  $("accountErr").hidden = true;
+  if ($("accountSheet").dataset.pwState === "未設定") { openPasswordForm(); return; }
+  try {
+    const r = await apiTransport("POST", "/password/switch", { on: $("pwSwitch").getAttribute("aria-checked") !== "true" });
+    if (r.token) adoptToken(r);
+    // 使える回復コードが無かったときだけ、一緒に発行される
+    if (r.codes) { showCodes(r.codes); openAccountSheet2(); }
+    else if ($("accountSheet").open) openAccountSheet();
+  } catch (e) { accountFail(e.message); }
 };
 // **取り消しの唯一の手段。** トークンは署名だけで検証でき、サーバーに残らないので、
 // 世代番号を進める以外に「あの端末を切る」方法が無い。
@@ -76,7 +83,7 @@ $("logout").onclick = () => {
   render();
 };
 
-for(const id of ['doSignupPasskey','passkeyLogin','pwLogin','signupPasskey','doSignup','codeLogin','addPasskey','newRecovery','deleteAccount','enablePw','disablePw','logoutAll']){
+for(const id of ['doSignupPasskey','passkeyLogin','pwLogin','signupPasskey','doSignup','codeLogin','addPasskey','newRecovery','deleteAccount','enablePw','pwSwitch','logoutAll']){
   const button=$(id),panel=button.closest('dialog');button.onclick=withPendingAction(panel,button,button.onclick);
 }
 

@@ -15,8 +15,8 @@
 <meta name="shape-tower" content="astronotes-tower-models.js?v=18096173220502742430">
 <meta name="shape-surface-integrity" content="sha256-KIoZP+4Nov6SYNEncGT6DRAzPZrVahtxa7scLtTCLcM=">
 <meta name="shape-surface" content="astronotes-scene-hulls.js?v=2921175070670693118">
-<meta name="app-version" content="17560866101440825485">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-56jmg3BuQK9ZbzaCr6EG5R+se0UIaJmcbxe0qnaV8D0=' 'sha256-XnkxL+31Hx09oZeO9sriA/FwZyogJfEg5OgDo5tTME0=' 'sha256-NtA/uk33SVj91ozptvw49sz3mfv4sTPocS50w9xJpbI=' 'sha256-2ckItFfx8/lasM2UDfiVDCPJkI1z3vadig1okRttoto=' 'sha256-o8qxPJ2Rfhldd8+nmFPf9eYEPcQKKO5R3Z8LbO3wDfA=' 'sha256-eKTFaGMolJZTVOxaSfHtHUsbwmgMzjgPS5fHWkfkBWA=' 'sha256-NZjhjHZ5WMfM8fQXQY+LX3eyZmkbALIo6mNZVo1zouk=' 'sha256-OJlkVP9hufrghSR3MJ27wX9WVke/fnQnW0IaBWJlsM8=' 'sha256-PXfRim6e5oUuXkRxfWkVR4w8BPzm/BAMc94/yPcXf0M=' 'sha256-hH1D8g9lm+6r4sx9DiFDiFgelaeW9BpYjB3Rtt2MTJw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp; font-src 'self'; connect-src 'self' https://data.source.coop https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://msearch.gsi.go.jp https://mreversegeocoder.gsi.go.jp https://overpass-api.de https://z.overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://api.open-meteo.com https://historical-forecast-api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://www.jma.go.jp https://nominatim.openstreetmap.org https://www.wikidata.org https://djlorenz.github.io https://celestrak.org https://zekkei-api.okayu-sorami.workers.dev http://localhost:8787 https://api.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="app-version" content="3768861074287838615">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-56jmg3BuQK9ZbzaCr6EG5R+se0UIaJmcbxe0qnaV8D0=' 'sha256-XnkxL+31Hx09oZeO9sriA/FwZyogJfEg5OgDo5tTME0=' 'sha256-NtA/uk33SVj91ozptvw49sz3mfv4sTPocS50w9xJpbI=' 'sha256-C9r9iaj0/eqE38y0Ekqd9XIbw8iTFrSG7fa0jH8ZwrE=' 'sha256-o8qxPJ2Rfhldd8+nmFPf9eYEPcQKKO5R3Z8LbO3wDfA=' 'sha256-eKTFaGMolJZTVOxaSfHtHUsbwmgMzjgPS5fHWkfkBWA=' 'sha256-NZjhjHZ5WMfM8fQXQY+LX3eyZmkbALIo6mNZVo1zouk=' 'sha256-OJlkVP9hufrghSR3MJ27wX9WVke/fnQnW0IaBWJlsM8=' 'sha256-PXfRim6e5oUuXkRxfWkVR4w8BPzm/BAMc94/yPcXf0M=' 'sha256-hH1D8g9lm+6r4sx9DiFDiFgelaeW9BpYjB3Rtt2MTJw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp; font-src 'self'; connect-src 'self' https://data.source.coop https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://msearch.gsi.go.jp https://mreversegeocoder.gsi.go.jp https://overpass-api.de https://z.overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://api.open-meteo.com https://historical-forecast-api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://www.jma.go.jp https://nominatim.openstreetmap.org https://www.wikidata.org https://djlorenz.github.io https://celestrak.org https://zekkei-api.okayu-sorami.workers.dev http://localhost:8787 https://api.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link data-script-preload rel="preload" as="script" href="astronotes-icons.js?v=3426077809046103708">
 <link data-script-preload rel="preload" as="script" href="astronotes-core.js?v=7113115246753339040">
 <link data-script-preload rel="preload" as="script" href="astronotes-open-location-code.js?v=2815142847583356887">
@@ -539,6 +539,7 @@ if(location.hash||location.search||preferred!=='forecast'){document.documentElem
   #accountSheet .account-identity { font-size: 1.1rem; font-weight: 700; overflow-wrap: anywhere; }
   #accountSheet :is(.account-nav,#accountLegal .list-item) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 14px 0; border-top: 1px solid var(--line); text-align: left; font-size: 0.94rem; font-weight: 600; color: var(--text); text-decoration: none; }
   #accountSheet .account-nav > span:first-child, #accountLegal .list-item > span { flex: 1; min-width: 0; }
+  #accountSheet .account-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; }
   #accountSheet .account-state { color: var(--secondary); font-size: 0.88rem; font-weight: 400; }
   #accountSheet :is(.account-nav,#accountLegal .list-item) > svg { flex: none; color: var(--secondary); }
   #accountSheet [data-account-view] > p { margin: 12px 0 16px; }
@@ -1277,8 +1278,8 @@ if(location.hash||location.search||preferred!=='forecast'){document.documentElem
 #aimView .trial-scene-toolbar [data-plan-action=share]{grid-column:5;grid-row:1}
 #aimView .timelapse-mode-head{display:flex;align-items:center;gap:10px;min-width:0;font-size:14px}
 #aimView .timelapse-mode-head>span{flex:1}
-#aimView .timelapse-switch{min-width:64px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:22px;background:var(--sunk);color:var(--secondary);font-size:14px;font-weight:600}
-#aimView .timelapse-switch[aria-checked=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+#aimView .timelapse-switch,#accountSheet #pwSwitch{min-width:64px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:22px;background:var(--sunk);color:var(--secondary);font-size:14px;font-weight:600}
+#aimView .timelapse-switch[aria-checked=true],#accountSheet #pwSwitch[aria-checked=true]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 #aimView .timelapse-dialog .timelapse-settings{border-top:0;padding-top:0}
 
 #aimView .trial-scene-center{position:absolute;top:10px;right:8px;z-index:4;width:44px;height:44px;padding:0;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--text)}
@@ -2599,19 +2600,17 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
       <div id="accountPasskeys"></div>
     </section>
     <section data-account-view="password" aria-label="パスワードの設定" hidden>
-      <p id="accountPwDetail"></p>
-      <p id="accountPwRequirement" class="tiny" hidden>パスワードを無効にするには、先にパスキーを登録してください。</p>
+      <div class="account-switch"><span id="pwSwitchLabel">パスワードでログイン</span><button type="button" id="pwSwitch" role="switch" aria-checked="false" aria-labelledby="pwSwitchLabel" aria-describedby="accountPwDetail">オフ</button></div>
+      <p id="accountPwDetail" class="tiny"></p>
+      <button type="button" id="changePw" class="fav-btn" aria-controls="enablePwWay" hidden>パスワードを変更</button>
     <div id="enablePwWay" hidden>
-      <p class="tiny" style="margin-top:8px">パスキーを全部失くしたときの備えに。</p>
-      <label class="fav-l" for="newAccPw">パスワード</label>
+      <label class="fav-l" for="newAccPw">新しいパスワード</label>
       <input type="password" id="newAccPw" class="fav-in" autocomplete="new-password" maxlength="128">
       <p class="hint">半角英数と記号で8〜128桁。<span class="nb">使える記号は <b>! # $ % &amp; * + - . = ? @ _</b></span><br>
         大文字・小文字・記号を1つずつ以上。<br>
         IDと同じ文字・よくある言葉・連番は使えません。</p>
       <button id="enablePw" class="fav-btn" style="margin-top:10px">このパスワードを使う</button>
     </div>
-
-      <button id="disablePw" class="fav-btn" hidden>パスワードを無効にする</button>
     </section>
     <section data-account-view="recovery" aria-label="回復コードの設定" hidden>
       <p id="accountCodesDetail"></p>
@@ -14186,7 +14185,7 @@ function withPendingAction(panel,button,action){
   return async function(event){
     if(pendingAccountPanels.has(panel))return;
     pendingAccountPanels.add(panel);
-    const holdOpen=['doSignupPasskey','doSignup','newRecovery','disablePw'].includes(button.id);
+    const holdOpen=['doSignupPasskey','doSignup','newRecovery','pwSwitch'].includes(button.id);
     const cancel=e=>{if(holdOpen)e.preventDefault();};panel.addEventListener('cancel',cancel);
     const controls=[...panel.querySelectorAll('button')].filter(e=>holdOpen||!e.matches('.page-back,[data-back],.panel-back,#authClose,#accountClose,#accountBack'));
     const disabled=controls.map(e=>[e,e.disabled]),label=button.innerHTML;
@@ -15407,9 +15406,15 @@ async function openAccountSheet() {
     const me = await apiTransport("GET", "/me");
     if(auth?.token!==token||panel.dataset.loadId!==request)return;
     if(!me||typeof me.loginId!=='string'||!Array.isArray(me.credentials)||typeof me.hasPassword!=='boolean'||!Number.isInteger(me.recoveryCodes)||me.recoveryCodes<0||me.credentials.some(c=>!c||typeof c.id!=='string'))throw new Error('invalid account');
-    $("disablePw").hidden = !me.hasPassword || !me.credentials.length;
-    $("enablePwWay").hidden = me.hasPassword;
-    $("accountPwRequirement").hidden = !me.hasPassword || !!me.credentials.length;
+    // 値を残したままオフにできる。未設定・オフ・オンの3つを分けて出す
+    const pwState = me.hasPassword ? "オン" : me.passwordSaved ? "オフ" : "未設定";
+    const pwLocked = me.hasPassword && !me.credentials.length;
+    $("accountSheet").dataset.pwState = pwState;
+    $("pwSwitch").setAttribute("aria-checked", String(me.hasPassword));
+    $("pwSwitch").textContent = me.hasPassword ? "オン" : "オフ";
+    $("pwSwitch").disabled = pwLocked;
+    $("changePw").hidden = pwState === "未設定";
+    $("enablePwWay").hidden = true;
     $("deleteAccount").hidden = !!me.ownerAdmin;
     const when = (t) => (t ? new Date(t).toLocaleDateString("ja-JP") : "未使用");
     const passkeys = (me.credentials || []).length;
@@ -15421,9 +15426,12 @@ async function openAccountSheet() {
           ? ` <button id="retrySync" style="color:var(--accent);font-weight:700">再試行</button>` : ""}</div>`;
     // 概要では状態だけを示し、操作は各詳細へ分ける。
     $("accountPasskeyState").textContent = passkeys ? `${passkeys}台` : "未登録";
-    $("accountPwState").textContent = me.hasPassword ? "有効" : "無効";
+    $("accountPwState").textContent = pwState;
     $("accountCodesState").textContent = `${me.recoveryCodes}件`;
-    $("accountPwDetail").textContent = me.hasPassword ? 'パスワードでのログインは有効です。' : 'パスワードでのログインは無効です。';
+    $("accountPwDetail").textContent = pwLocked ? 'オフにするには、先にパスキーを登録してください。'
+      : pwState === "未設定" ? 'オンにするには、パスワードを設定します。'
+      : pwState === "オフ" ? '設定したパスワードは残っています。変更するとオンになります。切り替えると、ほかの端末はログアウトされます。'
+      : 'オフにしてもパスワードは残ります。切り替えると、ほかの端末はログアウトされます。';
     $("accountCodesDetail").textContent = `使える回復コードは${me.recoveryCodes}件です。`;
     $("newRecovery").textContent = me.recoveryCodes ? "回復コードを再発行" : "回復コードを発行";
     $("newRecovery").setAttribute("aria-label", me.recoveryCodes ? "回復コードを再発行" : "回復コードを発行");
@@ -15452,9 +15460,9 @@ async function openAccountSheet() {
         accountFail(e.message);
         // 断って終わりにしない。**その場で直せる場所を開いて指を置く。**
         // 「最後の1つだから消せません」と言われても、どうすればいいか分からなければ意味がない。
-        if (/最後のパスキー/.test(e.message) && !$("enablePwWay").hidden) {
+        if (/最後のパスキー/.test(e.message)) {
           showAccountView("password");
-          $("newAccPw").focus();
+          if (panel.dataset.pwState === "未設定") openPasswordForm();
         }
       }
     });
@@ -15479,6 +15487,11 @@ async function openAccountSheet() {
 }
 
 $("accountRefreshRetry").onclick=openAccountSheet;
+
+function openPasswordForm() {
+  $("enablePwWay").hidden = false;
+  $("newAccPw").focus();
+}
 
 // 履歴は詳細を開いたときだけ取得し、別利用者や閉じた画面へ書き戻さない。
 async function loadAccountHistory() {
@@ -15622,10 +15635,17 @@ $("enablePw").onclick = async () => {
     if($("accountSheet").open)openAccountSheet();
   } catch (e) { accountFail(e.message); }
 };
-$("disablePw").onclick = async () => {
-  if (!confirm("パスワードでのログインをやめます。\n代わりの回復コードを発行します。必ず保存してください。")) return;
-  try { const r = await apiTransport("POST", "/password/disable", {}); adoptToken(r); showCodes(r.codes); openAccountSheet2(); }
-  catch (e) { accountFail(e.message); }
+$("changePw").onclick = openPasswordForm;
+$("pwSwitch").onclick = async () => {
+  $("accountErr").hidden = true;
+  if ($("accountSheet").dataset.pwState === "未設定") { openPasswordForm(); return; }
+  try {
+    const r = await apiTransport("POST", "/password/switch", { on: $("pwSwitch").getAttribute("aria-checked") !== "true" });
+    if (r.token) adoptToken(r);
+    // 使える回復コードが無かったときだけ、一緒に発行される
+    if (r.codes) { showCodes(r.codes); openAccountSheet2(); }
+    else if ($("accountSheet").open) openAccountSheet();
+  } catch (e) { accountFail(e.message); }
 };
 // **取り消しの唯一の手段。** トークンは署名だけで検証でき、サーバーに残らないので、
 // 世代番号を進める以外に「あの端末を切る」方法が無い。
@@ -15651,7 +15671,7 @@ $("logout").onclick = () => {
   render();
 };
 
-for(const id of ['doSignupPasskey','passkeyLogin','pwLogin','signupPasskey','doSignup','codeLogin','addPasskey','newRecovery','deleteAccount','enablePw','disablePw','logoutAll']){
+for(const id of ['doSignupPasskey','passkeyLogin','pwLogin','signupPasskey','doSignup','codeLogin','addPasskey','newRecovery','deleteAccount','enablePw','pwSwitch','logoutAll']){
   const button=$(id),panel=button.closest('dialog');button.onclick=withPendingAction(panel,button,button.onclick);
 }
 
@@ -15767,13 +15787,12 @@ window.addEventListener("pageshow", e => { if (!e.persisted) return; if (viewSta
 
 // **次の一歩を示す。** 危なさを言うだけでは、何をすればいいか分からない。
 //
-// 一番好ましい形は「パスキー ＋ パスワード無効 ＋ 回復コードを保管」。
+// パスキーと回復コードを揃えてもらう。パスワードの併用は本人が決める（2026-12-23）。
 // そこへ向かう順序として案内する。段は飛ばさない。
 //
 //   1. パスキーを使っていない  → パスキーを薦める
-//   2. パスキーが使えている（PWも生きている） → パスワードの無効化を薦める
-//   3. 無効化まで済んだ → 回復コードの話
-//   4. 揃った → 何も言わない
+//   2. パスキーだけで入っている → 回復コードの話
+//   3. 揃った → 何も言わない
 //
 // 数では判定しない。「パスワード1 + パスキーの台数 + 回復コードがあれば1」を
 // 足していたが、種類の違うものを足しても意味を持たない。パスキー2台は「2」だが
@@ -15810,12 +15829,10 @@ function nextStep(u) {
     return { level: "suggest",
       message: "パスキーを登録すると、次から Face ID / Touch ID だけで入れます。" };
   }
-  if (pw) {
-    return { level: "suggest",
-      message: "パスワードを無効にすると、パスワードが漏れる経路がなくなります。回復コードは自動で発行されます。" };
-  }
+  // 併用してよい（2026-12-23 ユーザー判断）。パスワードをやめることは薦めない
+  if (pw) return { level: "ok", message: "" };
   // ここまで来たのはパスキーのみの人。回復コードが**端末を失ったときの唯一の戻り道**なので、
-  // 残りが少なくなったら発行し直してもらう。10個渡るのはパスワードを無効にしたときで、
+  // 残りが少なくなったら発行し直してもらう。10個渡るのは発行したときで、
   // そのあと使うたびに減る。ゼロになってから言っても、そのときはもう手遅れ。
   if (codes <= RECOVERY_LOW) {
     return { level: "warn",

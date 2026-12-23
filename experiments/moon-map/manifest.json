@@ -4,15 +4,15 @@
   "revision": 57,
   "baselineCommit": "fad6e359f9cc239f4708fb42403e0620ee5ed3fa",
   "baselineSha256": {
-    "index.html": "6e2726ec01dee8368d81c834d5baf4b4e175f47db01f80486964aa8ed71a2487",
-    "app-version.txt": "eec79e42c11a7583f395ef19425f8286bab6ac35bfd1758d81bde3fd67d6e2ce",
+    "index.html": "0e10f411b410ef0a4031150e727b1c6d5f21eb8462e21c720b3a0ea40d466287",
+    "app-version.txt": "86188c4022d4f5cd882dda96f33ca866a8573877d5bd964dce9f8d3240b78a13",
     "src/features/home/controller.js": "aff0b75313497eac74b4c9ab9bba13fe436f8b3314a26fbf792eb6caf3280293",
     "astronotes-almanac-dashboard.js": "390ebeff563fcdadee2645624287730fbf95931ab5e3c7ee16f03ce7afbe97b7",
     "astronotes-almanac-home.css": "cbf50ad211c595e74f41d6ebefc8fff5303c3bbde2df3ee52e2526d4908f0135",
     "src/app/overlays.js": "c9ebdef8a35b6d613f4bc1b0d9fefcba9af049550f6a8e1f0d12f3c5bd977fef",
     "src/domain/navigation/routes.js": "003679077b3a897675c18c5678b1b3311d24922fac7969690115756394ef49c4",
     "src/features/forecast/view.js": "af66b3f1e60ac39dc1c8c5b8d7162b73696b4a0c98e9ff4479b04adfb7ba3425",
-    "src/index.html": "c308e231e51c03b0ef5e481519691202fe73620e9c903544119445fd9cdeb5a9",
+    "src/index.html": "75f41dce4b82000fa367b81ca09ffdeab2fcfcb3d6ea4385138dd14dcd4e1f3c",
     "src/features/satellites/controller.js": "0720747fbd5b265861a40d3ebdeec1432ee0018b33b9526ad98bac0627bee634",
     "astronotes-iss.js": "72556139bface1493a4c930f627a383f85a134dab1e5d4806ac24673e1ba01b3"
   },

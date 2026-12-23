@@ -959,19 +959,17 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
       <div id="accountPasskeys"></div>
     </section>
     <section data-account-view="password" aria-label="パスワードの設定" hidden>
-      <p id="accountPwDetail"></p>
-      <p id="accountPwRequirement" class="tiny" hidden>パスワードを無効にするには、先にパスキーを登録してください。</p>
+      <div class="account-switch"><span id="pwSwitchLabel">パスワードでログイン</span><button type="button" id="pwSwitch" role="switch" aria-checked="false" aria-labelledby="pwSwitchLabel" aria-describedby="accountPwDetail">オフ</button></div>
+      <p id="accountPwDetail" class="tiny"></p>
+      <button type="button" id="changePw" class="fav-btn" aria-controls="enablePwWay" hidden>パスワードを変更</button>
     <div id="enablePwWay" hidden>
-      <p class="tiny" style="margin-top:8px">パスキーを全部失くしたときの備えに。</p>
-      <label class="fav-l" for="newAccPw">パスワード</label>
+      <label class="fav-l" for="newAccPw">新しいパスワード</label>
       <input type="password" id="newAccPw" class="fav-in" autocomplete="new-password" maxlength="128">
       <p class="hint">半角英数と記号で8〜128桁。<span class="nb">使える記号は <b>! # $ % &amp; * + - . = ? @ _</b></span><br>
         大文字・小文字・記号を1つずつ以上。<br>
         IDと同じ文字・よくある言葉・連番は使えません。</p>
       <button id="enablePw" class="fav-btn" style="margin-top:10px">このパスワードを使う</button>
     </div>
-
-      <button id="disablePw" class="fav-btn" hidden>パスワードを無効にする</button>
     </section>
     <section data-account-view="recovery" aria-label="回復コードの設定" hidden>
       <p id="accountCodesDetail"></p>

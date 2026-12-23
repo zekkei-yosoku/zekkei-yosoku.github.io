@@ -27,28 +27,30 @@ const base={loginId:'fixture-user',role:'user',ownerAdmin:false};
 
 // パスキー0・パスワードのみ：パスキーの登録だけを塗る。薦めはパスキーの登録
 {const $=await open({...base,credentials:[],hasPassword:true,recoveryCodes:9});
- assert.equal($('accountPasskeyState').textContent,'未登録');assert.equal($('accountPwState').textContent,'有効');assert.equal($('accountCodesState').textContent,'9件');
+ assert.equal($('accountPasskeyState').textContent,'未登録');assert.equal($('accountPwState').textContent,'オン');assert.equal($('accountCodesState').textContent,'9件');
  assert.ok($('addPasskey').classes.has('primary'));assert.ok(!$('newRecovery').classes.has('primary'));
- assert.equal($('newRecovery').textContent,'回復コードを再発行');assert.equal($('disablePw').hidden,true);assert.equal($('enablePwWay').hidden,true);
+ assert.equal($('newRecovery').textContent,'回復コードを再発行');assert.equal($('pwSwitch').disabled,true);assert.match($('accountPwDetail').textContent,/先にパスキーを登録/);assert.equal($('enablePwWay').hidden,true);
  assert.match($('accountPasskeys').innerHTML,/まだ登録されていません/);assert.equal($('accountAdvice').hidden,false);assert.match($('accountAdvice').textContent,/パスキーを登録すると/);
  assert.match($('accountBody').innerHTML,/fixture-user/);assert.match($('accountBody').innerHTML,/同期できています/);}
 
 // パスキー2・パスワード無効・回復コード0：回復コードの発行だけを塗る。端末は2行、それぞれ消せる
 {const cred=(id,label)=>({id,label,created_at:Date.UTC(2026,9,1),last_used_at:null});
  const $=await open({...base,credentials:[cred('k1','iPhone'),cred('k2','Mac')],hasPassword:false,recoveryCodes:0});
- assert.equal($('accountPasskeyState').textContent,'2台');assert.equal($('accountPwState').textContent,'無効');assert.equal($('accountCodesState').textContent,'0件');
+ assert.equal($('accountPasskeyState').textContent,'2台');assert.equal($('accountPwState').textContent,'未設定');assert.equal($('accountCodesState').textContent,'0件');
  assert.ok(!$('addPasskey').classes.has('primary'));assert.ok($('newRecovery').classes.has('primary'));assert.equal($('newRecovery').textContent,'回復コードを発行');
- assert.equal($('enablePwWay').hidden,false);assert.equal($('disablePw').hidden,true);
+ assert.equal($('pwSwitch').textContent,'オフ');assert.equal($('pwSwitch').disabled,false);assert.equal($('changePw').hidden,true);assert.equal($('enablePwWay').hidden,true);
  assert.equal(($('accountPasskeys').innerHTML.match(/data-delkey=/g)||[]).length,2);
  assert.equal($('accountAdvice').hidden,false);assert.equal($('accountAdvice').className,'warn');}
 
-// パスキーと回復コードが揃い、パスワードも無効：薦めは出さない。パスワードは使わない釦なし（無効なので設定欄）
+// パスキーと回復コードが揃い、パスワードは未設定：薦めは出さない
 {const $=await open({...base,credentials:[{id:'k1',label:'iPhone'}],hasPassword:false,recoveryCodes:9});
  assert.equal($('accountAdvice').hidden,true);assert.ok(!$('addPasskey').classes.has('primary'));assert.ok(!$('newRecovery').classes.has('primary'));}
 
-// パスキーがありパスワード有効：パスワードを使わない釦を出す
+// パスキーがあれば切り替えられる。併用は責めない。値を残したオフは未設定と区別する
 {const $=await open({...base,credentials:[{id:'k1',label:'iPhone'}],hasPassword:true,recoveryCodes:9});
- assert.equal($('disablePw').hidden,false);assert.equal($('enablePwWay').hidden,true);}
+ assert.equal($('pwSwitch').disabled,false);assert.equal($('pwSwitch').textContent,'オン');assert.equal($('changePw').hidden,false);assert.equal($('accountAdvice').hidden,true);}
+{const $=await open({...base,credentials:[{id:'k1',label:'iPhone'}],hasPassword:false,passwordSaved:true,recoveryCodes:9});
+ assert.equal($('accountPwState').textContent,'オフ');assert.equal($('pwSwitch').disabled,false);assert.equal($('changePw').hidden,false);assert.match($('accountPwDetail').textContent,/残っています/);}
 
 console.log('ACCOUNT LAYOUT OK: order, back to settings, row states, single filled action, advice, passkey rows');
 

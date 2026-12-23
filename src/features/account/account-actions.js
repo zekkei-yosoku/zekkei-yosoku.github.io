@@ -62,9 +62,15 @@ async function openAccountSheet() {
     const me = await apiTransport("GET", "/me");
     if(auth?.token!==token||panel.dataset.loadId!==request)return;
     if(!me||typeof me.loginId!=='string'||!Array.isArray(me.credentials)||typeof me.hasPassword!=='boolean'||!Number.isInteger(me.recoveryCodes)||me.recoveryCodes<0||me.credentials.some(c=>!c||typeof c.id!=='string'))throw new Error('invalid account');
-    $("disablePw").hidden = !me.hasPassword || !me.credentials.length;
-    $("enablePwWay").hidden = me.hasPassword;
-    $("accountPwRequirement").hidden = !me.hasPassword || !!me.credentials.length;
+    // 値を残したままオフにできる。未設定・オフ・オンの3つを分けて出す
+    const pwState = me.hasPassword ? "オン" : me.passwordSaved ? "オフ" : "未設定";
+    const pwLocked = me.hasPassword && !me.credentials.length;
+    $("accountSheet").dataset.pwState = pwState;
+    $("pwSwitch").setAttribute("aria-checked", String(me.hasPassword));
+    $("pwSwitch").textContent = me.hasPassword ? "オン" : "オフ";
+    $("pwSwitch").disabled = pwLocked;
+    $("changePw").hidden = pwState === "未設定";
+    $("enablePwWay").hidden = true;
     $("deleteAccount").hidden = !!me.ownerAdmin;
     const when = (t) => (t ? new Date(t).toLocaleDateString("ja-JP") : "未使用");
     const passkeys = (me.credentials || []).length;
@@ -76,9 +82,12 @@ async function openAccountSheet() {
           ? ` <button id="retrySync" style="color:var(--accent);font-weight:700">再試行</button>` : ""}</div>`;
     // 概要では状態だけを示し、操作は各詳細へ分ける。
     $("accountPasskeyState").textContent = passkeys ? `${passkeys}台` : "未登録";
-    $("accountPwState").textContent = me.hasPassword ? "有効" : "無効";
+    $("accountPwState").textContent = pwState;
     $("accountCodesState").textContent = `${me.recoveryCodes}件`;
-    $("accountPwDetail").textContent = me.hasPassword ? 'パスワードでのログインは有効です。' : 'パスワードでのログインは無効です。';
+    $("accountPwDetail").textContent = pwLocked ? 'オフにするには、先にパスキーを登録してください。'
+      : pwState === "未設定" ? 'オンにするには、パスワードを設定します。'
+      : pwState === "オフ" ? '設定したパスワードは残っています。変更するとオンになります。切り替えると、ほかの端末はログアウトされます。'
+      : 'オフにしてもパスワードは残ります。切り替えると、ほかの端末はログアウトされます。';
     $("accountCodesDetail").textContent = `使える回復コードは${me.recoveryCodes}件です。`;
     $("newRecovery").textContent = me.recoveryCodes ? "回復コードを再発行" : "回復コードを発行";
     $("newRecovery").setAttribute("aria-label", me.recoveryCodes ? "回復コードを再発行" : "回復コードを発行");
@@ -107,9 +116,9 @@ async function openAccountSheet() {
         accountFail(e.message);
         // 断って終わりにしない。**その場で直せる場所を開いて指を置く。**
         // 「最後の1つだから消せません」と言われても、どうすればいいか分からなければ意味がない。
-        if (/最後のパスキー/.test(e.message) && !$("enablePwWay").hidden) {
+        if (/最後のパスキー/.test(e.message)) {
           showAccountView("password");
-          $("newAccPw").focus();
+          if (panel.dataset.pwState === "未設定") openPasswordForm();
         }
       }
     });
@@ -134,6 +143,11 @@ async function openAccountSheet() {
 }
 
 $("accountRefreshRetry").onclick=openAccountSheet;
+
+function openPasswordForm() {
+  $("enablePwWay").hidden = false;
+  $("newAccPw").focus();
+}
 
 // 履歴は詳細を開いたときだけ取得し、別利用者や閉じた画面へ書き戻さない。
 async function loadAccountHistory() {
@@ -205,4 +219,4 @@ $("addPasskey").onclick = async () => {
   }
 };
 // まとめて発行するので、表示も一覧にする。1個ずつだと使った瞬間に手持ちがゼロになる。
-export {leaveAccountCodes,openAccountSheet,registerPasskey,showAccountView,signupWithPasskey};
+export {leaveAccountCodes,openAccountSheet,openPasswordForm,registerPasskey,showAccountView,signupWithPasskey};

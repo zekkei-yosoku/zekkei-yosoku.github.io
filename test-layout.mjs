@@ -2083,13 +2083,14 @@ console.log("== 端末とパスワードの出し入れ ==");
 ok(/data-delkey="\$\{esc\(c\.id\)\}"/.test(html), "登録した端末を消せる");
 ok(/confirm\("この端末のパスキーを消します/.test(html), "消す前に確かめる");
 // 断って終わりにしない。その場で直せる場所を開く。
-ok(/最後のパスキー\/\.test\(e\.message\)[\s\S]{0,140}\$\("newAccPw"\)\.focus\(\)/.test(html),
-  "締め出しを断ったら、パスワードの設定欄を開いて指を置く");
+ok(/最後のパスキー\/\.test\(e\.message\)[\s\S]{0,140}openPasswordForm\(\);/.test(html),
+  "締め出しを断ったら、パスワードの画面を開き、未設定なら設定欄に指を置く");
 // パスワードは片道にしない
 ok(/id="enablePwWay"/.test(html) && /id="enablePw"/.test(html), "パスワードを再び有効にできる");
-ok(/\$\("enablePwWay"\)\.hidden = me\.hasPassword;/.test(html), "有効なときは設定欄を出さない");
-ok(/\$\("disablePw"\)\.hidden = !me\.hasPassword \|\| !me\.credentials\.length;/.test(html),
-  "パスキーが無いうちは無効化を出さない");
+// 2026-12-23 パスワードを残したままスイッチで切り替える
+ok(/id="pwSwitch" role="switch"/.test(html) && !/id="disablePw"/.test(html), "オン/オフはスイッチ1つ");
+ok(/const pwLocked = me\.hasPassword && !me\.credentials\.length;/.test(html) && /\$\("pwSwitch"\)\.disabled = pwLocked;/.test(html),
+  "パスキーが無いうちはオフにできない");
 
 console.log("== 詰みうる状態に出口を用意する ==");
 // 回復コードは使い捨て。使った瞬間に手段がゼロになるので、その場で次を渡して見せる。
@@ -2286,9 +2287,10 @@ ok(!/回復コードを発行してください」/.test(html), "回復コード
 console.log("== 状態は短く言い切る ==");
 // 2026-09-08 ユーザー「パスワード：無効にしてある なんで パスワード：無効 とかってできないの」。
 // 状態の表示に説明を混ぜない。**何をしたかではなく、いまどうかを出す。**
-// 2026-10-15 アカウント画面を行形式にした。「パスワード」の行の右に、有効／無効だけを出す
+// 2026-10-15 アカウント画面を行形式にした。「パスワード」の行の右に、状態だけを出す（2026-12-23 からオン／オフ／未設定）
 ok(/<span>パスワード<\/span><span class="account-state" id="accountPwState"><\/span>/.test(html)
-  && /\$\("accountPwState"\)\.textContent = me\.hasPassword \? "有効" : "無効";/.test(html), "有効／無効で言い切る");
+  && /\$\("accountPwState"\)\.textContent = pwState;/.test(html)
+  && /const pwState = me\.hasPassword \? "オン" : me\.passwordSaved \? "オフ" : "未設定";/.test(html), "オン／オフ／未設定で言い切る");
 ok(!/無効にしてある/.test(html), "「無効にしてある」が残っていない");
 ok(!/hasPassword \? "使える"/.test(html), "「使える」が残っていない");
 
@@ -2314,9 +2316,8 @@ console.log("== 次の一歩を示す ==");
   ok(at(0, true, 10).level === "suggest", "パスキー未登録は「薦め」");
   ok(at(0, true, 10).message.includes("パスキー"), "パスキーを薦める", at(0, true, 10).message);
 
-  // 2段目: パスキーが使えている人には、パスワードの無効化を薦める
-  ok(at(1, true, 10).level === "suggest", "パスキーがあってPWも生きていれば「薦め」");
-  ok(at(1, true, 10).message.includes("パスワード"), "パスワードの無効化を薦める", at(1, true, 10).message);
+  // 2段目: 併用している人には何も薦めない（2026-12-23 ユーザー判断。以前は無効化を薦めていた）
+  ok(at(1, true, 10).level === "ok" && at(1, true, 10).message === "", "パスキーとパスワードの併用を責めない");
 
   // 3段目: 無効化まで済んだら、回復コードの話
   ok(at(1, false, 0).level === "warn", "パスキーのみで回復コード0は警告");
@@ -2330,14 +2331,14 @@ console.log("== 次の一歩を示す ==");
 
   // **残りが少なくなったら発行し直しを促す**（2026-09-08 ユーザー指定）。
   // パスキーのみの人にとって、回復コードは端末を失ったときの唯一の戻り道。
-  // 10個渡るのはパスワードを無効にしたときで、そのあと使うたびに減る。
+  // 10個渡るのは発行したときで、そのあと使うたびに減る。
   ok(at(1, false, 4).level === "ok", "残り4はまだ言わない");
   ok(at(1, false, 3).level === "warn", "残り3で促す");
   ok(at(1, false, 1).level === "warn", "残り1でも促す");
   ok(at(1, false, 3).message.includes("残り3"), "残りの数を出す", at(1, false, 3).message);
   ok(at(1, false, 3).message.includes("発行"), "発行し直すよう言う", at(1, false, 3).message);
   // パスワードが生きている人には言わない。戻り道が別にある
-  ok(at(1, true, 1).level === "suggest", "パスワードがあれば、残りが少なくても急かさない");
+  ok(at(1, true, 1).level === "ok", "パスワードがあれば、残りが少なくても急かさない");
 
   // 危ない側
   ok(at(0, true, 0).level === "warn", "PWだけで回復コード0は警告");
@@ -2595,7 +2596,7 @@ ok(/keepOpen: !!window\.PublicKeyCredential/.test(html),
 }
 {
   const fn = html.slice(html.indexOf('$("signupPasskey").onclick'), html.indexOf('$("skipPasskey").onclick'));
-  ok(!/password\/disable/.test(fn), "登録の処理がパスワードを無効化しない");
+  ok(!/password\/(disable|switch)/.test(fn), "登録の処理がパスワードを無効化しない");
   ok(/registerPasskey\("この端末"\)/.test(fn), "共通の登録処理を使う");
 }
 // 登録の中身は1か所。アカウント画面と新規登録で別々に書くとずれる
@@ -2789,8 +2790,8 @@ ok(/この端末は入ったまま/.test(html), "押した人が締め出され�
 // 認証手段を変える操作は新しいトークンを返す。受け取らないと自分が締め出される
 ok(/adoptToken\(await apiTransport\("POST", "\/passkey\/delete"/.test(html), "パスキー削除で新しいトークンを受け取る");
 ok(/adoptToken\(await apiTransport\("POST", "\/password\/enable"/.test(html), "パスワード有効化で受け取る");
-ok(/const r = await apiTransport\("POST", "\/password\/disable", \{\}\); adoptToken\(r\)/.test(html),
-  "パスワード無効化で受け取る");
+ok(/const r = await apiTransport\("POST", "\/password\/switch", \{[^\n]*\}\);\n    if \(r\.token\) adoptToken\(r\);/.test(html),
+  "パスワードのオン/オフで受け取る");
 
 console.log("== 横スクロールの跳ね返りを止めてある ==");
 // 2026-09-07: 14日マトリクスの左端で、貼り付けた現象名の列だけが右へ最大27px

@@ -61,7 +61,7 @@ test('評価ページは自前scriptだけで、送信先は今回のAPIの評�
 
 test('プライバシーポリシーは写真の評価の取得・目的・保存期間・取り下げ・端末保存を実装どおりに書く',()=>{
  for(const dir of['','trial/']){const pp=text(dir+'privacy.html');
-  assert.match(pp,/最終更新日：2026年10月28日/);assert.match(pp,/<dt>写真の評価（協力いただいた場合）<\/dt>/);assert.match(pp,/地点や予測の値は利用者から受け取りません/);
+  assert.match(pp,/最終更新日：2026年12月23日/);assert.match(pp,/<dt>写真の評価（協力いただいた場合）<\/dt>/);assert.match(pp,/地点や予測の値は利用者から受け取りません/);
   assert.match(pp,/観測記録、写真の評価を、当時の予測と照らし合わせて/);assert.match(pp,/<th scope="row">写真の評価<\/th><td>取り下げるか、退会するまで/);
   assert.match(pp,/「回答の管理」から取り下げられます/);assert.match(pp,/退会すると、そのアカウントの記録、写真、写真の評価、/);assert.match(pp,/送信する前の写真の評価など一部の情報は、その端末の中だけ/);}
 });
