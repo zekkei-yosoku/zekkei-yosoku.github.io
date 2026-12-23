@@ -26,7 +26,7 @@ const authFail = (el, msg) => {
 };
 // 新規登録は欄ごとにエラーを出すので、次に出すときは前の分を全部消す。
 // 消し忘れると、直した欄の下に古い理由が残る。
-const AUTH_ERRS = ["authErr", "newIdErr", "newPwErr"];
+const AUTH_ERRS = ["authReason", "authErr", "newIdErr", "newPwErr"];
 const clearAuthErrs = () => { for (const id of AUTH_ERRS) $(id).hidden = true; };
 
 

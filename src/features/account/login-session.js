@@ -4,10 +4,11 @@ import {render} from '../forecast/view.js';
 import {routeFromHash} from '../../app/navigation.js';
 import {aim} from '../framing/controller.js';
 import {openAim} from '../framing/reverse-and-entry.js';
-import {accessCheckedAt,accessState,apiTransport,auth,authStorage,dataOwner,lastLoginId,migrationPlan,pushQueue,syncInfo} from './session-and-access.js';
+import {accessCheckedAt,accessState,apiTransport,auth,authStorage,dataOwner,lastLoginId,migrationPlan,pushQueue,syncInfo,takeAccountReturn} from './session-and-access.js';
 import {renderAuthButton} from './status.js';
 import {accountSync} from './sync-bridge.js';
 import {wantsRemember} from './remember-and-token.js';
+import {resumeAccount} from './account-actions.js';
 import {finishRatingLogin} from './auth-panels.js';
 import {adminUnmount,clearAdminView,privateDraft} from './admin-view.js';
 let loginSettling = false;
@@ -34,7 +35,9 @@ async function onLoggedIn(res, remember = wantsRemember(), { keepOpen = false } 
     } catch { /* 取れなければ許可なしで出す */ }
   }
   if (generation !== accessState.generation || auth?.loginId !== res.loginId) return;
+  const back = takeAccountReturn(auth.loginId);
   if (!keepOpen) $("authSheet").close();
+  if (back && !keepOpen) void resumeAccount(back);
 
   const plan = migrationPlan(dataOwner, auth.loginId, favorites.length || sightings.length);
   if (plan === "migrate") {

@@ -17,6 +17,6 @@ let opened=0;const login={auth:null,authGeneration:0,clearAdminView(){},saveAuth
  privateDraft:null,adminUnmount:null,lastLoginId:null,dataOwner:'owner-one',favorites:[],sightings:[],pushQueue:[],syncInfo:{loginId:'owner-one'},
  migrationPlan:()=> 'keep',store:{set(){}},syncNow:async()=>{},renderAuthButton(){},render(){},atAim:true,
  routeFromHash:()=>({preset:'tower'}),openAim:p=>{assert.equal(p,'tower');opened++;},$:()=>({close(){}})};
-vm.createContext(login);vm.runInContext(html.slice(html.indexOf('async function onLoggedIn('),html.indexOf('const authFail =',html.indexOf('async function onLoggedIn('))),login);
+login.takeAccountReturn=()=>null;login.resumeAccount=()=>{throw new Error('頼んでいない画面を開いた');};vm.createContext(login);vm.runInContext(html.slice(html.indexOf('async function onLoggedIn('),html.indexOf('const authFail =',html.indexOf('async function onLoggedIn('))),login);
 await login.onLoggedIn({token:'fixture-only-token',loginId:'owner-one',tools:['tower']});assert.equal(opened,1);
 console.log('DIRECT ROUTE AUTH OK: login initializes allowed aim route after authenticated sync');

@@ -104,8 +104,30 @@ function withPendingAction(panel,button,action){
 // でないと、入り直す画面でIDを打ち直させることになる。
 let lastLoginId = null;
 
+// 確認し直しのあと、どこへ戻すか。アカウント画面から来たときだけ覚え、ログインせずに閉じたら忘れる。
+let accountReturn = null;
+function takeAccountReturn(loginId) {
+  const back = accountReturn;
+  accountReturn = null;
+  return back?.loginId === loginId ? back : null;
+}
+$("authSheet").addEventListener("close", () => { accountReturn = null; });
+
+// 断るかどうかはサーバーが決める（認証から2時間）。ここは**入力させる前に**確認を済ませるための目安で、
+// 入力する時間の分だけ早めに見る。読めなければ false にして、サーバーに任せる。
+const REAUTH_HINT_MS = 110 * 60 * 1000;
+function loginIsStale() {
+  try {
+    const { a } = JSON.parse(atob(auth.token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/")));
+    return Number.isFinite(a) && Date.now() - a * 1000 > REAUTH_HINT_MS;
+  } catch { return false; }
+}
+
 function askReauth() {
-  $("accountSheet").close();
+  const panel = $("accountSheet"), form = panel.dataset.accountView === "password" && !$("enablePwWay").hidden;
+  const typed = panel.open && form && !!$("newAccPw").value;
+  accountReturn = panel.open ? { loginId: auth?.loginId ?? lastLoginId, view: panel.dataset.accountView, form } : null;
+  panel.close();
   showAuthPanel("login");
   $("authId").value = auth?.loginId ?? lastLoginId ?? "";
   $("authPw").value = "";
@@ -113,7 +135,8 @@ function askReauth() {
   $("passkeyLogin").hidden = !supported;
   $("passkeyNote").hidden = !supported;
   if (!$("authSheet").open) showSheet($("authSheet"));
-  authFail($("authErr"), "確認のため、もう一度ログインしてください");
+  // ログインを求めた理由なので、操作の結果を出す下の欄ではなく、最初に目に入る所へ出す
+  authFail($("authReason"), (typed ? "パスワードはまだ登録されていません。" : "") + "確認のため、もう一度ログインしてください");
   if (!supported) $("authPw").focus();
 }
 
@@ -228,5 +251,5 @@ function markToolsCurrent() {
     else el.removeAttribute("aria-current");
   }
 }
-export {API,TOKEN_KEY,accessCheckedAt,accessState,accountFail,allowedTools,apiTransport,askReauth,auth,authStorage,clearAuth,closeTools,dataOwner,lastLoginId,markToolsCurrent,migrationPlan,openTools,
-pendingAccountPanels,pushQueue,refreshRestrictedTools,renderToolAccess,renderTools,screenAllowed,syncError,syncInfo,toolAllowed,toolsAnim,withPendingAction};
+export {API,TOKEN_KEY,accessCheckedAt,accessState,accountFail,allowedTools,apiTransport,askReauth,auth,authStorage,clearAuth,closeTools,dataOwner,lastLoginId,loginIsStale,markToolsCurrent,migrationPlan,openTools,
+pendingAccountPanels,pushQueue,refreshRestrictedTools,renderToolAccess,renderTools,screenAllowed,syncError,syncInfo,takeAccountReturn,toolAllowed,toolsAnim,withPendingAction};

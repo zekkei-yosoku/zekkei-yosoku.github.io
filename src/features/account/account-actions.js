@@ -1,5 +1,5 @@
 import {$,esc} from '../../ui/presentation-helpers.js';
-import {accountFail,apiTransport,auth,pushQueue,syncError,withPendingAction} from './session-and-access.js';
+import {accountFail,apiTransport,askReauth,auth,loginIsStale,pushQueue,syncError,withPendingAction} from './session-and-access.js';
 import {showSheet} from '../../app/overlays.js';
 import {accountSync} from './sync-bridge.js';
 import {adoptToken} from './remember-and-token.js';
@@ -146,7 +146,19 @@ $("accountRefreshRetry").onclick=openAccountSheet;
 
 function openPasswordForm() {
   $("enablePwWay").hidden = false;
+  if (loginIsStale()) { askReauth(); return; }
   $("newAccPw").focus();
+}
+
+// 確認し直しが済んだら、頼んだ操作の画面へ戻す。切り替えそのものは代わりに押さない。
+async function resumeAccount({ view, form }) {
+  await openAccountSheet();
+  const panel = $("accountSheet");
+  if (!panel.open || panel.dataset.accountReady !== 'true') return;
+  showAccountView(view, true);
+  if (view === 'history') loadAccountHistory();
+  // 端末の時計がずれていても先へ進めるよう、ここでは確認し直しを判定しない
+  if (view === 'password' && form) { $("enablePwWay").hidden = false; $("newAccPw").focus(); }
 }
 
 // 履歴は詳細を開いたときだけ取得し、別利用者や閉じた画面へ書き戻さない。
@@ -219,4 +231,4 @@ $("addPasskey").onclick = async () => {
   }
 };
 // まとめて発行するので、表示も一覧にする。1個ずつだと使った瞬間に手持ちがゼロになる。
-export {leaveAccountCodes,openAccountSheet,openPasswordForm,registerPasskey,showAccountView,signupWithPasskey};
+export {leaveAccountCodes,openAccountSheet,openPasswordForm,registerPasskey,resumeAccount,showAccountView,signupWithPasskey};

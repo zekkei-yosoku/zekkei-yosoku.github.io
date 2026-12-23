@@ -66,3 +66,22 @@ for(const me of [{}, {...base,hasPassword:true,recoveryCodes:3}, {...base,creden
  const old=c.openAccountSheet(),fresh=c.openAccountSheet();resolvers[0]({...me,loginId:'old'});await old;assert.equal($('accountSheet').dataset.accountReady,'false');resolvers[1]({...me,loginId:'fresh'});await fresh;assert.match($('accountBody').innerHTML,/fresh/);
  const stale=c.openAccountSheet();c.auth.token='different-user';resolvers[2]({...me,loginId:'previous-owner'});await stale;assert.equal($('accountSheet').dataset.accountReady,'false');assert.doesNotMatch($('accountBody').textContent,/previous-owner/);
 }
+
+// 2026-12-23: 入力させてから断らない。確認し直したら頼んだ画面へ戻し、別の人・閉じたあとは戻さない
+{
+ const src=cut('let accountReturn = null;','/** 利用権限は'),els={};let closed,now=Date.UTC(2026,11,23);
+ const $=id=>els[id]??={dataset:{},hidden:false,open:false,value:'',textContent:'',focus(){},close(){this.open=false;},addEventListener(type,fn){closed=fn;}};
+ const token=age=>Buffer.from(JSON.stringify({u:'u',a:now/1000-age*60})).toString('base64url')+'.sig';
+ const c={$,auth:null,lastLoginId:null,atob,window:{PublicKeyCredential:{}},Date:{now:()=>now},showAuthPanel(){},showSheet(d){d.open=true;},authFail:(el,m)=>{el.textContent=m;}};
+ vm.createContext(c);vm.runInContext(src+'\nglobalThis.t={loginIsStale,askReauth,takeAccountReturn};',c);
+ const at=age=>{c.auth={loginId:'me',token:token(age)};return c.t.loginIsStale();};
+ assert.equal(at(1),false);assert.equal(at(109),false);assert.equal(at(111),true);
+ for(const bad of [null,{token:'x'},{token:'e30.sig'}]){c.auth=bad;assert.equal(c.t.loginIsStale(),false,'読めないときはサーバーに任せる');}
+ const ask=(view,typed)=>{at(200);$('accountSheet').open=true;$('accountSheet').dataset.accountView=view;$('newAccPw').value=typed;c.t.askReauth();};
+ ask('password','typed');assert.equal($('accountSheet').open,false);assert.match($('authReason').textContent,/まだ登録されていません。確認のため/);
+ assert.deepEqual({...c.t.takeAccountReturn('me')},{loginId:'me',view:'password',form:true});assert.equal(c.t.takeAccountReturn('me'),null,'1回だけ');
+ ask('sessions','');assert.equal($('authReason').textContent,'確認のため、もう一度ログインしてください');assert.equal(c.t.takeAccountReturn('other'),null);assert.equal(c.t.takeAccountReturn('me'),null);
+ ask('password','');closed();assert.equal(c.t.takeAccountReturn('me'),null,'ログインせずに閉じたら戻らない');
+ $('accountSheet').open=false;c.t.askReauth();assert.equal(c.t.takeAccountReturn('me'),null,'管理画面からは戻さない');
+ console.log('REAUTH RETURN OK');
+}

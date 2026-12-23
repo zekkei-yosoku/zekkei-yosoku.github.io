@@ -2063,7 +2063,7 @@ ok(/catch \(e\) \{[\s\S]{0,80}authFail\(\$\("newIdErr"\), e\.message\)/.test(htm
   "パスキーは送るのがIDだけなので、サーバーの断りもID欄の下");
 ok(/\^\(このID\|IDは6\)/.test(html), "サーバーの断り文句も、直せる欄へ振り分ける");
 // 消し忘れると、直した欄の下に古い理由が残る
-ok(/const AUTH_ERRS = \["authErr", "newIdErr", "newPwErr"\]/.test(html)
+ok(/const AUTH_ERRS = \["authReason", "authErr", "newIdErr", "newPwErr"\]/.test(html)
   && /function showAuthPanel[\s\S]{0,80}clearAuthErrs\(\)/.test(html),
   "次に出すときは前の理由を全部消す");
 
