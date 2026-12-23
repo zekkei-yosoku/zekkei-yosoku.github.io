@@ -89,7 +89,7 @@ function withPendingAction(panel,button,action){
   return async function(event){
     if(pendingAccountPanels.has(panel))return;
     pendingAccountPanels.add(panel);
-    const holdOpen=['doSignupPasskey','doSignup','newRecovery','disablePw'].includes(button.id);
+    const holdOpen=['doSignupPasskey','doSignup','newRecovery','pwSwitch'].includes(button.id);
     const cancel=e=>{if(holdOpen)e.preventDefault();};panel.addEventListener('cancel',cancel);
     const controls=[...panel.querySelectorAll('button')].filter(e=>holdOpen||!e.matches('.page-back,[data-back],.panel-back,#authClose,#accountClose,#accountBack'));
     const disabled=controls.map(e=>[e,e.disabled]),label=button.innerHTML;
