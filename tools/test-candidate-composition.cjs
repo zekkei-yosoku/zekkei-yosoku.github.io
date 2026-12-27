@@ -19,7 +19,7 @@ function installCompositionFixture(tools){
  const recordedTerrain=()=>terrainData||(terrainData=fetch((document.querySelector('meta[name="astronotes-data-base"]')?.content||'data/')+'candidate-terrain.json').then(r=>r.json()).then(data=>terrain.decode(data)));
  Object.defineProperty(window,'AstroNotesCandidateTerrain',{configurable:true,get:()=>terrain,set:api=>{
   terrain=api;let factory;
-  Object.defineProperty(api,'createLive',{configurable:true,get:()=>factory,set:()=>{factory=()=>({resetBudget(){},at:async p=>(await recordedTerrain()).at(p),sample:async p=>(await recordedTerrain()).sample(p),trace:async(p,ray)=>(await recordedTerrain()).trace(p,ray)});}});
+  Object.defineProperty(api,'createLive',{configurable:true,get:()=>factory,set:()=>{factory=()=>({resetBudget(){},allow(){},at:async p=>(await recordedTerrain()).at(p),sample:async p=>(await recordedTerrain()).sample(p),trace:async(p,ray)=>(await recordedTerrain()).trace(p,ray)});}});
  }});
  // Only the upper-width path has a synthetic absence of elevated structures.
  // Its native PLATEAU checks and all existing single-ray obstacle IO stay real.

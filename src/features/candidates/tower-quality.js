@@ -143,11 +143,16 @@ const pixelBox=(x,y)=>({west:x/N*360-180,east:(x+1)/N*360-180,north:Math.atan(Ma
 async function terrainPatch(terrain,patch,options){
  const a=pixel({longitude:patch.west,latitude:patch.north}),b=pixel({longitude:patch.east,latitude:patch.south});
  const x0=Math.floor(a[0]),y0=Math.floor(a[1]),x1=Math.floor(b[0]),y1=Math.floor(b[1]),width=x1-x0+1,values=new Float64Array(width*(y1-y0+1)).fill(NaN);
- let top=-Infinity,cells=0;
+ let top=-Infinity,cells=0,late=null;
+ const inWedge=(i,x,y)=>{if(!late?.has(i))return true;late.delete(i);if((patch.lowAt?.(pixelBox(x,y))??patch.lowM)!==Infinity)return true;values[i]=NaN;return false;};
  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-  options.check();const low=patch.lowAt?.(pixelBox(x,y))??patch.lowM;
+  options.check();const p=point(x,y),now=terrain.sampleNow?.(p);
+  // Ground no higher than what is already counted, and under the lowest the line comes here, changes nothing below.
+  // Whether the wedge touches this cell is only asked when it could matter (groundMax asks for the rest).
+  if(now&&now.height<=top&&patch.lowM>now.height+.25){values[(y-y0)*width+x-x0]=now.height;(late??=new Set()).add((y-y0)*width+x-x0);continue;}
+  const low=patch.lowAt?.(pixelBox(x,y))??patch.lowM;
   if(low===Infinity)continue;
-  const p=point(x,y),s=await terrain.sample(p,options);options.check();
+  const s=now||await terrain.sample(p,options);options.check();
   if(!Number.isFinite(s?.height))return {status:'unknown',reason:s?.reason||'terrain-unavailable'};
   top=Math.max(top,s.height);values[(y-y0)*width+x-x0]=s.height;cells++;
   if(low<=s.height+.25)return {status:low<s.height-.25?'blocked':'unknown',reason:'upper-terrain',topM:s.height,rayM:low,cells};
@@ -156,7 +161,7 @@ async function terrainPatch(terrain,patch,options){
   const bound=intersection(box,patch);if(bound.west>bound.east||bound.south>bound.north)return null;
   const a=pixel({longitude:bound.west,latitude:bound.north}),b=pixel({longitude:bound.east,latitude:bound.south});let high=-Infinity;
   for(let y=Math.max(y0,Math.floor(a[1]));y<=Math.min(y1,Math.floor(b[1]));y++)for(let x=Math.max(x0,Math.floor(a[0]));x<=Math.min(x1,Math.floor(b[0]));x++){
-   const value=values[(y-y0)*width+x-x0];if(Number.isFinite(value))high=Math.max(high,value);
+   const i=(y-y0)*width+x-x0,value=values[i];if(value>high&&inWedge(i,x,y))high=value;
   }
   return Number.isFinite(high)?high:null;
  };

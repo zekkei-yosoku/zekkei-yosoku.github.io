@@ -108,6 +108,8 @@ function memoOutlines(align){
  };
  return Object.assign(Object.create(align),{towerOutline,__memoOutlines:true});
 }
+// A place is moved up the bank in front of it by three steps of 60 m at most.
+const UP_BANK_M=180;
 function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=null,trees=null,staticTerrain=null,sidewalks=null,angularPrefilter=false,yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const align=memoOutlines(rawAlign);
  const visibilityCache=new Map(),targetLines=new Map();
@@ -345,6 +347,11 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
    if(options.isCurrent?.()===false||options.signal?.aborted)throw Error('candidate-cancelled');
    if(Composition.definiteAngularMiss(plan,obs,{align,bodies}))return {status:'no-overlap',recommend:false,reason:'angular-prefilter'};
   }
+  // Most places of a day's search never have the body near the target: say so before reading buildings, trees and ground.
+  if(angularPrefilter&&Composition.definitePathMiss?.(plan,obs,{align,bodies,moveM:fixedStanding?0:UP_BANK_M}))
+   return {status:'no-overlap',recommend:false,reason:'angular-prefilter',partial:true};
+  // The crowns around the place are read last and from the slowest source: start them while buildings and ground are read.
+  if(angularPrefilter&&!surveyedFor(point,plan.target))trees?.warm?.([obs],()=>options.isCurrent?.()!==false&&!options.signal?.aborted);
   // Resolve a matching time and frame before the upper-width data reads. Every
   // surviving solution, including a surveyed observer, is checked below.
   const missingHeights=b=>['building-height-unknown','height-data-unavailable','footprints-unavailable','footprint-ground-unknown'].includes(b?.reason);
@@ -371,6 +378,8 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
     if(pre.status!=='clear')return lineUnverified(pre);
     const land=await terrainRay(obs,line,options);
     if(!land.hit){
+     // The place no longer moves: ask again without that allowance, before the trees and the hour-by-hour solution.
+     if(angularPrefilter&&Composition.definitePathMiss?.(plan,obs,{align,bodies}))return {status:'no-overlap',recommend:false,reason:'angular-prefilter',partial:true};
      const built=await skylineOf(obs,line,options),partsGone={status:'model-blocked',recommend:false,reason:'target-parts-hidden',partial:true};
      if(partsHidden(plan.target,hiddenTop(land.skyline,built)))return partsGone;
      const tr=await treesOf(obs,line,options);

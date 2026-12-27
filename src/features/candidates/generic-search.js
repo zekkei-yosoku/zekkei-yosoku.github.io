@@ -83,6 +83,7 @@ function regionsFor(seeds){
  return [...map.values()].sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
 }
 const placeKindsFor=plan=>new Set(['viewpoint','plaza','park','riverbank',...(plan.includeRoads===true?['sidewalk','road']:[])]);
+const SAME_PLACE_AHEAD=4;
 function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCandidate=()=>true,maxPointsPerBatch=40,maxDeferredPoints=384,
  reachM=()=>Infinity,lookAhead=1,enoughPoints=0,inverseOptions={},now=()=>Date.now(),yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const sessions=new Map();
@@ -223,6 +224,8 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     const order=['viewpoint','plaza','park','riverbank','sidewalk'];session.queue.sort((a,b)=>order.indexOf(a.placeKind)-order.indexOf(b.placeKind));
     session.data=data;
    }
+   // 待ち行列が満杯の回は、次の地点データを読まずに1回分を片付ける。1地点空くたびに読みに行くと、先に始めた計算を毎回捨てる。
+   const full=!room();
    session.started=true;let count=0;
    let publishFirst=onFirstResult&&!session.rows.length;
    // 2026-12-27: 1地点ずつ通信を待つと、検索の時間の半分が待ちになる。この回で次に調べる地点を先に始めておく。
@@ -230,17 +233,22 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
    const evaluateAt=(point,data,alive)=>root.AstroNotesTrialOverlap?.evaluate?.(plan,p=>evaluate({...p,requestKey:key},point,data,{isCurrent:alive,signal,deadline}))??evaluate({...plan,requestKey:key},point,data,{isCurrent:alive,signal,deadline});
    const alive=()=>batchOpen&&wanted();
    const startAhead=point=>{
-    const upcoming=session.queue.filter(p=>p!==point&&!p.surveyedTargets&&!deferred(p)&&!ahead.has(p));
+    const lower=deprioritizePoints();
+    const upcoming=session.queue.filter(p=>p!==point&&!lower(p)&&!deferred(p)&&!ahead.has(p));
     // 選ぶ順（まだ見ていない面が先）を、先読みする分だけ先に当てはめる。外れても、始めた計算は後でそのまま使う。
     const domains=new Set([session.pointDomains.get(point),...[...ahead.keys()].map(p=>session.pointDomains.get(p))]);
     const next=()=>{let i=diverse?upcoming.findIndex(p=>{const d=session.pointDomains.get(p);return d==null||!session.visitedDomains.has(d)&&!domains.has(d);}):0;
      // 見ていない面が無ければ、この回は次の地点データを読みに行く。同じ面の残りを先に始めても捨てることになる。
-     if(i<0&&diverse&&session.cursor!==null)return null;
+     if(i<0&&diverse&&session.cursor!==null&&!full)return null;
      return upcoming.splice(Math.max(0,i),1)[0];};
+    // 同じ公園・道ばかり先に始めると、候補が足りたと分かる前に残りまで計算してしまう。
+    const started=new Map(),place=p=>p.placeId||null;
+    for(const p of [point,...ahead.keys()])if(place(p))started.set(place(p),(started.get(place(p))||0)+1);
     const left=Math.min(maxPointsPerBatch,pointLimit)-count-1;
     while(ahead.size<Math.min(lookAhead-1,left)&&upcoming.length){
      const p=next();if(!p)break;
      if(session.mapContext&&prefilter.point(plan,p,session.mapContext)===false||diverse&&enoughNearby(session.rows,p,enoughPoints))continue;
+     if(enoughPoints>0&&place(p)){const n=started.get(place(p))||0;if(n>=SAME_PLACE_AHEAD)continue;started.set(place(p),n+1);}
      domains.add(session.pointDomains.get(p));
      const job=Promise.resolve().then(()=>evaluateAt(p,session.pointData.get(p)||session.data,alive));job.catch(()=>{});ahead.set(p,job);
     }
@@ -253,7 +261,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     if(diverse&&!(count===0&&retryWork?.kind==='point'&&session.queue[0]===retryWork.point)){
      const lower=deprioritizePoints();
      let index=session.queue.findIndex(p=>!lower(p)&&!deferred(p)&&!visited(p));
-     if(index<0&&session.cursor!==null&&room())break;
+     if(index<0&&session.cursor!==null&&!full&&room())break;
      if(index<0)index=session.queue.findIndex(p=>!lower(p)&&!deferred(p));
      if(index<0)index=session.queue.findIndex(p=>!lower(p));
      if(index<0)index=session.queue.findIndex(p=>!deferred(p));
@@ -269,8 +277,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     pendingPoint=point;
     const started=ahead.get(point);ahead.delete(point);
     const job=started||evaluateAt(point,data,alive);
-    // 調査済みの地点は地形の読取枠を1か所で使い切るので、並べて始めない。
-    if(lookAhead>1&&!point.surveyedTargets){Promise.resolve(job).catch(()=>{});startAhead(point);}
+    if(lookAhead>1){Promise.resolve(job).catch(()=>{});startAhead(point);}
     const tested=await wait(job);
     if(!wanted())return {cancelled:true};
     // Only this explicit, non-cached transport failure is retryable. A missing
@@ -355,7 +362,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     const next=await search(plan,{...options,signal:own.signal,deadline,more,retryFailed:false,retryWork,retainFailures:true,onRows:publish,prioritizeKnown:true,diverse:true,mapBudgetMs,
      deferTimedOut:()=>external()&&(own.signal.aborted||now()>=deadline),
      pointLimit:Math.min(maxPointsPerBatch,maxEvaluations-checked),shouldPause:()=>places>=goal||(sessions.get(key)?.counts.checked||0)-initialChecked>=maxEvaluations,
-     providerOptions:{maxTiles:2,maxPoints:48}});
+     providerOptions:{maxTiles:12,maxPoints:320}});
     if(!external())return {cancelled:true};
     if(next.cancelled){if(next.reason==='busy'||next.reason==='stale-owner')return next;break;}
     if(retryWork){const retained=sessions.get(key)?.retryWork.get(retryWork.id);if(!retained||retained.attempts!==retryWork.attempts)retries.delete(retryWork.id);}

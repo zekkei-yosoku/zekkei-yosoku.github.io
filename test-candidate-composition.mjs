@@ -212,6 +212,55 @@ test('fixed-time whole-target bounds contain the real Skytree outline and preser
  assert(rejected>0&&hits>0&&finiteBounds>0);
 });
 
+test('a day ruled out before reading the place has no solution there, nor where the place may still move',async()=>{
+ const G=require('./astronotes-terrain.js'),options={align:A,bodies:B,yieldTask:async()=>{}};let ruled=0,hits=0,near=0;
+ for(const [body,date] of [['sun','2027-01-15'],['moon','2026-11-25']]){
+  const plan={target,body,partId:'__whole',matchMode:'near',timeSpec:{kind:'day',date,timezone:'Asia/Tokyo'}},range=C.timeRange(plan),places=[];
+  // Every direction, then the places from which the body stands behind the tower, ever further to the side.
+  for(let az=0;az<360;az+=30)for(const km of [1.2,4,20])places.push([az,km]);
+  for(let at=range.start;at<range.end;at+=5400000){
+   const st=B.state(body,at,{...target,elevation:50});if(!(st.apparentAltitude>1&&st.apparentAltitude<20))continue;
+   const km=.55/Math.tan(st.apparentAltitude*Math.PI/180);
+   for(const side of [0,.6,1.2,2.5])places.push([(st.azimuth+180+side)%360,km]);
+  }
+  for(const [az,km] of places){
+   const place=G.destination(target.latitude,target.longitude,az,km),o={...place,groundM:5,elevation:5,eyeM:1.5};
+   const miss=C.definitePathMiss(plan,o,{...options,moveM:180});
+   if((await C.opportunities(plan,o,options)).solutions.length)hits++;
+   if(!miss){near++;continue;}
+   ruled++;assert.equal(C.definitePathMiss(plan,o,options),true,'standing still is no looser');
+   const inv=G.inverse(o.latitude,o.longitude,target.latitude,target.longitude);
+   for(const [m,up] of [[0,0],[180,0],[180,30],[60,8]]){
+    const q={...o,...G.destination(o.latitude,o.longitude,inv.azimuth,m/1000),groundM:5+up,elevation:5+up};
+    assert.equal((await C.opportunities(plan,q,options)).solutions.length,0,[body,az,km,m,up].join());
+   }
+  }
+  const o={...G.destination(target.latitude,target.longitude,0,9),groundM:5,elevation:5,eyeM:1.5};
+  for(const other of [{timeSpec:{kind:'instant',at:range.start}},{strict:true},{profile:'summit-contact'},{composition:{}}])
+   assert.equal(C.definitePathMiss({...plan,...other},o,options),false);
+ }
+ assert(ruled>=30&&hits>=20&&near>=hits,JSON.stringify({ruled,hits,near}));
+});
+
+test('a part beside the tower is not ruled out before the place moves up the bank, nor at a span of one moment',()=>{
+ const G=require('./astronotes-terrain.js'),D=Math.PI/180,side=G.destination(35.71,139.81,90,.1),options={align:A};
+ const tower={id:'skytree',latitude:35.71,longitude:139.81,groundM:5,parts:[{id:'tip',m:634},{id:'wing',m:300,latitude:side.latitude,longitude:side.longitude}]};
+ const seed={...G.destination(35.71,139.81,180,1),groundM:5,elevation:5,eyeM:1.5},moved={...seed,...G.destination(35.71,139.81,180,.82)};
+ const wing=A.geometryFrom(moved,tower,{partId:'wing',eyeM:1.5}),before=A.geometryFrom(seed,tower,{partId:'wing',eyeM:1.5});
+ assert(Math.abs(wing.azimuth-before.azimuth)>1,'moving 180 m turns the wing by more than a degree');
+ const bodies={state:()=>({azimuth:wing.azimuth,apparentAltitude:wing.angle,angularRadius:.25})},t=Date.parse('2027-01-15T15:00:00+09:00');
+ const plan={target:tower,body:'sun',partId:'wing',matchMode:'overlap',timeSpec:{kind:'window',start:t,end:t+300000}};
+ assert.equal(C.definitePathMiss(plan,seed,{...options,bodies,moveM:180}),false);
+ assert.equal(C.definitePathMiss({...plan,timeSpec:{kind:'window',start:t,end:t}},moved,{...options,bodies}),false);
+ // A stated standing height is the floor the full solution uses, whatever ground is written beside it.
+ const high=A.geometryFrom({...seed,elevation:205},tower,{partId:'tip',eyeM:1.5}),level={state:()=>({azimuth:high.azimuth,apparentAltitude:high.angle,angularRadius:.25})};
+ const tip={...plan,partId:'tip'};
+ assert.equal(C.definitePathMiss(tip,{...seed,standingElevationM:205},{...options,bodies:level}),false);
+ assert.equal(C.definitePathMiss(tip,seed,{...options,bodies:level}),true);
+ const far={state:()=>({azimuth:wing.azimuth+12,apparentAltitude:wing.angle,angularRadius:.25})};
+ assert.equal(C.definitePathMiss(plan,seed,{...options,bodies:far,moveM:180}),true,'far to the side is still ruled out');
+});
+
 test('whole-target angular bounds defer when the first part moves the camera axis off the model centre',()=>{
  const observer={latitude:35.74546,longitude:139.893785,groundM:15.6,elevation:15.6,eyeM:1.5};
  const [tip,...parts]=target.parts;

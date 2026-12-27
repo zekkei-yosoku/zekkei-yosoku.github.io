@@ -130,9 +130,15 @@
         if (gn < south || gs > north || ge < west || gw > east) continue;
         // All four corners of the box on one side of the line, or all before its start or after its end: no edge can
         // cross the segment and the start point is not inside.
-        const c = [xy(gs, gw), xy(gs, ge), xy(gn, gw), xy(gn, ge)];
+        // (Plain numbers: a line over a city asks this of tens of thousands of boxes.)
+        const x0 = (gw - from.longitude) * 111320 * cosLat, x1 = (ge - from.longitude) * 111320 * cosLat;
+        const y0 = (gs - from.latitude) * 110540, y1 = (gn - from.latitude) * 110540;
         let left = 0, right = 0, tMin = Infinity, tMax = -Infinity;
-        for (const [x, y] of c) { const side = x * uy - y * ux, t = x * ux + y * uy; if (side > 1e-6) left++; else if (side < -1e-6) right++; else { left++; right++; } if (t < tMin) tMin = t; if (t > tMax) tMax = t; }
+        for (let corner = 0; corner < 4; corner++) {
+          const x = corner & 1 ? x1 : x0, y = corner & 2 ? y1 : y0, side = x * uy - y * ux, t = x * ux + y * uy;
+          if (side > 1e-6) left++; else if (side < -1e-6) right++; else { left++; right++; }
+          if (t < tMin) tMin = t; if (t > tMax) tMax = t;
+        }
         if (!left || !right || tMax < -1e-6 || tMin > totalM + 1e-6) continue;
         const ring = buildingRing(tile, i);
         const pts = ring.map(([la, lo]) => xy(la, lo));

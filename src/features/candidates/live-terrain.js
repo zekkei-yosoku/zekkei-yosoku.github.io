@@ -73,6 +73,24 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
    const h=d.heights[(Math.floor(py)%256+256)%256*256+(Math.floor(px)%256+256)%256];if(Number.isFinite(h))return h;}
   return seaAsZero&&sea?0:null;
  }
+ // What sample() would answer from tiles already read, without a wait; undefined when one is still to be read. A line
+ // asks for thousands of cells and nearly all are in hand, so the waits alone cost more than the reading (2026-12-27).
+ function held(layer,z,x,y){
+  const memo=last.get(layer);if(memo&&memo.x===x&&memo.y===y&&memo.z===z&&newest===memo.key)return memo.d;
+  const key=layer+'/'+z+'/'+x+'/'+y,d=done.get(key);if(!d)return undefined;
+  touch(key,d);readKeys.add(key);last.set(layer,{key,z,x,y,d});return d;
+ }
+ const cellOf=(d,px,py)=>d.heights[(Math.floor(py)%256+256)%256*256+(Math.floor(px)%256+256)%256];
+ const nativeRow=(point,height,layer,z,x,y)=>({height,layer,z,x,y,resolutionM:40075016.686*Math.cos(point.latitude*RAD)/(256*2**z),heightDatum:'GSI orthometric; source epoch not certified'});
+ function sampleNow(point){
+  if(!Number.isFinite(point?.latitude)||!Number.isFinite(point?.longitude)||Math.abs(point.latitude)>=85)return undefined;
+  for(const [layer,z]of layers){
+   const [px,py]=pixel(point,z),x=Math.floor(px/256),y=Math.floor(py/256),d=held(layer,z,x,y);
+   if(!d)return undefined;if(d.missing)continue;
+   const h=cellOf(d,px,py);if(Number.isFinite(h))return nativeRow(point,h,layer,z,x,y);
+  }
+  return undefined;
+ }
  async function sample(point,options={}){
   if(!Number.isFinite(point?.latitude)||!Number.isFinite(point?.longitude)||Math.abs(point.latitude)>=85)return {height:null,reason:'invalid-dem-position'};
   let reason='missing-dem';
@@ -80,8 +98,7 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
    const [px,py]=pixel(point,z),x=Math.floor(px/256),y=Math.floor(py/256),data=await tile(layer,z,x,y,options);
    if(options.isCurrent?.()===false||options.prefetched&&options.signal?.aborted)throw Error('candidate-cancelled');
    if(data.missing){reason=data.reason;if(reason==='terrain-budget')break;continue;}
-   const h=data.heights[(Math.floor(py)%256+256)%256*256+(Math.floor(px)%256+256)%256];
-   if(Number.isFinite(h))return {height:h,layer,z,x,y,resolutionM:40075016.686*Math.cos(point.latitude*RAD)/(256*2**z),heightDatum:'GSI orthometric; source epoch not certified'};
+   const h=cellOf(data,px,py);if(Number.isFinite(h))return nativeRow(point,h,layer,z,x,y);
   }
   return {height:null,reason};
  }
@@ -93,7 +110,7 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
  // covers all land; whole-sea tiles are absent).
  const NEAR_RISE_M=300,FAR_MIN_M=2000,FAR_Z=12,FAR_MARGIN_M=40;
  async function sampleFar(point,options){
-  const [px,py]=pixel(point,FAR_Z),x=Math.floor(px/256),y=Math.floor(py/256),data=await tile('dem',FAR_Z,x,y,options);
+  const [px,py]=pixel(point,FAR_Z),x=Math.floor(px/256),y=Math.floor(py/256),data=held('dem',FAR_Z,x,y)||await tile('dem',FAR_Z,x,y,options);
   if(data.missing)return data.reason==='missing-tile'?{height:0,layer:'sea',z:FAR_Z}:{height:null,reason:data.reason};
   const h=data.heights[(Math.floor(py)%256+256)%256*256+(Math.floor(px)%256+256)%256];
   return {height:Number.isFinite(h)?h:0,layer:Number.isFinite(h)?'dem':'sea',z:FAR_Z,resolutionM:40075016.686*Math.cos(point.latitude*RAD)/(256*2**FAR_Z)};
@@ -118,10 +135,15 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
    marks.sort((x,y)=>x-y);
    return marks;
   }
-  function segment(d){
-   const next=Math.min(maxM,d+100),from=geo.destination(observer.latitude,observer.longitude,azimuth,d/1000),to=next===maxM&&endpoint?endpoint:geo.destination(observer.latitude,observer.longitude,azimuth,next/1000);
+  const segments=new Map(),along=m=>geo.destination(observer.latitude,observer.longitude,azimuth,m/1000);let lastEnd=null;
+  // The walk and its look-ahead ask for the same pieces, and a piece starts where the one before it ended.
+  function segment(d){const saved=segments.get(d);if(saved)return saved;const made=makeSegment(d);segments.set(d,made);return made;}
+  function middleOf(piece,d,i){return piece.middles[i]??=along(((d+piece.marks[i-1]*(piece.next-d))+(d+piece.marks[i]*(piece.next-d)))/2);}
+  function makeSegment(d){
+   const next=Math.min(maxM,d+100),from=lastEnd?.d===d?lastEnd.point:geo.destination(observer.latitude,observer.longitude,azimuth,d/1000),to=next===maxM&&endpoint?endpoint:geo.destination(observer.latitude,observer.longitude,azimuth,next/1000);
    const far=d>=FAR_MIN_M&&height(d)-eye>NEAR_RISE_M;
-   return {next,far,marks:boundaries(from,to,far?FAR_Z:15),from,to};
+   lastEnd=next===maxM&&endpoint?null:{d:next,point:to};
+   return {next,far,marks:boundaries(from,to,far?FAR_Z:15),from,to,middles:[]};
   }
   function record(value,lo,hi,far){
    const middle=(lo+hi)/2;
@@ -141,12 +163,11 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
    scan=Math.max(d,scan);
    const [layer,z]=layers[0];
    while(scan<Math.min(maxM,d+AHEAD_M)&&prefetched.size<AHEAD_TILES){
-    const {next,far,marks}=segment(scan);
+    const piece=segment(scan),{next,far,marks}=piece;
     if(far)break;
     for(let i=1;i<marks.length&&prefetched.size<AHEAD_TILES;i++){
      if(marks[i]-marks[i-1]<1e-12)continue;
-     const lo=scan+marks[i-1]*(next-scan),hi=scan+marks[i]*(next-scan),middle=(lo+hi)/2;
-     const p=geo.destination(observer.latitude,observer.longitude,azimuth,middle/1000);
+     const p=middleOf(piece,scan,i);
      const [px,py]=pixel(p,z),x=Math.floor(px/256),y=Math.floor(py/256),key=[layer,z,x,y].join('/');
      if(cache.has(key)||done.has(key)||prefetched.has(key))continue;
      const controller=new AbortController(),data=fetchTile(key,layer,z,x,y,{signal:controller.signal});
@@ -158,12 +179,12 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
   try{
    while(d<maxM){
     current();
-    const {next,far,marks,from,to}=segment(d);let nativeMarks;
+    const piece=segment(d),{next,far,marks,from,to}=piece;segments.delete(d);let nativeMarks;
     if(!far)prefetchNative(d);
     for(let i=1;i<marks.length;i++){
      if(marks[i]-marks[i-1]<1e-12)continue;
-     const lo=d+marks[i-1]*(next-d),hi=d+marks[i]*(next-d),middle=(lo+hi)/2,p=geo.destination(observer.latitude,observer.longitude,azimuth,middle/1000);
-     let value=far?await sampleFar(p,options):await sample(p,options);
+     const lo=d+marks[i-1]*(next-d),hi=d+marks[i]*(next-d),p=middleOf(piece,d,i);
+     let value=far?await sampleFar(p,options):sampleNow(p)||await sample(p,options);
      current();
      if(value.reason==='terrain-budget')return {status:'unknown',checked,missing,partial:true,reason:value.reason,hit};
      const coarseMargin=far&&Number.isFinite(value.height)?minimum(lo,hi)-value.height:Infinity;
@@ -176,7 +197,7 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
        if(cuts[j]-cuts[j-1]<1e-12)continue;
        current();
        const low=d+cuts[j-1]*(next-d),high=d+cuts[j]*(next-d),at=geo.destination(observer.latitude,observer.longitude,azimuth,(low+high)/2000);
-       const fine=await sample(at,options);current();
+       const fine=sampleNow(at)||await sample(at,options);current();
        if(fine.reason==='terrain-budget')return {status:'unknown',checked,missing,partial:true,reason:fine.reason,hit};
        // A coarse/last-bank value cannot certify a missing fine cell. Stop further refinement
        // on this ray instead of repeatedly fetching the same failed resource; coarse hits still apply.
@@ -206,8 +227,9 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
  }
  // resetBudget(scale): a caller reading far more ground for one place (a surveyed observation room's rays) asks for
  // that many times the tiles; without a scale the budget is the one it was made with.
- return {sample,peek,at:async(p,o)=>(await sample(p,o)).height,trace,
-  resetBudget:(scale=1)=>{fetched=0;readKeys.clear();started=Date.now();limit=maxTiles*(scale>0?scale:1);},stats:()=>({tiles:done.size+cache.size,cachedTiles:done.size,pendingTiles:cache.size,cacheLimit,fetched}),clearFailures:()=>{fetched=0;}};
+ // allow(): room for one more place's reading, without taking anything from the places read at the same time.
+ return {sample,sampleNow,allow:()=>{limit+=maxTiles;started=Date.now();},peek,at:async(p,o)=>(await sample(p,o)).height,trace,
+  resetBudget:(scale=1)=>{fetched=0;readKeys.clear();last.clear();started=Date.now();limit=maxTiles*(scale>0?scale:1);},stats:()=>({tiles:done.size+cache.size,cachedTiles:done.size,pendingTiles:cache.size,cacheLimit,fetched}),clearFailures:()=>{fetched=0;}};
 }
 api.createLive=createLive;
 if(typeof module==='object'&&module.exports)module.exports={createLive};

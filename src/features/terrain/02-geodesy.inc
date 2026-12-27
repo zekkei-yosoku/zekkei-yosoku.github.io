@@ -124,12 +124,19 @@
     };
   })();
   /// 測地線の順問題（方位と距離から行き先）
-  function destination(lat, lon, bearingDeg, distanceKm) {
-    const a1 = bearingDeg * DEG, s = distanceKm * 1000, sa1 = Math.sin(a1), ca1 = Math.cos(a1);
+  // A sight line asks for hundreds of points on one bearing; what depends only on its start is kept for the next call.
+  let bearingLine = null;
+  function lineFrom(lat, bearingDeg) {
+    if (bearingLine && Object.is(bearingLine.lat, lat) && Object.is(bearingLine.bearingDeg, bearingDeg)) return bearingLine;
+    const a1 = bearingDeg * DEG, sa1 = Math.sin(a1), ca1 = Math.cos(a1);
     const tU1 = (1 - WGS_F) * Math.tan(lat * DEG), cU1 = 1 / Math.sqrt(1 + tU1 * tU1), sU1 = tU1 * cU1;
     const sig1 = Math.atan2(tU1, ca1), sinA = cU1 * sa1, cos2a = 1 - sinA * sinA;
     const u2 = cos2a * (WGS_A * WGS_A - WGS_B * WGS_B) / (WGS_B * WGS_B);
     const A_ = 1 + u2 / 16384 * (4096 + u2 * (-768 + u2 * (320 - 175 * u2))), B_ = u2 / 1024 * (256 + u2 * (-128 + u2 * (74 - 47 * u2)));
+    return bearingLine = { lat, bearingDeg, sa1, ca1, cU1, sU1, sig1, sinA, cos2a, A_, B_ };
+  }
+  function destination(lat, lon, bearingDeg, distanceKm) {
+    const { sa1, ca1, cU1, sU1, sig1, sinA, cos2a, A_, B_ } = lineFrom(lat, bearingDeg), s = distanceKm * 1000;
     let sig = s / (WGS_B * A_), cos2sm, sinS, cosS;
     for (let i = 0; i < 100; i++) {
       cos2sm = Math.cos(2 * sig1 + sig); sinS = Math.sin(sig); cosS = Math.cos(sig);

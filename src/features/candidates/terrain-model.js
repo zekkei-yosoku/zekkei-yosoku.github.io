@@ -8,7 +8,10 @@ async function decode(data){
  if(buffer.byteLength!==data.tiles.length*256*256*4||sources&&sources.length*4!==buffer.byteLength)throw Error('invalid-terrain-size');
  const world=256*2**data.zoom;
  function pixel(lat,lon){return [(lon+180)/360*world,(1-Math.asinh(Math.tan(lat*rad))/Math.PI)/2*world];}
- function lookup(x,y){const px=Math.floor(x),py=Math.floor(y),tile=tiles.get(Math.floor(px/256)+','+Math.floor(py/256));if(!tile)return {height:null,sourceCode:0};const i=tile.offset+(py%256+256)%256*256+(px%256+256)%256;
+ let lastX=NaN,lastY=NaN,lastTile;
+ function lookup(x,y){const px=Math.floor(x),py=Math.floor(y),tx=Math.floor(px/256),ty=Math.floor(py/256);
+ if(tx!==lastX||ty!==lastY){lastX=tx;lastY=ty;lastTile=tiles.get(tx+','+ty);}
+ const tile=lastTile;if(!tile)return {height:null,sourceCode:0};const i=tile.offset+(py%256+256)%256*256+(px%256+256)%256;
  if(!Number.isInteger(i)||i<0||i*4+4>buffer.byteLength)return {height:null,sourceCode:0};const cm=view.getInt32(i*4,true);return {height:cm===MISSING?null:cm/100,sourceCode:cm===MISSING?0:sources?.[i]??1};}
  function sample(p){return lookup(...pixel(p.latitude,p.longitude));}
  function at(p){return sample(p).height;}

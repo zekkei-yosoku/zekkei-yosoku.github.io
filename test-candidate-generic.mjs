@@ -140,7 +140,11 @@ test('search skips obstruction work only for a proven fixed-time miss at a fixed
  const blocked=await model.evaluate(plan,movable,{});
  assert.equal(blocked.reason,'target-line-blocked');assert.equal(traces,1);
  const window={...plan,timeSpec:{kind:'window',start:0,end:60000}};
- const interval=await model.evaluate(window,point,{});
+ // A span is skipped only when the body stays away for all of it (2026-12-27).
+ const away=await model.evaluate(window,point,{});assert.equal(away.reason,'angular-prefilter');assert.equal(traces,1);
+ const passing=createGeneric({align:outlined,bodies:{...bodies,state:(id,t)=>({azimuth:3-t/20000,apparentAltitude:10,angularRadius:.25})},geo:G,terrain:openTerrain,
+  heights:{trace:async()=>{traces++;return {status:'blocked'};}},angularPrefilter:true,yieldTask:async()=>{}});
+ const interval=await passing.evaluate(window,point,{});
  assert.equal(interval.reason,'target-line-blocked');assert.equal(traces,2);
  await assert.rejects(model.evaluate(plan,point,{},{isCurrent:()=>false}),/candidate-cancelled/);
  assert.equal(traces,2);
@@ -527,6 +531,14 @@ test('a terrain budget can be widened for one place and falls back to its own on
  await t.sample(far(0));assert.equal((await t.sample(far(1))).height,null,'the second tile is over the budget');const before=calls;
  t.resetBudget(3);for(const i of [2,3,4])await t.sample(far(i));assert.equal(calls-before,3,'three tiles under the widened budget');
  t.resetBudget();await t.sample(far(5));const after=calls;await t.sample(far(6));assert.equal(calls,after,'back to one tile');
+});
+test('ground read without a wait keeps its place in the budget, and room for one more place takes nothing from the others',async()=>{
+ const far=i=>({latitude:35+i*.2,longitude:139}),make=()=>createLive({geo:G,maxTiles:1,maxCachedTiles:1,fetchImpl:async()=>({ok:true,text:async()=>dem(5)})});
+ for(const read of ['sample','sampleNow']){const t=make();await t.sample(far(0));t.resetBudget();await t[read](far(0));await t.sample(far(1));
+  assert.equal((await t.sample(far(0))).height,5,read+': an evicted tile this job has read is read again');}
+ const t=make();await t.sample(far(0));assert.equal((await t.sample(far(1))).height,null);t.allow();
+ assert.equal((await t.sample(far(1))).height,5);assert.equal((await t.sample(far(2))).height,null,'one place more, not a fresh start');
+ assert.equal((await t.sample(far(0))).height,5,'what was read stays readable');
 });
 test('a short upper celestial ray can finish before a longer ray exhausts the budget, without certifying unfinished rays',async()=>{
  const obs={...solution().observer,surveyedTargets:[target.id]},unknown={status:'unknown',partial:true,reason:'terrain-budget'};

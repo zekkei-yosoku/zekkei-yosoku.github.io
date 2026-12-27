@@ -408,3 +408,19 @@ test('provider deadline bounds pending ground preparation without promoting unre
  const result=await p.load({}, {regions:[region],deadline:start+5});assert(result.cancelled);assert(Date.now()-start<1000);assert(result.points.every(p=>!p.groundKnown&&!p.standingSurfaceKnown));
  release?.({elevation:12,source:'dem'});await Promise.resolve();
 });
+test('the rest of a page waits until all its tiles are read again, and unread tiles beside a failed one are kept',async()=>{
+ const line3=k=>line(100+k,{},35.0012,35.0038,139.002+k*.01),bbox=k=>[139.001+k*.01,35.001,139.004+k*.01,35.004];
+ const tiles=[0,1,2].map(k=>({id:'t'+k,bbox:bbox(k),regionId:'r'})),cursor={offset:0,pointOffset:4,batchTiles:tiles,afterCursor:{offset:3}};
+ let slow=true;const wait=ms=>new Promise(r=>setTimeout(r,ms));
+ const make=()=>D.createPlaceProvider({terrain,maxTiles:4,maxPoints:100,maxDurationMs:100,fetchImpl:async(url,o)=>{if(slow)await wait(70);
+  const text=decodeURIComponent(String(o?.body||url)),k=Math.round((Number(/35\.\d+,(139\.\d+)/.exec(text)[1])-139.001)/.01);return response([line3(k)]);}});
+ const region3={id:'r',bbox:[139.001,35.001,139.024,35.004]},p=make(),o={regions:[region3],cursor};
+ const cut=await p.load({},o);assert.equal(cut.points.length,0);assert.equal(cut.coverage.nextCursor.pointOffset,4,'the same page again');assert.deepEqual(cut.coverage.nextCursor.batchTiles,tiles);
+ slow=false;const rest=await p.load({},o);assert(rest.points.length>0);assert(new Set(rest.points.map(q=>q.sourceId)).size>=2);
+ assert.equal(cut.coverage.nextCursor.read,cut.coverage.fetchedRegions.length,'progress is visible to the search');
+ // One tile fails: it waits for its own retry, and the others are given from their first point.
+ const local=D.createPlaceProvider({terrain:{...terrain,OVERPASS:[]},maxTiles:4,maxPoints:100,places:{elementsIn:async b=>{const k=Math.round((b[0]+.0003-139.001)/.01);if(k===0)throw Error('down');return [line3(k)];}}});
+ const broken=await local.load({},{...o,retryFailed:false});assert.equal(broken.points.length,0);
+ assert.deepEqual(broken.coverage.failedRegions.map(r=>r.id),['t0']);
+ assert.deepEqual(broken.coverage.nextCursor,{offset:0,batchTiles:tiles.slice(1),afterCursor:cursor.afterCursor,pointKindsKey:null});
+});

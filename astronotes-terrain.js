@@ -155,12 +155,19 @@
     };
   })();
   /// 測地線の順問題（方位と距離から行き先）
-  function destination(lat, lon, bearingDeg, distanceKm) {
-    const a1 = bearingDeg * DEG, s = distanceKm * 1000, sa1 = Math.sin(a1), ca1 = Math.cos(a1);
+  // A sight line asks for hundreds of points on one bearing; what depends only on its start is kept for the next call.
+  let bearingLine = null;
+  function lineFrom(lat, bearingDeg) {
+    if (bearingLine && Object.is(bearingLine.lat, lat) && Object.is(bearingLine.bearingDeg, bearingDeg)) return bearingLine;
+    const a1 = bearingDeg * DEG, sa1 = Math.sin(a1), ca1 = Math.cos(a1);
     const tU1 = (1 - WGS_F) * Math.tan(lat * DEG), cU1 = 1 / Math.sqrt(1 + tU1 * tU1), sU1 = tU1 * cU1;
     const sig1 = Math.atan2(tU1, ca1), sinA = cU1 * sa1, cos2a = 1 - sinA * sinA;
     const u2 = cos2a * (WGS_A * WGS_A - WGS_B * WGS_B) / (WGS_B * WGS_B);
     const A_ = 1 + u2 / 16384 * (4096 + u2 * (-768 + u2 * (320 - 175 * u2))), B_ = u2 / 1024 * (256 + u2 * (-128 + u2 * (74 - 47 * u2)));
+    return bearingLine = { lat, bearingDeg, sa1, ca1, cU1, sU1, sig1, sinA, cos2a, A_, B_ };
+  }
+  function destination(lat, lon, bearingDeg, distanceKm) {
+    const { sa1, ca1, cU1, sU1, sig1, sinA, cos2a, A_, B_ } = lineFrom(lat, bearingDeg), s = distanceKm * 1000;
     let sig = s / (WGS_B * A_), cos2sm, sinS, cosS;
     for (let i = 0; i < 100; i++) {
       cos2sm = Math.cos(2 * sig1 + sig); sinS = Math.sin(sig); cosS = Math.cos(sig);
@@ -1802,9 +1809,15 @@ function createExactTerrainBatch({inJapan,tileXf,tileYf,loadTile,pixelToElevatio
         if (gn < south || gs > north || ge < west || gw > east) continue;
         // All four corners of the box on one side of the line, or all before its start or after its end: no edge can
         // cross the segment and the start point is not inside.
-        const c = [xy(gs, gw), xy(gs, ge), xy(gn, gw), xy(gn, ge)];
+        // (Plain numbers: a line over a city asks this of tens of thousands of boxes.)
+        const x0 = (gw - from.longitude) * 111320 * cosLat, x1 = (ge - from.longitude) * 111320 * cosLat;
+        const y0 = (gs - from.latitude) * 110540, y1 = (gn - from.latitude) * 110540;
         let left = 0, right = 0, tMin = Infinity, tMax = -Infinity;
-        for (const [x, y] of c) { const side = x * uy - y * ux, t = x * ux + y * uy; if (side > 1e-6) left++; else if (side < -1e-6) right++; else { left++; right++; } if (t < tMin) tMin = t; if (t > tMax) tMax = t; }
+        for (let corner = 0; corner < 4; corner++) {
+          const x = corner & 1 ? x1 : x0, y = corner & 2 ? y1 : y0, side = x * uy - y * ux, t = x * ux + y * uy;
+          if (side > 1e-6) left++; else if (side < -1e-6) right++; else { left++; right++; }
+          if (t < tMin) tMin = t; if (t > tMax) tMax = t;
+        }
         if (!left || !right || tMax < -1e-6 || tMin > totalM + 1e-6) continue;
         const ring = buildingRing(tile, i);
         const pts = ring.map(([la, lo]) => xy(la, lo));

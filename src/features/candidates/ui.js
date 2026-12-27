@@ -280,7 +280,7 @@ let evaluationBudgetStarted=false,advicePromise=null;
 // 調査済みの地点を判定する前に1回だけ待つ。読めなければ「要確認」のまま続ける。
 const facilityClosedAt=row=>globalThis.AstroNotesCandidateRecommend.facilityOf(row,availableLabels||{}).opening?.state==='closed';
 const adviceOnce=()=>advicePromise||=loadAdvice().finally(()=>{advicePromise=null;});
-const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,reachM:AstroNotesCandidateModel.towerQuality.reachM,lookAhead:16,enoughPoints:6,acceptCandidate:(plan,row)=>{
+const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,reachM:AstroNotesCandidateModel.towerQuality.reachM,lookAhead:16,enoughPoints:6,maxPointsPerBatch:160,acceptCandidate:(plan,row)=>{
  // その時刻に入れない施設は、見つけた数に入れない（先に見つかった10か所の枠を使わせない）。
  if(facilityClosedAt(row))return 'facilityClosed';
  if(!plan.pointNight)return true;const o=row.assumedObserver||row.place;if(!o)return false;
@@ -291,9 +291,9 @@ if(!evaluationBudgetStarted){live.resetBudget();footprintGround.resetBudget();tr
 evaluationBudgetStarted=true;}
 // A surveyed place lies off the day's line and reads ground no other place of the batch reads (an observation room's rays
 // run far over the land): the 96 tiles of a batch ran out on the surveyed places and left them and the places after them
-// unconfirmed (2026-11-15). Each gets a tile budget to itself, four times a batch's (渋谷スカイ, 229 m up and 11 km from
-// 東京スカイツリー, did not fit in one), and leaves a fresh one behind.
-if(point.surveyedTargets){live.resetBudget();try{return await model.evaluate(p,point,data,options);}finally{live.resetBudget();}}
+// unconfirmed (2026-11-15). Each adds a batch's worth before and after it. It only adds: places are read at the same time,
+// and a fresh budget would forget what the others have used (2026-12-27).
+if(point.surveyedTargets){live.allow();try{return await model.evaluate(p,point,data,options);}finally{if(options.isCurrent())live.allow();}}
 return model.evaluate(p,point,data,options);}});
 const stop=()=>{if(autoSearchTimer!==null)clearTimeout(autoSearchTimer);autoSearchTimer=null;if(watch!==null)clearInterval(watch);watch=null;controller?.abort();controller=null;};
 // The refraction settings only: weather the view loads later for a chosen place (気象予報) must not discard the places

@@ -799,7 +799,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
   const b=await block(info,col>>9,row>>9);return b[(row&511)*512+(col&511)];
  }
  // Start reading the map under these places together. A walk reads its blocks one after another, and each waits for the one before.
- function warm(places){for(const p of places)canopy(p.latitude,p.longitude).catch(()=>{});}
+ function warm(places,isCurrent=()=>true){for(const p of places){const t=tileOf(p.latitude,p.longitude);head(quadkey(t.x,t.y)).then(()=>isCurrent()?canopy(p.latitude,p.longitude):0).catch(()=>{});}}
  // One walk gives the line's verdict and how high up the target the crowns hide it. The ray is the parabola the building
  // grid uses (eye + b d + d^2 / (2 R k)); crowns stand on the DEM ground. `footM` bounds the walk for the hidden part.
  async function sight(observer,ray,{isCurrent=()=>true,sampleGround=groundAt}={}){
@@ -1182,7 +1182,10 @@ async function decode(data){
  if(buffer.byteLength!==data.tiles.length*256*256*4||sources&&sources.length*4!==buffer.byteLength)throw Error('invalid-terrain-size');
  const world=256*2**data.zoom;
  function pixel(lat,lon){return [(lon+180)/360*world,(1-Math.asinh(Math.tan(lat*rad))/Math.PI)/2*world];}
- function lookup(x,y){const px=Math.floor(x),py=Math.floor(y),tile=tiles.get(Math.floor(px/256)+','+Math.floor(py/256));if(!tile)return {height:null,sourceCode:0};const i=tile.offset+(py%256+256)%256*256+(px%256+256)%256;
+ let lastX=NaN,lastY=NaN,lastTile;
+ function lookup(x,y){const px=Math.floor(x),py=Math.floor(y),tx=Math.floor(px/256),ty=Math.floor(py/256);
+ if(tx!==lastX||ty!==lastY){lastX=tx;lastY=ty;lastTile=tiles.get(tx+','+ty);}
+ const tile=lastTile;if(!tile)return {height:null,sourceCode:0};const i=tile.offset+(py%256+256)%256*256+(px%256+256)%256;
  if(!Number.isInteger(i)||i<0||i*4+4>buffer.byteLength)return {height:null,sourceCode:0};const cm=view.getInt32(i*4,true);return {height:cm===MISSING?null:cm/100,sourceCode:cm===MISSING?0:sources?.[i]??1};}
  function sample(p){return lookup(...pixel(p.latitude,p.longitude));}
  function at(p){return sample(p).height;}
@@ -1284,6 +1287,24 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
    const h=d.heights[(Math.floor(py)%256+256)%256*256+(Math.floor(px)%256+256)%256];if(Number.isFinite(h))return h;}
   return seaAsZero&&sea?0:null;
  }
+ // What sample() would answer from tiles already read, without a wait; undefined when one is still to be read. A line
+ // asks for thousands of cells and nearly all are in hand, so the waits alone cost more than the reading (2026-12-27).
+ function held(layer,z,x,y){
+  const memo=last.get(layer);if(memo&&memo.x===x&&memo.y===y&&memo.z===z&&newest===memo.key)return memo.d;
+  const key=layer+'/'+z+'/'+x+'/'+y,d=done.get(key);if(!d)return undefined;
+  touch(key,d);readKeys.add(key);last.set(layer,{key,z,x,y,d});return d;
+ }
+ const cellOf=(d,px,py)=>d.heights[(Math.floor(py)%256+256)%256*256+(Math.floor(px)%256+256)%256];
+ const nativeRow=(point,height,layer,z,x,y)=>({height,layer,z,x,y,resolutionM:40075016.686*Math.cos(point.latitude*RAD)/(256*2**z),heightDatum:'GSI orthometric; source epoch not certified'});
+ function sampleNow(point){
+  if(!Number.isFinite(point?.latitude)||!Number.isFinite(point?.longitude)||Math.abs(point.latitude)>=85)return undefined;
+  for(const [layer,z]of layers){
+   const [px,py]=pixel(point,z),x=Math.floor(px/256),y=Math.floor(py/256),d=held(layer,z,x,y);
+   if(!d)return undefined;if(d.missing)continue;
+   const h=cellOf(d,px,py);if(Number.isFinite(h))return nativeRow(point,h,layer,z,x,y);
+  }
+  return undefined;
+ }
  async function sample(point,options={}){
   if(!Number.isFinite(point?.latitude)||!Number.isFinite(point?.longitude)||Math.abs(point.latitude)>=85)return {height:null,reason:'invalid-dem-position'};
   let reason='missing-dem';
@@ -1291,8 +1312,7 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
    const [px,py]=pixel(point,z),x=Math.floor(px/256),y=Math.floor(py/256),data=await tile(layer,z,x,y,options);
    if(options.isCurrent?.()===false||options.prefetched&&options.signal?.aborted)throw Error('candidate-cancelled');
    if(data.missing){reason=data.reason;if(reason==='terrain-budget')break;continue;}
-   const h=data.heights[(Math.floor(py)%256+256)%256*256+(Math.floor(px)%256+256)%256];
-   if(Number.isFinite(h))return {height:h,layer,z,x,y,resolutionM:40075016.686*Math.cos(point.latitude*RAD)/(256*2**z),heightDatum:'GSI orthometric; source epoch not certified'};
+   const h=cellOf(data,px,py);if(Number.isFinite(h))return nativeRow(point,h,layer,z,x,y);
   }
   return {height:null,reason};
  }
@@ -1304,7 +1324,7 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
  // covers all land; whole-sea tiles are absent).
  const NEAR_RISE_M=300,FAR_MIN_M=2000,FAR_Z=12,FAR_MARGIN_M=40;
  async function sampleFar(point,options){
-  const [px,py]=pixel(point,FAR_Z),x=Math.floor(px/256),y=Math.floor(py/256),data=await tile('dem',FAR_Z,x,y,options);
+  const [px,py]=pixel(point,FAR_Z),x=Math.floor(px/256),y=Math.floor(py/256),data=held('dem',FAR_Z,x,y)||await tile('dem',FAR_Z,x,y,options);
   if(data.missing)return data.reason==='missing-tile'?{height:0,layer:'sea',z:FAR_Z}:{height:null,reason:data.reason};
   const h=data.heights[(Math.floor(py)%256+256)%256*256+(Math.floor(px)%256+256)%256];
   return {height:Number.isFinite(h)?h:0,layer:Number.isFinite(h)?'dem':'sea',z:FAR_Z,resolutionM:40075016.686*Math.cos(point.latitude*RAD)/(256*2**FAR_Z)};
@@ -1329,10 +1349,15 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
    marks.sort((x,y)=>x-y);
    return marks;
   }
-  function segment(d){
-   const next=Math.min(maxM,d+100),from=geo.destination(observer.latitude,observer.longitude,azimuth,d/1000),to=next===maxM&&endpoint?endpoint:geo.destination(observer.latitude,observer.longitude,azimuth,next/1000);
+  const segments=new Map(),along=m=>geo.destination(observer.latitude,observer.longitude,azimuth,m/1000);let lastEnd=null;
+  // The walk and its look-ahead ask for the same pieces, and a piece starts where the one before it ended.
+  function segment(d){const saved=segments.get(d);if(saved)return saved;const made=makeSegment(d);segments.set(d,made);return made;}
+  function middleOf(piece,d,i){return piece.middles[i]??=along(((d+piece.marks[i-1]*(piece.next-d))+(d+piece.marks[i]*(piece.next-d)))/2);}
+  function makeSegment(d){
+   const next=Math.min(maxM,d+100),from=lastEnd?.d===d?lastEnd.point:geo.destination(observer.latitude,observer.longitude,azimuth,d/1000),to=next===maxM&&endpoint?endpoint:geo.destination(observer.latitude,observer.longitude,azimuth,next/1000);
    const far=d>=FAR_MIN_M&&height(d)-eye>NEAR_RISE_M;
-   return {next,far,marks:boundaries(from,to,far?FAR_Z:15),from,to};
+   lastEnd=next===maxM&&endpoint?null:{d:next,point:to};
+   return {next,far,marks:boundaries(from,to,far?FAR_Z:15),from,to,middles:[]};
   }
   function record(value,lo,hi,far){
    const middle=(lo+hi)/2;
@@ -1352,12 +1377,11 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
    scan=Math.max(d,scan);
    const [layer,z]=layers[0];
    while(scan<Math.min(maxM,d+AHEAD_M)&&prefetched.size<AHEAD_TILES){
-    const {next,far,marks}=segment(scan);
+    const piece=segment(scan),{next,far,marks}=piece;
     if(far)break;
     for(let i=1;i<marks.length&&prefetched.size<AHEAD_TILES;i++){
      if(marks[i]-marks[i-1]<1e-12)continue;
-     const lo=scan+marks[i-1]*(next-scan),hi=scan+marks[i]*(next-scan),middle=(lo+hi)/2;
-     const p=geo.destination(observer.latitude,observer.longitude,azimuth,middle/1000);
+     const p=middleOf(piece,scan,i);
      const [px,py]=pixel(p,z),x=Math.floor(px/256),y=Math.floor(py/256),key=[layer,z,x,y].join('/');
      if(cache.has(key)||done.has(key)||prefetched.has(key))continue;
      const controller=new AbortController(),data=fetchTile(key,layer,z,x,y,{signal:controller.signal});
@@ -1369,12 +1393,12 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
   try{
    while(d<maxM){
     current();
-    const {next,far,marks,from,to}=segment(d);let nativeMarks;
+    const piece=segment(d),{next,far,marks,from,to}=piece;segments.delete(d);let nativeMarks;
     if(!far)prefetchNative(d);
     for(let i=1;i<marks.length;i++){
      if(marks[i]-marks[i-1]<1e-12)continue;
-     const lo=d+marks[i-1]*(next-d),hi=d+marks[i]*(next-d),middle=(lo+hi)/2,p=geo.destination(observer.latitude,observer.longitude,azimuth,middle/1000);
-     let value=far?await sampleFar(p,options):await sample(p,options);
+     const lo=d+marks[i-1]*(next-d),hi=d+marks[i]*(next-d),p=middleOf(piece,d,i);
+     let value=far?await sampleFar(p,options):sampleNow(p)||await sample(p,options);
      current();
      if(value.reason==='terrain-budget')return {status:'unknown',checked,missing,partial:true,reason:value.reason,hit};
      const coarseMargin=far&&Number.isFinite(value.height)?minimum(lo,hi)-value.height:Infinity;
@@ -1387,7 +1411,7 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
        if(cuts[j]-cuts[j-1]<1e-12)continue;
        current();
        const low=d+cuts[j-1]*(next-d),high=d+cuts[j]*(next-d),at=geo.destination(observer.latitude,observer.longitude,azimuth,(low+high)/2000);
-       const fine=await sample(at,options);current();
+       const fine=sampleNow(at)||await sample(at,options);current();
        if(fine.reason==='terrain-budget')return {status:'unknown',checked,missing,partial:true,reason:fine.reason,hit};
        // A coarse/last-bank value cannot certify a missing fine cell. Stop further refinement
        // on this ray instead of repeatedly fetching the same failed resource; coarse hits still apply.
@@ -1417,8 +1441,9 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
  }
  // resetBudget(scale): a caller reading far more ground for one place (a surveyed observation room's rays) asks for
  // that many times the tiles; without a scale the budget is the one it was made with.
- return {sample,peek,at:async(p,o)=>(await sample(p,o)).height,trace,
-  resetBudget:(scale=1)=>{fetched=0;readKeys.clear();started=Date.now();limit=maxTiles*(scale>0?scale:1);},stats:()=>({tiles:done.size+cache.size,cachedTiles:done.size,pendingTiles:cache.size,cacheLimit,fetched}),clearFailures:()=>{fetched=0;}};
+ // allow(): room for one more place's reading, without taking anything from the places read at the same time.
+ return {sample,sampleNow,allow:()=>{limit+=maxTiles;started=Date.now();},peek,at:async(p,o)=>(await sample(p,o)).height,trace,
+  resetBudget:(scale=1)=>{fetched=0;readKeys.clear();last.clear();started=Date.now();limit=maxTiles*(scale>0?scale:1);},stats:()=>({tiles:done.size+cache.size,cachedTiles:done.size,pendingTiles:cache.size,cacheLimit,fetched}),clearFailures:()=>{fetched=0;}};
 }
 api.createLive=createLive;
 if(typeof module==='object'&&module.exports)module.exports={createLive};
@@ -1703,6 +1728,56 @@ function definiteAngularMiss(plan,observer,{align,bodies}={}){
   const angle=Math.atan(Math.hypot(...xy)*rad)/rad,gap=Math.max(0,angle-policy.radius);
   const below=angle>policy.radius&&xy[1]<0&&Math.abs(xy[1])>Math.abs(xy[0]);
   return below||gap>policy.tolerance+1e-10;
+ }catch{return false;}
+}
+// The whole path of a day (or a window) against the target's box, before anything is read about the place. true only
+// when no moment can come near enough: PATH_STEP pieces are taken as boxes of their two ends, widened by what the place
+// may still move (moveM towards the target, as much up) and by what refraction may still change.
+const PATH_STEP=150000,PATH_BLOCK=4;
+const refractionSlack=altitude=>altitude<3?1:altitude<10?.3:.1;
+function definitePathMiss(plan,observer,{align,bodies,moveM=0}={}){
+ const range=timeRange(plan);
+ if(!range||range.kind==='instant'||!(range.end>range.start)||plan.composition||plan.compositionInvalid||plan.strict||plan.profile==='summit-contact'||
+  plan.target?.rim||!windowValid(plan.timeWindow))return false;
+ const target=targetInput(plan.target),partId=plan.partId==='__whole'?null:plan.partId,eyeM=observer?.eyeM;
+ // The same floor the full solution stands on (opportunities).
+ const elevation=[observer?.standingElevationM,observer?.surfaceElevationM,observer?.elevation].find(Number.isFinite);
+ if(!target||!align||!bodies||![observer?.latitude,observer?.longitude,elevation,eyeM].every(Number.isFinite))return false;
+ try{
+  if(bodies.definition&&!bodies.definition(plan.body))return false;
+  const at0={...observer,elevation},g=align.geometryFrom(at0,target,{partId,eyeM}),eye={...observer,elevation:elevation+eyeM};
+  if(!g||![g.azimuth,g.angle,g.distanceKm].every(Number.isFinite)||g.distanceKm*1000<Math.max(1000,moveM*5))return false;
+  const box=partId?{minX:0,minY:0,maxX:0,maxY:0}:align.outlineScreenBounds?.(at0,target,g,{eyeM});
+  if(!box||![box.minX,box.minY,box.maxX,box.maxY].every(Number.isFinite)||
+   box.minX>0||box.minY>0||box.maxX<0||box.maxY<0)return false;
+  // Nearer: the box grows about its anchor and the anchor rises. Higher: the anchor sinks.
+  const metres=g.distanceKm*1000-moveM,grow=moveM/metres,lift=Math.abs(g.angle)*grow+.05,sink=lift+Math.atan(moveM/metres)/rad;
+  // The place moves towards the target's own position: a part that stands beside it also turns sideways.
+  const beside=Math.max(0,...(target.parts||[]).filter(p=>Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)).map(p=>
+   Math.hypot(p.latitude-target.latitude,(p.longitude-target.longitude)*Math.cos(target.latitude*rad))*111320));
+  const turn=Math.atan(beside*moveM/(metres*(metres+moveM)))/rad*1.1+.05;
+  const minX=box.minX*(1+grow)-turn,maxX=box.maxX*(1+grow)+turn,minY=box.minY*(1+grow)-sink,maxY=box.maxY*(1+grow)+lift;
+  const project=align.viewProjector(g.azimuth,g.angle),count=Math.ceil((range.end-range.start)/PATH_STEP),rows=new Map();
+  const at=i=>{
+   if(rows.has(i))return rows.get(i);
+   const st=directionAt(bodies,plan.body,Math.min(range.end,range.start+i*PATH_STEP),eye),{radius,tolerance}=nearPolicy(plan,bodies,st);
+   if(![st.azimuth,st.apparentAltitude,radius,tolerance].every(Number.isFinite))throw Error('path-unknown');
+   const row={turn:Math.abs(AstroNotes.Geo.angleDiff(st.azimuth,g.azimuth)),altitude:st.apparentAltitude,near:radius+tolerance,xy:project(st.azimuth,st.apparentAltitude)};
+   rows.set(i,row);return row;
+  };
+  for(let i=0;i<count;i+=PATH_BLOCK){
+   const end=Math.min(count,i+PATH_BLOCK),from=at(i),to=at(end);
+   // Far to the side at both ends. A body high in the sky turns too fast for this shortcut.
+   if(from.turn>30&&to.turn>30&&Math.max(from.altitude,to.altitude)<65)continue;
+   for(let j=i;j<end;j++){
+    const a=at(j),b=at(j+1);if(!a.xy&&!b.xy)continue;if(!a.xy||!b.xy)return false;
+    const slack=refractionSlack(Math.min(a.altitude,b.altitude));
+    const dx=Math.max(0,minX-Math.max(a.xy[0],b.xy[0]),Math.min(a.xy[0],b.xy[0])-maxX);
+    const dy=Math.max(0,minY-Math.max(a.xy[1],b.xy[1])-slack,Math.min(a.xy[1],b.xy[1])-maxY-slack);
+    if(Math.atan(Math.hypot(dx,dy)*rad)/rad<=Math.max(a.near,b.near)+.05)return false;
+   }
+  }
+  return true;
  }catch{return false;}
 }
 // One point evaluation asks this thousands of times against the same projected outline (2026-11-11: about half the
@@ -2339,7 +2414,7 @@ async function inverseSeeds(plan,{bodies,isCurrent=()=>true,yieldTask=typeof Ast
  seeds.sort((a,b)=>a.priority-b.priority||a.at-b.at||a.distanceM-b.distanceM);
  return {seeds,partial:true,reason:exhausted?'seed-budget-exhausted':unknown?'some-ephemeris-unknown':'approximate-terrain-hypotheses'};
 }
-return {valid,windowValid,limb,anchorAt,geometry,roadAt,riseSet,inWindow,windowEvents,screenAnchor,make,timeRange,opportunities,localGuides,inverseSeeds,closestPoint,definiteAngularMiss,createRidgeContext,surfaceDomainKey};
+return {valid,windowValid,limb,anchorAt,geometry,roadAt,riseSet,inWindow,windowEvents,screenAnchor,make,timeRange,opportunities,localGuides,inverseSeeds,closestPoint,definiteAngularMiss,definitePathMiss,createRidgeContext,surfaceDomainKey};
 });
 
 /* Terrain/building MODEL LOS. Missing model range or standing height never becomes model-visible. */
@@ -2636,11 +2711,16 @@ const pixelBox=(x,y)=>({west:x/N*360-180,east:(x+1)/N*360-180,north:Math.atan(Ma
 async function terrainPatch(terrain,patch,options){
  const a=pixel({longitude:patch.west,latitude:patch.north}),b=pixel({longitude:patch.east,latitude:patch.south});
  const x0=Math.floor(a[0]),y0=Math.floor(a[1]),x1=Math.floor(b[0]),y1=Math.floor(b[1]),width=x1-x0+1,values=new Float64Array(width*(y1-y0+1)).fill(NaN);
- let top=-Infinity,cells=0;
+ let top=-Infinity,cells=0,late=null;
+ const inWedge=(i,x,y)=>{if(!late?.has(i))return true;late.delete(i);if((patch.lowAt?.(pixelBox(x,y))??patch.lowM)!==Infinity)return true;values[i]=NaN;return false;};
  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-  options.check();const low=patch.lowAt?.(pixelBox(x,y))??patch.lowM;
+  options.check();const p=point(x,y),now=terrain.sampleNow?.(p);
+  // Ground no higher than what is already counted, and under the lowest the line comes here, changes nothing below.
+  // Whether the wedge touches this cell is only asked when it could matter (groundMax asks for the rest).
+  if(now&&now.height<=top&&patch.lowM>now.height+.25){values[(y-y0)*width+x-x0]=now.height;(late??=new Set()).add((y-y0)*width+x-x0);continue;}
+  const low=patch.lowAt?.(pixelBox(x,y))??patch.lowM;
   if(low===Infinity)continue;
-  const p=point(x,y),s=await terrain.sample(p,options);options.check();
+  const s=now||await terrain.sample(p,options);options.check();
   if(!Number.isFinite(s?.height))return {status:'unknown',reason:s?.reason||'terrain-unavailable'};
   top=Math.max(top,s.height);values[(y-y0)*width+x-x0]=s.height;cells++;
   if(low<=s.height+.25)return {status:low<s.height-.25?'blocked':'unknown',reason:'upper-terrain',topM:s.height,rayM:low,cells};
@@ -2649,7 +2729,7 @@ async function terrainPatch(terrain,patch,options){
   const bound=intersection(box,patch);if(bound.west>bound.east||bound.south>bound.north)return null;
   const a=pixel({longitude:bound.west,latitude:bound.north}),b=pixel({longitude:bound.east,latitude:bound.south});let high=-Infinity;
   for(let y=Math.max(y0,Math.floor(a[1]));y<=Math.min(y1,Math.floor(b[1]));y++)for(let x=Math.max(x0,Math.floor(a[0]));x<=Math.min(x1,Math.floor(b[0]));x++){
-   const value=values[(y-y0)*width+x-x0];if(Number.isFinite(value))high=Math.max(high,value);
+   const i=(y-y0)*width+x-x0,value=values[i];if(value>high&&inWedge(i,x,y))high=value;
   }
   return Number.isFinite(high)?high:null;
  };
@@ -3286,11 +3366,16 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
     catch(e){coverage.failedRegions.push({...tile,reason:String(e.message||e)});}
     onProgress({phase:'places',fetched:coverage.fetchedRegions.length,failed:coverage.failedRegions.length,points:0});
    }
+   // The rest of a page can only be cut from the same complete set of tiles. Out of time with nothing failed: ask for the
+   // same page again (the tiles read are kept, and `read` shows the progress). With a failure, which waits for its own
+   // retry: the other tiles from their first point; those already queued are skipped by the search.
+   const pageUnread=!!batchTiles&&hasPending,pageFailed=!!batchTiles&&!retryFailed&&coverage.failedRegions.length>0;
+   const pageLeft=pageFailed?batchTiles.filter(t=>!coverage.failedRegions.some(r=>r.id===t.id)):[];
    const attemptedIds=new Set([...coverage.fetchedRegions,...coverage.failedRegions].map(r=>r.id));for(const tile of retryTiles)if(!attemptedIds.has(tile.id))deferredRetries.push(tile);
    coverage.evaluatedRegionIds=coverage.fetchedRegions.map(r=>r.id);coverage.nextCursor=batchTiles?cursor.afterCursor||null:hasPending||retryFailed&&coverage.failedRegions.length?{offset:nextOffset,retryTiles:retryFailed?[...deferredRetries,...coverage.failedRegions]:[]}:null;
    coverage.osmComplete=requested.length>0&&!hasPending&&!coverage.failedRegions.length&&offset===0&&current()&&!timedOut;
    const selectionRegions=[];for(const r of requested)for(const tile of coverage.fetchedRegions){const b=[Math.max(r.bbox[0],tile.bbox[0]),Math.max(r.bbox[1],tile.bbox[1]),Math.min(r.bbox[2],tile.bbox[2]),Math.min(r.bbox[3],tile.bbox[3])];if(b[0]<b[2]&&b[1]<b[3])selectionRegions.push({...r,bbox:b});}
-   const features=[...merged.values()],sampled=batchTiles&&coverage.failedRegions.length
+   const features=[...merged.values()],sampled=batchTiles&&(pageUnread||coverage.failedRegions.length)
     // A point offset is only valid for the same complete set of tiles.
     ?{rows:[],limited:true,omittedPoints:0,unknownGeometry:[]}
     :sampleFeatures(features,selectionRegions,{spacingM,maxPoints:Math.max(1,pointBudget),skipPoints:pointOffset,pointKinds:wanted});
@@ -3298,6 +3383,8 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
    // Both the generation and page budgets count only eligible place kinds.
    const limited=sampled.limited;
    if(limited&&points.length)coverage.nextCursor={offset,pointOffset:pointOffset+points.length,batchTiles:coverage.fetchedRegions.map(r=>({id:r.id,bbox:r.bbox,regionId:r.regionId})),afterCursor:coverage.nextCursor};
+   else if(pageLeft.length)coverage.nextCursor={offset,batchTiles:pageLeft,afterCursor:cursor.afterCursor||null};
+   else if(pageUnread&&!pageFailed)coverage.nextCursor={...cursor,read:coverage.fetchedRegions.length};
    else if(batchTiles&&retryFailed&&coverage.failedRegions.length)coverage.nextCursor={...cursor};
    if(coverage.nextCursor)coverage.nextCursor={...coverage.nextCursor,pointKindsKey};
    coverage.samplingComplete=!limited;coverage.omittedPoints=sampled.omittedPoints;coverage.incompleteGeometry=sampled.unknownGeometry;
@@ -3504,6 +3591,8 @@ function memoOutlines(align){
  };
  return Object.assign(Object.create(align),{towerOutline,__memoOutlines:true});
 }
+// A place is moved up the bank in front of it by three steps of 60 m at most.
+const UP_BANK_M=180;
 function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=null,trees=null,staticTerrain=null,sidewalks=null,angularPrefilter=false,yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const align=memoOutlines(rawAlign);
  const visibilityCache=new Map(),targetLines=new Map();
@@ -3741,6 +3830,11 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
    if(options.isCurrent?.()===false||options.signal?.aborted)throw Error('candidate-cancelled');
    if(Composition.definiteAngularMiss(plan,obs,{align,bodies}))return {status:'no-overlap',recommend:false,reason:'angular-prefilter'};
   }
+  // Most places of a day's search never have the body near the target: say so before reading buildings, trees and ground.
+  if(angularPrefilter&&Composition.definitePathMiss?.(plan,obs,{align,bodies,moveM:fixedStanding?0:UP_BANK_M}))
+   return {status:'no-overlap',recommend:false,reason:'angular-prefilter',partial:true};
+  // The crowns around the place are read last and from the slowest source: start them while buildings and ground are read.
+  if(angularPrefilter&&!surveyedFor(point,plan.target))trees?.warm?.([obs],()=>options.isCurrent?.()!==false&&!options.signal?.aborted);
   // Resolve a matching time and frame before the upper-width data reads. Every
   // surviving solution, including a surveyed observer, is checked below.
   const missingHeights=b=>['building-height-unknown','height-data-unavailable','footprints-unavailable','footprint-ground-unknown'].includes(b?.reason);
@@ -3767,6 +3861,8 @@ function createGeneric({align:rawAlign,bodies,geo,terrain,index=null,heights=nul
     if(pre.status!=='clear')return lineUnverified(pre);
     const land=await terrainRay(obs,line,options);
     if(!land.hit){
+     // The place no longer moves: ask again without that allowance, before the trees and the hour-by-hour solution.
+     if(angularPrefilter&&Composition.definitePathMiss?.(plan,obs,{align,bodies}))return {status:'no-overlap',recommend:false,reason:'angular-prefilter',partial:true};
      const built=await skylineOf(obs,line,options),partsGone={status:'model-blocked',recommend:false,reason:'target-parts-hidden',partial:true};
      if(partsHidden(plan.target,hiddenTop(land.skyline,built)))return partsGone;
      const tr=await treesOf(obs,line,options);
@@ -3946,6 +4042,7 @@ function regionsFor(seeds){
  return [...map.values()].sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
 }
 const placeKindsFor=plan=>new Set(['viewpoint','plaza','park','riverbank',...(plan.includeRoads===true?['sidewalk','road']:[])]);
+const SAME_PLACE_AHEAD=4;
 function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCandidate=()=>true,maxPointsPerBatch=40,maxDeferredPoints=384,
  reachM=()=>Infinity,lookAhead=1,enoughPoints=0,inverseOptions={},now=()=>Date.now(),yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const sessions=new Map();
@@ -4086,6 +4183,8 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     const order=['viewpoint','plaza','park','riverbank','sidewalk'];session.queue.sort((a,b)=>order.indexOf(a.placeKind)-order.indexOf(b.placeKind));
     session.data=data;
    }
+   // 待ち行列が満杯の回は、次の地点データを読まずに1回分を片付ける。1地点空くたびに読みに行くと、先に始めた計算を毎回捨てる。
+   const full=!room();
    session.started=true;let count=0;
    let publishFirst=onFirstResult&&!session.rows.length;
    // 2026-12-27: 1地点ずつ通信を待つと、検索の時間の半分が待ちになる。この回で次に調べる地点を先に始めておく。
@@ -4093,17 +4192,22 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
    const evaluateAt=(point,data,alive)=>root.AstroNotesTrialOverlap?.evaluate?.(plan,p=>evaluate({...p,requestKey:key},point,data,{isCurrent:alive,signal,deadline}))??evaluate({...plan,requestKey:key},point,data,{isCurrent:alive,signal,deadline});
    const alive=()=>batchOpen&&wanted();
    const startAhead=point=>{
-    const upcoming=session.queue.filter(p=>p!==point&&!p.surveyedTargets&&!deferred(p)&&!ahead.has(p));
+    const lower=deprioritizePoints();
+    const upcoming=session.queue.filter(p=>p!==point&&!lower(p)&&!deferred(p)&&!ahead.has(p));
     // 選ぶ順（まだ見ていない面が先）を、先読みする分だけ先に当てはめる。外れても、始めた計算は後でそのまま使う。
     const domains=new Set([session.pointDomains.get(point),...[...ahead.keys()].map(p=>session.pointDomains.get(p))]);
     const next=()=>{let i=diverse?upcoming.findIndex(p=>{const d=session.pointDomains.get(p);return d==null||!session.visitedDomains.has(d)&&!domains.has(d);}):0;
      // 見ていない面が無ければ、この回は次の地点データを読みに行く。同じ面の残りを先に始めても捨てることになる。
-     if(i<0&&diverse&&session.cursor!==null)return null;
+     if(i<0&&diverse&&session.cursor!==null&&!full)return null;
      return upcoming.splice(Math.max(0,i),1)[0];};
+    // 同じ公園・道ばかり先に始めると、候補が足りたと分かる前に残りまで計算してしまう。
+    const started=new Map(),place=p=>p.placeId||null;
+    for(const p of [point,...ahead.keys()])if(place(p))started.set(place(p),(started.get(place(p))||0)+1);
     const left=Math.min(maxPointsPerBatch,pointLimit)-count-1;
     while(ahead.size<Math.min(lookAhead-1,left)&&upcoming.length){
      const p=next();if(!p)break;
      if(session.mapContext&&prefilter.point(plan,p,session.mapContext)===false||diverse&&enoughNearby(session.rows,p,enoughPoints))continue;
+     if(enoughPoints>0&&place(p)){const n=started.get(place(p))||0;if(n>=SAME_PLACE_AHEAD)continue;started.set(place(p),n+1);}
      domains.add(session.pointDomains.get(p));
      const job=Promise.resolve().then(()=>evaluateAt(p,session.pointData.get(p)||session.data,alive));job.catch(()=>{});ahead.set(p,job);
     }
@@ -4116,7 +4220,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     if(diverse&&!(count===0&&retryWork?.kind==='point'&&session.queue[0]===retryWork.point)){
      const lower=deprioritizePoints();
      let index=session.queue.findIndex(p=>!lower(p)&&!deferred(p)&&!visited(p));
-     if(index<0&&session.cursor!==null&&room())break;
+     if(index<0&&session.cursor!==null&&!full&&room())break;
      if(index<0)index=session.queue.findIndex(p=>!lower(p)&&!deferred(p));
      if(index<0)index=session.queue.findIndex(p=>!lower(p));
      if(index<0)index=session.queue.findIndex(p=>!deferred(p));
@@ -4132,8 +4236,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     pendingPoint=point;
     const started=ahead.get(point);ahead.delete(point);
     const job=started||evaluateAt(point,data,alive);
-    // 調査済みの地点は地形の読取枠を1か所で使い切るので、並べて始めない。
-    if(lookAhead>1&&!point.surveyedTargets){Promise.resolve(job).catch(()=>{});startAhead(point);}
+    if(lookAhead>1){Promise.resolve(job).catch(()=>{});startAhead(point);}
     const tested=await wait(job);
     if(!wanted())return {cancelled:true};
     // Only this explicit, non-cached transport failure is retryable. A missing
@@ -4218,7 +4321,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     const next=await search(plan,{...options,signal:own.signal,deadline,more,retryFailed:false,retryWork,retainFailures:true,onRows:publish,prioritizeKnown:true,diverse:true,mapBudgetMs,
      deferTimedOut:()=>external()&&(own.signal.aborted||now()>=deadline),
      pointLimit:Math.min(maxPointsPerBatch,maxEvaluations-checked),shouldPause:()=>places>=goal||(sessions.get(key)?.counts.checked||0)-initialChecked>=maxEvaluations,
-     providerOptions:{maxTiles:2,maxPoints:48}});
+     providerOptions:{maxTiles:12,maxPoints:320}});
     if(!external())return {cancelled:true};
     if(next.cancelled){if(next.reason==='busy'||next.reason==='stale-owner')return next;break;}
     if(retryWork){const retained=sessions.get(key)?.retryWork.get(retryWork.id);if(!retained||retained.attempts!==retryWork.attempts)retries.delete(retryWork.id);}
@@ -5723,7 +5826,7 @@ let evaluationBudgetStarted=false,advicePromise=null;
 // 調査済みの地点を判定する前に1回だけ待つ。読めなければ「要確認」のまま続ける。
 const facilityClosedAt=row=>globalThis.AstroNotesCandidateRecommend.facilityOf(row,availableLabels||{}).opening?.state==='closed';
 const adviceOnce=()=>advicePromise||=loadAdvice().finally(()=>{advicePromise=null;});
-const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,reachM:AstroNotesCandidateModel.towerQuality.reachM,lookAhead:16,enoughPoints:6,acceptCandidate:(plan,row)=>{
+const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,reachM:AstroNotesCandidateModel.towerQuality.reachM,lookAhead:16,enoughPoints:6,maxPointsPerBatch:160,acceptCandidate:(plan,row)=>{
  // その時刻に入れない施設は、見つけた数に入れない（先に見つかった10か所の枠を使わせない）。
  if(facilityClosedAt(row))return 'facilityClosed';
  if(!plan.pointNight)return true;const o=row.assumedObserver||row.place;if(!o)return false;
@@ -5734,9 +5837,9 @@ if(!evaluationBudgetStarted){live.resetBudget();footprintGround.resetBudget();tr
 evaluationBudgetStarted=true;}
 // A surveyed place lies off the day's line and reads ground no other place of the batch reads (an observation room's rays
 // run far over the land): the 96 tiles of a batch ran out on the surveyed places and left them and the places after them
-// unconfirmed (2026-11-15). Each gets a tile budget to itself, four times a batch's (渋谷スカイ, 229 m up and 11 km from
-// 東京スカイツリー, did not fit in one), and leaves a fresh one behind.
-if(point.surveyedTargets){live.resetBudget();try{return await model.evaluate(p,point,data,options);}finally{live.resetBudget();}}
+// unconfirmed (2026-11-15). Each adds a batch's worth before and after it. It only adds: places are read at the same time,
+// and a fresh budget would forget what the others have used (2026-12-27).
+if(point.surveyedTargets){live.allow();try{return await model.evaluate(p,point,data,options);}finally{if(options.isCurrent())live.allow();}}
 return model.evaluate(p,point,data,options);}});
 const stop=()=>{if(autoSearchTimer!==null)clearTimeout(autoSearchTimer);autoSearchTimer=null;if(watch!==null)clearInterval(watch);watch=null;controller?.abort();controller=null;};
 // The refraction settings only: weather the view loads later for a chosen place (気象予報) must not discard the places

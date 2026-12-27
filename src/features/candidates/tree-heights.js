@@ -80,7 +80,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
   const b=await block(info,col>>9,row>>9);return b[(row&511)*512+(col&511)];
  }
  // Start reading the map under these places together. A walk reads its blocks one after another, and each waits for the one before.
- function warm(places){for(const p of places)canopy(p.latitude,p.longitude).catch(()=>{});}
+ function warm(places,isCurrent=()=>true){for(const p of places){const t=tileOf(p.latitude,p.longitude);head(quadkey(t.x,t.y)).then(()=>isCurrent()?canopy(p.latitude,p.longitude):0).catch(()=>{});}}
  // One walk gives the line's verdict and how high up the target the crowns hide it. The ray is the parabola the building
  // grid uses (eye + b d + d^2 / (2 R k)); crowns stand on the DEM ground. `footM` bounds the walk for the hidden part.
  async function sight(observer,ray,{isCurrent=()=>true,sampleGround=groundAt}={}){

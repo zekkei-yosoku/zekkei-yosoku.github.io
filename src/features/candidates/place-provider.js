@@ -464,11 +464,16 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
     catch(e){coverage.failedRegions.push({...tile,reason:String(e.message||e)});}
     onProgress({phase:'places',fetched:coverage.fetchedRegions.length,failed:coverage.failedRegions.length,points:0});
    }
+   // The rest of a page can only be cut from the same complete set of tiles. Out of time with nothing failed: ask for the
+   // same page again (the tiles read are kept, and `read` shows the progress). With a failure, which waits for its own
+   // retry: the other tiles from their first point; those already queued are skipped by the search.
+   const pageUnread=!!batchTiles&&hasPending,pageFailed=!!batchTiles&&!retryFailed&&coverage.failedRegions.length>0;
+   const pageLeft=pageFailed?batchTiles.filter(t=>!coverage.failedRegions.some(r=>r.id===t.id)):[];
    const attemptedIds=new Set([...coverage.fetchedRegions,...coverage.failedRegions].map(r=>r.id));for(const tile of retryTiles)if(!attemptedIds.has(tile.id))deferredRetries.push(tile);
    coverage.evaluatedRegionIds=coverage.fetchedRegions.map(r=>r.id);coverage.nextCursor=batchTiles?cursor.afterCursor||null:hasPending||retryFailed&&coverage.failedRegions.length?{offset:nextOffset,retryTiles:retryFailed?[...deferredRetries,...coverage.failedRegions]:[]}:null;
    coverage.osmComplete=requested.length>0&&!hasPending&&!coverage.failedRegions.length&&offset===0&&current()&&!timedOut;
    const selectionRegions=[];for(const r of requested)for(const tile of coverage.fetchedRegions){const b=[Math.max(r.bbox[0],tile.bbox[0]),Math.max(r.bbox[1],tile.bbox[1]),Math.min(r.bbox[2],tile.bbox[2]),Math.min(r.bbox[3],tile.bbox[3])];if(b[0]<b[2]&&b[1]<b[3])selectionRegions.push({...r,bbox:b});}
-   const features=[...merged.values()],sampled=batchTiles&&coverage.failedRegions.length
+   const features=[...merged.values()],sampled=batchTiles&&(pageUnread||coverage.failedRegions.length)
     // A point offset is only valid for the same complete set of tiles.
     ?{rows:[],limited:true,omittedPoints:0,unknownGeometry:[]}
     :sampleFeatures(features,selectionRegions,{spacingM,maxPoints:Math.max(1,pointBudget),skipPoints:pointOffset,pointKinds:wanted});
@@ -476,6 +481,8 @@ function createPlaceProvider({terrain,fetchImpl=globalThis.fetch,loadViewpoints,
    // Both the generation and page budgets count only eligible place kinds.
    const limited=sampled.limited;
    if(limited&&points.length)coverage.nextCursor={offset,pointOffset:pointOffset+points.length,batchTiles:coverage.fetchedRegions.map(r=>({id:r.id,bbox:r.bbox,regionId:r.regionId})),afterCursor:coverage.nextCursor};
+   else if(pageLeft.length)coverage.nextCursor={offset,batchTiles:pageLeft,afterCursor:cursor.afterCursor||null};
+   else if(pageUnread&&!pageFailed)coverage.nextCursor={...cursor,read:coverage.fetchedRegions.length};
    else if(batchTiles&&retryFailed&&coverage.failedRegions.length)coverage.nextCursor={...cursor};
    if(coverage.nextCursor)coverage.nextCursor={...coverage.nextCursor,pointKindsKey};
    coverage.samplingComplete=!limited;coverage.omittedPoints=sampled.omittedPoints;coverage.incompleteGeometry=sampled.unknownGeometry;

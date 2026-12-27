@@ -172,6 +172,56 @@ function definiteAngularMiss(plan,observer,{align,bodies}={}){
   return below||gap>policy.tolerance+1e-10;
  }catch{return false;}
 }
+// The whole path of a day (or a window) against the target's box, before anything is read about the place. true only
+// when no moment can come near enough: PATH_STEP pieces are taken as boxes of their two ends, widened by what the place
+// may still move (moveM towards the target, as much up) and by what refraction may still change.
+const PATH_STEP=150000,PATH_BLOCK=4;
+const refractionSlack=altitude=>altitude<3?1:altitude<10?.3:.1;
+function definitePathMiss(plan,observer,{align,bodies,moveM=0}={}){
+ const range=timeRange(plan);
+ if(!range||range.kind==='instant'||!(range.end>range.start)||plan.composition||plan.compositionInvalid||plan.strict||plan.profile==='summit-contact'||
+  plan.target?.rim||!windowValid(plan.timeWindow))return false;
+ const target=targetInput(plan.target),partId=plan.partId==='__whole'?null:plan.partId,eyeM=observer?.eyeM;
+ // The same floor the full solution stands on (opportunities).
+ const elevation=[observer?.standingElevationM,observer?.surfaceElevationM,observer?.elevation].find(Number.isFinite);
+ if(!target||!align||!bodies||![observer?.latitude,observer?.longitude,elevation,eyeM].every(Number.isFinite))return false;
+ try{
+  if(bodies.definition&&!bodies.definition(plan.body))return false;
+  const at0={...observer,elevation},g=align.geometryFrom(at0,target,{partId,eyeM}),eye={...observer,elevation:elevation+eyeM};
+  if(!g||![g.azimuth,g.angle,g.distanceKm].every(Number.isFinite)||g.distanceKm*1000<Math.max(1000,moveM*5))return false;
+  const box=partId?{minX:0,minY:0,maxX:0,maxY:0}:align.outlineScreenBounds?.(at0,target,g,{eyeM});
+  if(!box||![box.minX,box.minY,box.maxX,box.maxY].every(Number.isFinite)||
+   box.minX>0||box.minY>0||box.maxX<0||box.maxY<0)return false;
+  // Nearer: the box grows about its anchor and the anchor rises. Higher: the anchor sinks.
+  const metres=g.distanceKm*1000-moveM,grow=moveM/metres,lift=Math.abs(g.angle)*grow+.05,sink=lift+Math.atan(moveM/metres)/rad;
+  // The place moves towards the target's own position: a part that stands beside it also turns sideways.
+  const beside=Math.max(0,...(target.parts||[]).filter(p=>Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)).map(p=>
+   Math.hypot(p.latitude-target.latitude,(p.longitude-target.longitude)*Math.cos(target.latitude*rad))*111320));
+  const turn=Math.atan(beside*moveM/(metres*(metres+moveM)))/rad*1.1+.05;
+  const minX=box.minX*(1+grow)-turn,maxX=box.maxX*(1+grow)+turn,minY=box.minY*(1+grow)-sink,maxY=box.maxY*(1+grow)+lift;
+  const project=align.viewProjector(g.azimuth,g.angle),count=Math.ceil((range.end-range.start)/PATH_STEP),rows=new Map();
+  const at=i=>{
+   if(rows.has(i))return rows.get(i);
+   const st=directionAt(bodies,plan.body,Math.min(range.end,range.start+i*PATH_STEP),eye),{radius,tolerance}=nearPolicy(plan,bodies,st);
+   if(![st.azimuth,st.apparentAltitude,radius,tolerance].every(Number.isFinite))throw Error('path-unknown');
+   const row={turn:Math.abs(AstroNotes.Geo.angleDiff(st.azimuth,g.azimuth)),altitude:st.apparentAltitude,near:radius+tolerance,xy:project(st.azimuth,st.apparentAltitude)};
+   rows.set(i,row);return row;
+  };
+  for(let i=0;i<count;i+=PATH_BLOCK){
+   const end=Math.min(count,i+PATH_BLOCK),from=at(i),to=at(end);
+   // Far to the side at both ends. A body high in the sky turns too fast for this shortcut.
+   if(from.turn>30&&to.turn>30&&Math.max(from.altitude,to.altitude)<65)continue;
+   for(let j=i;j<end;j++){
+    const a=at(j),b=at(j+1);if(!a.xy&&!b.xy)continue;if(!a.xy||!b.xy)return false;
+    const slack=refractionSlack(Math.min(a.altitude,b.altitude));
+    const dx=Math.max(0,minX-Math.max(a.xy[0],b.xy[0]),Math.min(a.xy[0],b.xy[0])-maxX);
+    const dy=Math.max(0,minY-Math.max(a.xy[1],b.xy[1])-slack,Math.min(a.xy[1],b.xy[1])-maxY-slack);
+    if(Math.atan(Math.hypot(dx,dy)*rad)/rad<=Math.max(a.near,b.near)+.05)return false;
+   }
+  }
+  return true;
+ }catch{return false;}
+}
 // One point evaluation asks this thousands of times against the same projected outline (2026-11-11: about half the
 // search time on a phone). The rings are flattened with their boxes once; a ring whose box is no nearer than the
 // best edge so far cannot hold a nearer edge, so the answer is the same as checking every edge.
@@ -806,5 +856,5 @@ async function inverseSeeds(plan,{bodies,isCurrent=()=>true,yieldTask=typeof Ast
  seeds.sort((a,b)=>a.priority-b.priority||a.at-b.at||a.distanceM-b.distanceM);
  return {seeds,partial:true,reason:exhausted?'seed-budget-exhausted':unknown?'some-ephemeris-unknown':'approximate-terrain-hypotheses'};
 }
-return {valid,windowValid,limb,anchorAt,geometry,roadAt,riseSet,inWindow,windowEvents,screenAnchor,make,timeRange,opportunities,localGuides,inverseSeeds,closestPoint,definiteAngularMiss,createRidgeContext,surfaceDomainKey};
+return {valid,windowValid,limb,anchorAt,geometry,roadAt,riseSet,inWindow,windowEvents,screenAnchor,make,timeRange,opportunities,localGuides,inverseSeeds,closestPoint,definiteAngularMiss,definitePathMiss,createRidgeContext,surfaceDomainKey};
 });
