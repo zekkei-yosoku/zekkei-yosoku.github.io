@@ -367,6 +367,14 @@ test('近隣移動は同じ岸の接続した歩道だけ。橋と水面を横�
  const a=data.points.find(p=>p.sourceId==='osm/way/803'),b=data.points.find(p=>p.sourceId==='osm/way/804');
  assert.equal(a.sourceEvidence.riverBank.river,'甲川');assert.notEqual(a.sourceEvidence.riverBank.side,b.sourceEvidence.riverBank.side);
 });
+test('川沿いの歩道と公園は、どちらの岸かと水面の幅を持つ',async()=>{
+ const river=way(811,{waterway:'river',name:'乙川'},[[139.0022,35],[139.0022,35.005]]),water=way(812,{natural:'water',water:'river'},ring(139.0015,35,139.0029,35.005));
+ const west=line(813,{},35.001,35.004,139.0013),park=way(814,{leisure:'park',name:'川辺の公園'},ring(139.00295,35.001,139.0034,35.004)),path=line(815,{},35.0012,35.0038,139.0031);
+ const {points}=await provider([river,water,west,park,path]).load({}, {regions:[region]});
+ const a=points.find(p=>p.sourceId==='osm/way/813').sourceEvidence,b=points.find(p=>p.placeKind==='park');
+ assert(Math.abs(a.riverBank.widthM-127)<=20,String(a.riverBank.widthM));assert.equal(b.name,'川辺の公園');assert.equal(b.sourceEvidence.riverName,undefined);
+ assert.equal(b.sourceEvidence.riverBank.side,-a.riverBank.side);
+});
 test('公園移動は境界・穴・立入禁止を守り、移動できる点を園路へ寄せる',async()=>{
  const park=way(901,{leisure:'park',name:'同じ公園'},ring(139.001,35.001,139.004,35.004)),path=line(902,{},35,35.005,139.002);
  const closedArea=way(903,{leisure:'garden',access:'no'},ring(139.0018,35.003,139.0022,35.0035));

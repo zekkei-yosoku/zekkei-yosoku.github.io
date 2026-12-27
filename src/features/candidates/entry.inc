@@ -30,6 +30,7 @@ function decompressCandidateBytes(bytes, format = 'gzip') {
 @@include:src/features/candidates/generic-search.js@@
 @@include:src/features/candidates/composition-ui.js@@
 @@include:src/features/candidates/place-labels.js@@
+@@include:src/features/candidates/recommend.js@@
 @@include:src/features/candidates/candidate-picker.js@@
 @@include:src/features/candidates/ui.js@@
 @@include:src/features/candidates/overlap-scope.js@@

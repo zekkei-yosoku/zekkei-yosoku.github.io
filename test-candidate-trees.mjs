@@ -44,6 +44,14 @@ test('upper tower patches include endpoint and near crowns, with complete width 
  await assert.rejects(near.upperPatch(patch,{groundMaxM:5,isCurrent:()=>false}),/candidate-cancelled/);
 });
 
+test('塔の上部の帯でも、立つ所から30m未満の木は不合格にせず知らせ、30m以遠の木は遮るものとして残す',async()=>{
+ const patch={west:observer.longitude-.00015,east:observer.longitude+.00015,south:observer.latitude,north:observer.latitude+60/110540,lowM:10,
+  farthest:box=>(box.north-observer.latitude)*110540};
+ const at=(from,to)=>world(put=>{for(let n=from;n<to;n+=2)put(n,5,25);}).trees.upperPatch(patch,{groundMaxM:5});
+ const near=await at(6,20);assert.equal(near.status,'clear');assert.equal(near.nearTrees,true);
+ assert.equal((await at(28,32)).status,'blocked','a crown reaching past 30 m is still an obstacle');assert.equal((await at(40,50)).status,'blocked');assert.equal((await at(6,50)).status,'blocked');
+ const none=await world(()=>{}).trees.upperPatch(patch,{groundMaxM:5});assert.equal(none.status,'clear');assert(!('nearTrees' in none));
+});
 test('upper patches cross quadkey boundaries without treating their shared edges as missing columns',async()=>{
  const tx=900,ty=400,span=2*Math.PI*RM/1024,origin=Math.PI*RM,files=new Map();
  for(const x of [tx,tx+1])for(const y of [ty,ty+1]){

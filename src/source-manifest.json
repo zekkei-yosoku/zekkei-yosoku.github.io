@@ -370,6 +370,7 @@
         "src/features/candidates/generic-search.js",
         "src/features/candidates/composition-ui.js",
         "src/features/candidates/place-labels.js",
+        "src/features/candidates/recommend.js",
         "src/features/candidates/candidate-picker.js",
         "src/features/candidates/ui.js",
         "src/features/candidates/overlap-scope.js",
@@ -378,6 +379,8 @@
       "dataFiles": {
         "candidate-viewpoints.json": "data/aim-viewpoints.json",
         "candidate-surveyed-viewpoints.json": "data/candidate-surveyed-viewpoints.json",
+        "candidate-facility-hours.json": "data/candidate-facility-hours.json",
+        "candidate-stations.json": "data/candidate-stations.json",
         "candidate-terrain.json": "data/candidate-terrain.json",
         "candidate-buildings.json": "data/candidate-buildings.json",
         "building-heights/index.json": "data/building-heights/index.json",
@@ -1218,6 +1221,20 @@
         "requires": []
       },
       {
+        "path": "src/features/candidates/recommend.js",
+        "layer": "domain",
+        "scope": "isolated-script",
+        "provides": [],
+        "requires": [],
+        "forbiddenAmbient": [
+          "document",
+          "window",
+          "localStorage",
+          "sessionStorage",
+          "fetch"
+        ]
+      },
+      {
         "path": "src/features/candidates/candidate-picker.js",
         "layer": "presentation",
         "scope": "isolated-script",
@@ -1890,6 +1907,19 @@
         "retireWhen": "この名前の利用先をimport/exportまたは注入で結べた時（AstroNotesCandidateLabels）"
       },
       {
+        "name": "AstroNotesCandidateRecommend",
+        "category": "existing-public-bridge",
+        "owner": [
+          "src/features/candidates/recommend.js"
+        ],
+        "readers": [
+          "src/features/candidates/candidate-picker.js",
+          "src/features/candidates/ui.js"
+        ],
+        "purpose": "候補のおすすめ（上位3件）と施設の利用時間の計算を一覧へ渡す公開名。2026-12-27 AstroNotesCandidateLabels と同じ形で登録",
+        "retireWhen": "この名前の利用先をimport/exportまたは注入で結べた時（AstroNotesCandidateRecommend）"
+      },
+      {
         "name": "AstroNotesCandidateDiscovery",
         "category": "existing-public-bridge",
         "owner": [
@@ -2040,6 +2070,7 @@
           "src/features/candidates/place-provider.js",
           "src/features/candidates/generic-evaluator.js",
           "src/features/candidates/place-labels.js",
+          "src/features/candidates/recommend.js",
           "src/features/candidates/candidate-picker.js",
           "src/features/candidates/ui.js"
         ],

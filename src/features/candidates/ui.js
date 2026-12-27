@@ -6,10 +6,21 @@ const mainWorkspace=()=>globalThis.TrialExplore?.candidateWorkspace?.();
 const dateSelection=()=>{const s=SkyMapUI.selectionState();return Number.isFinite(s?.at)?s:SkyMapUI.workspaceHost()?.session;};
 const contextActive=()=>{const main=mainWorkspace();return main?main.active():document.getElementById('placeSheet')?.open&&typeof placeSheetFor!=='undefined'&&placeSheetFor==='skymap'&&!document.getElementById('recentCandidates')?.hidden;};
 let dateNavigation=null,dateCalendar=null,autoSearchTimer=null,dateRefreshPending=false,hasSearched=false,returnSearch=null,returnedSearchFrame=null;
-let timeChoice='day',windowStart='00:00',windowEnd='23:59',includeRoads=false,minDistanceM=0;
+let timeChoice='day',windowStart='00:00',windowEnd='23:59',includeRoads=false,distanceChoice=null;
 // The condition whose search is running: a change of conditions stops it, and the new section says so.
 let runningSearch=null;
-const distanceChoices=[[0,'指定なし'],...[3,5,8,15].map(km=>[km*1000,km+'km以上'])];
+// 2026-12-27 ユーザー「こんなに近場ばっかりいらない」「こういうの狙ってんだよ」（約26km先の塔の先端に大きな月が重なる写真）:
+// 既定は離れた場所だけを探す（下限は対象の高さから recommend.js farMinM）。
+// 「近場でゲイン等の真上に載せるとかもする可能性はある」ので、近くだけを探す選択も置く（混ぜると10か所の枠で近場まで届かない）。
+const distanceChoices=[['far','遠くから'],['near','近くから見上げる'],['0','指定なし'],...[3,5,8,15].map(km=>[String(km*1000),km+'km以上'])];
+// null は未操作。図で重ねる位置を決めた検索（近くから先端の真上に載せるなど）では、既定で距離を絞らない。
+const distanceNow=composed=>distanceChoice??(composed?'0':'far');
+function distanceRange(target,composed=false){
+ const choice=distanceNow(composed),auto=['far','near'].includes(choice),m=auto?globalThis.AstroNotesCandidateRecommend.farMinM(target,typeof aimIsMountain==='function'&&aimIsMountain(target)):Number(choice);
+ if(!m)return {};
+ // 既定の「遠くから」は探索だけに効かせ、保存してある撮影地点は隠さない。
+ return {...(choice==='near'?{maxDistanceM:m}:{minDistanceM:m}),distanceChosen:choice!=='far'};
+}
 const dataTag=new URL(document.currentScript.src,location.href).searchParams.get('v')||'0';
 const dataHashes=/* BUILD_DATA_HASHES */{};
 // The trial keeps no copy of this data: its page points at the production folder (build-preview.py).
@@ -50,7 +61,18 @@ document.addEventListener('astronotes-records-change',refreshShapes);
 let againForRecords=null;document.addEventListener('astronotes-records-change',()=>againForRecords?.());
 (globalThis.startupSessionReady||Promise.resolve()).then(refreshShapes,()=>{});
 let availableLabels=null;
-const loadLabels=async()=>{const [addresses,facilities]=await Promise.all(['candidate-label-addresses.json','candidate-label-facilities.json'].map(n=>loaded(n).catch(()=>null)));return availableLabels={addresses,facilities};};
+// 読めたものは残し、欠けたファイルだけを次の機会に取り直す。
+const labelFiles=async names=>{
+ const wanted=Object.entries(names).filter(([key])=>!availableLabels?.[key]),values=await Promise.all(wanted.map(([,name])=>loaded(name).catch(()=>null)));
+ return availableLabels={...availableLabels,...Object.fromEntries(wanted.map(([key],i)=>[key,values[i]]))};
+};
+const loadLabels=()=>labelFiles({addresses:'candidate-label-addresses.json',facilities:'candidate-label-facilities.json'});
+// 探すの一覧だけが使う、施設の利用時間・祝日・駅。祝日表は都庁の休室日を確かめた時のもの（data/aim-viewpoints.json）1つだけ。
+const adviceMissing=()=>!availableLabels?.hours||!availableLabels.stations||!availableLabels.calendar;
+const loadAdvice=async()=>{
+ await labelFiles({hours:'candidate-facility-hours.json',stations:'candidate-stations.json',viewpoints:'candidate-viewpoints.json'});
+ availableLabels.calendar=availableLabels.viewpoints?.places?.find(p=>p.access?.holidayCalendar)?.access.holidayCalendar||null;return availableLabels;
+};
 const knownTownAddresses=new Map(),townKey=({latitude,longitude})=>latitude+','+longitude;
 function setTownAddress(row,{address,year}){
  row.place.subtitle=address.names[0];row.labels.address=address;row.labels.addressYear=year;
@@ -95,7 +117,7 @@ AstroNotesCandidatePicker.configure({loadLabels,labelsSnapshot:()=>availableLabe
   if(label.textContent!==text)label.textContent=text;
   if(onMap){toggle.removeAttribute('aria-expanded');toggle.setAttribute('aria-controls','skyMapCanvas');}
   else if(toggle.getAttribute('aria-controls')==='skyMapCanvas'){toggle.removeAttribute('aria-controls');toggle.setAttribute('aria-expanded','false');}
- },requestKey:p=>AstroNotesCandidateDiscovery.requestKey(p)});
+ },requestKey:p=>AstroNotesCandidateDiscovery.requestKey(p)+(p.distanceChosen?'|distance':'')});
 // Water and building decoders read different layers of the same GSI vector tile.
 // Reuse the successful bytes across those reads, without merging their evidence
 // or retaining failed requests. Bound this small buffer separately from decoded tile caches.
@@ -247,11 +269,16 @@ function loadModel(){
  })).catch(error=>{modelPromise=null;throw error;});
  return modelPromise;
 }
-let evaluationBudgetStarted=false;
+let evaluationBudgetStarted=false,advicePromise=null;
+// 調査済みの地点を判定する前に1回だけ待つ。読めなければ「要確認」のまま続ける。
+const facilityClosedAt=row=>globalThis.AstroNotesCandidateRecommend.facilityOf(row,availableLabels||{}).opening?.state==='closed';
+const adviceOnce=()=>advicePromise||=loadAdvice().finally(()=>{advicePromise=null;});
 const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,acceptCandidate:(plan,row)=>{
+ // その時刻に入れない施設は、見つけた数に入れない（先に見つかった10か所の枠を使わせない）。
+ if(facilityClosedAt(row))return 'facilityClosed';
  if(!plan.pointNight)return true;const o=row.assumedObserver||row.place;if(!o)return false;
  return AstroNotesShooting.nightAllowed(plan.body,row.event?.at,{...o,elevation:(o.elevation??0)+(o.eyeM??o.eyeHeightAGL??1.5)},AstroNotesBodies);
-},evaluate:async(p,point,data,options)=>{const model=await loadModel();
+},evaluate:async(p,point,data,options)=>{const [model]=await Promise.all([loadModel(),point.surveyedTargets&&adviceMissing()?adviceOnce():null]);
 if(plateauShapes&&String(p.target?.id||'').startsWith('fav:')&&!plateauShapes.attachedTo(p.target.id))await plateauShapes.prepare([p.target]).catch(()=>{});if(!options.isCurrent())throw Error('candidate-cancelled');
 if(!evaluationBudgetStarted){live.resetBudget();footprintGround.resetBudget();treeGround.resetBudget();
 evaluationBudgetStarted=true;}
@@ -305,10 +332,10 @@ function snapshot(){
  // だけ確認」): no lens drops a place then, so the lens stays out of the search. Choosing a place sets the focal length and the
  // frame for its view; leaving the lens in the key would drop the found places on the way back.
  const searchLens=s.partId==='__whole'&&!extraTargets.length?{mode:'unspecified'}:lens;
- const seedBand=onlyMapBand?globalThis.AstroNotesMapWorkspace?.searchBand?.(s):null;
+ const composed=globalThis.AstroNotesTrialComposition?.plan(s)||{},seedBand=onlyMapBand?globalThis.AstroNotesMapWorkspace?.searchBand?.(s):null;
  const selected={...s,authGeneration:mainWorkspace()?.epoch(),owner:auth.loginId,expected:context(s),atmosphere:air(),lens:searchLens,extraTargets,timeSpec:timeSpec(s.at),pointNight:!AstroNotesBodies.definition(s.body)?.limbs,profile:typeof aimIsMountain==='function'&&aimIsMountain(s.target)?'summit-contact':'building-near',
-  ...(globalThis.AstroNotesTrialComposition?.plan(s)||{}),...(globalThis.AstroNotesTrialOverlap?.searchPlan?.(s)||{}),includeRoads,
-  ...(minDistanceM?{minDistanceM}:{}),
+  ...composed,...(globalThis.AstroNotesTrialOverlap?.searchPlan?.(s)||{}),includeRoads,
+  ...distanceRange(s.target,!!composed.composition),
   // 地図の帯を指定した場合は、その範囲に探索の種を絞る。
   ...(seedBand?{seedBand}:{})};
  // A next-day event in an overnight window does not change the search day.
@@ -327,7 +354,8 @@ function snapshot(){
  return selected;
 }
 const key=p=>p?AstroNotesCandidateDiscovery.requestKey(p):'';
-const uiKey=p=>key(p)+'|'+(p?.authGeneration??'');
+// distanceChosen: 同じ下限でも、自分で選んだ距離は保存済みの撮影地点にも効く（探した結果は同じなので key には入れない）。
+const uiKey=p=>key(p)+'|'+(p?.authGeneration??'')+(p?.distanceChosen?'|distance':'');
 AstroNotesCandidatePicker.captureSearchPlan=()=>{const plan=snapshot();return plan&&engine.cached(plan)?plan:null;};
 // 2026-11-25 ユーザー「別のAppに飛んで戻ると一覧に移動してる」「条件変わってないのに毎回検索始める」: iPhoneは裏へ回したページを
 // 捨てて読み直す。見つけた候補を持ち越し、読み直した後も同じ条件なら探し直さずに出す。
@@ -338,12 +366,14 @@ AstroNotesCandidatePicker.exportSearch=plan=>{
  // the storage quota, while the provider cursor cannot be restored anyway.
  const coverage={...result.coverage,retryPending:pendingSourceCount(result.coverage)};
  delete coverage.loaded;
- return {key:key(plan),minDistanceM:plan.minDistanceM||0,result:{...result,coverage}};
+ return {key:key(plan),distanceChoice,result:{...result,coverage}};
 };
 AstroNotesCandidatePicker.importSearch=saved=>{
  // The distance limit is part of the key and lives only on this page: put it back first, and keep it only if the result fits.
- const before=minDistanceM;if(saved&&distanceChoices.some(([m])=>m===saved.minDistanceM))minDistanceM=saved.minDistanceM;
- const plan=snapshot();if(!plan||!saved||key(plan)!==saved.key||!engine.prime?.(plan,saved.result)){minDistanceM=before;return false;}
+ // Results saved before 2026-12-27 hold the limit in metres (0: none).
+ const before=distanceChoice,kept=saved?.distanceChoice===undefined&&Number.isFinite(saved?.minDistanceM)?String(saved.minDistanceM):saved?.distanceChoice;
+ if(kept===null||distanceChoices.some(([value])=>value===kept))distanceChoice=kept;
+ const plan=snapshot();if(!plan||!saved||key(plan)!==saved.key||!engine.prime?.(plan,saved.result)){distanceChoice=before;return false;}
  // The section for these conditions may already be on the page without results: build it again from the kept result.
  condition='';scheduleMount();return true;};
 AstroNotesCandidatePicker.restoreSearchFrame=plan=>{returnedSearchFrame=plan?{lens:plan.lens,identity:uiKey(plan)}:null;};
@@ -352,10 +382,10 @@ AstroNotesCandidatePicker.registeredPlan=fallback=>mainWorkspace()||typeof place
 // request identity and explicit time/lens eligibility as generated rows.
 AstroNotesCandidatePicker.registerRegisteredFromSession=(box,rows,legacyPlan,legacyCurrent)=>{
  const selected=snapshot();if(!selected)return;
- const identity=key(selected),eligible=()=>legacyCurrent()&&key(snapshot())===identity;
+ const identity=uiKey(selected),eligible=()=>legacyCurrent()&&uiKey(snapshot())===identity;
  const range=AstroNotesCandidateComposition.timeRange(selected),nodes=[...box.children].filter(n=>n.tagName==='BUTTON'&&n.classList.contains('list-item')),kept=[];
  for(let i=0;i<rows.length;i++){
-  const row=rows[i],node=nodes[i];if(!node)continue;let allowed=range&&row.event?.at>=range.start&&row.event.at<=range.end&&!(selected.minDistanceM&&AstroNotesCandidateDiscovery.tooNear(selected,row.assumedObserver||row.place));
+  const row=rows[i],node=nodes[i];if(!node)continue;let allowed=range&&row.event?.at>=range.start&&row.event.at<=range.end&&!(selected.distanceChosen&&AstroNotesCandidateDiscovery.outsideDistance(selected,row.assumedObserver||row.place));
   if(allowed&&selected.lens&&selected.lens.mode!=='unspecified')try{
    const obs=row.assumedObserver,g=obs&&AstroNotesAlign.geometryFrom(obs,selected.target,{partId:selected.partId==='__whole'?null:selected.partId,eyeM:obs.eyeM});
    const st=g&&AstroNotesBodies.state(selected.body,row.event.at,{...obs,elevation:obs.elevation+obs.eyeM});allowed=!!g&&AstroNotesCandidateModel.lensCheck(selected,obs,st,g,AstroNotesAlign).fits;
@@ -466,7 +496,7 @@ function showCandidateProgress(status,label,compact){
 // なぜ候補が無いか。見つからなかった時だけ、確かめた地点の内訳と探した距離を結果の文に添える。
 function noCandidateReason(result){
  const c=result.counts,span=result.coverage.span,km=m=>m<9950?(m/1000).toFixed(1)+'km':Math.round(m/1000).toLocaleString('ja-JP')+'km';
- const why=[['建物・地形・木に遮られる',c.blocked],['見通しを確かめられない',c.unverified],['重ならない',c.noOverlap],['構図に合わない',c.outsideFrame],['立つ高さが分からない',c.unknown],['指定した距離より近い',c.tooNear]]
+ const why=[['建物・地形・木に遮られる',c.blocked],['見通しを確かめられない',c.unverified],['重ならない',c.noOverlap],['構図に合わない',c.outsideFrame],['立つ高さが分からない',c.unknown],['指定した距離の外',c.offDistance],['その時刻に入れない施設',c.facilityClosed]]
   .filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]).map(([text,n])=>text+n.toLocaleString('ja-JP'));
  if(!c.checked)return '';
  const range=span?`対象から${km(span.fromM)===km(span.toM)?km(span.toM):km(span.fromM)+'〜'+km(span.toM)}の`:'';
@@ -510,7 +540,7 @@ function mount(){
  if(main){
   const range=document.createElement('span');range.className='candidate-query-range';
   range.textContent=timeChoice==='instant'?'選択した時刻':timeChoice==='window'?windowStart&&windowEnd?windowStart+'〜'+windowEnd:'時間帯を指定':'この日全体';
-  range.textContent+=minDistanceM?'・対象から'+distanceChoices.find(([m])=>m===minDistanceM)[1]:'・距離指定なし';
+  const limit=p?.minDistanceM||p?.maxDistanceM;range.textContent+=!limit?'・距離指定なし':'・対象から'+limit/1000+'km'+(p.minDistanceM?'以上':'以内');
   if(p?.seedBand)range.textContent+='・地図の帯';
   if(includeRoads)range.textContent+='・道路含む';
   summary.append(range);
@@ -521,7 +551,7 @@ function mount(){
  const distanceLabel=document.createElement('label');distanceLabel.className='tiny';distanceLabel.textContent='対象からの距離 ';
  const distance=document.createElement('select');distance.id='candidateMinDistance';distance.setAttribute('aria-label','対象からの距離');
  for(const [value,label] of distanceChoices)distance.add(new Option(label,value));
- distance.value=String(minDistanceM);distance.onchange=()=>{minDistanceM=Number(distance.value);returnSearch=null;mount();};
+ distance.value=distanceNow(!!p?.composition);distance.onchange=()=>{distanceChoice=distance.value;returnSearch=null;mount();};
  distanceLabel.append(distance);evidence.append(distanceLabel);
  const timeLabel=document.createElement('label');timeLabel.className='tiny';timeLabel.textContent='探索する日時 ';const mode=document.createElement('select');mode.id='candidateSearchMode';mode.setAttribute('aria-label','探索する日時');
  for(const [value,label]of [['day','この日全体'],['instant','選択した時刻'],['window','時間帯を指定']])mode.add(new Option(label,value));mode.value=timeChoice;timeLabel.append(mode);evidence.append(timeLabel);
@@ -602,10 +632,10 @@ function mount(){
    // Names and coordinates already belong to the verified row. Address/facility
    // labels may arrive later; they must not hold the first selectable result.
    const labels=availableLabels||{};
-   if(result.rows.length&&(!availableLabels?.addresses||!availableLabels?.facilities)){
+   if(result.rows.length&&(!availableLabels?.addresses||!availableLabels?.facilities||adviceMissing())){
     // Retry missing labels once on the next search/return, not repeatedly for
     // every progress page. Preserve any labels that did load successfully.
-    if(labelsAttempt?.token!==token)labelsAttempt={token,done:false,promise:loadLabels()};
+    if(labelsAttempt?.token!==token)labelsAttempt={token,done:false,promise:Promise.all([loadLabels(),adviceOnce()])};
     const attempt=labelsAttempt;
     if(!attempt.done)attempt.promise.then(()=>{
      attempt.done=true;
@@ -633,8 +663,10 @@ function mount(){
    // Published rows belong to the current selection. Starting another batch
    // for that selection only invalidates the previous search's async work.
    AstroNotesCandidatePicker.registerAdditional(resultList,rows,selected,()=>resultsCurrent(selected,node),nodes);
-   (availableLabels?fillTownAddresses(rows,isPresented):Promise.resolve(false)).then(changed=>{if(changed&&isPresented())AstroNotesCandidatePicker.apply();})
+   (availableLabels?.addresses?fillTownAddresses(rows,isPresented):Promise.resolve(false)).then(changed=>{if(changed&&isPresented())AstroNotesCandidatePicker.apply();})
     .catch(error=>globalThis.AstroNotesErrors?.note('candidates.town-address',error));
+   // 利用時間を後から読めた時は、入れないと分かった施設を案内の件数からも外す（一覧は candidate-picker が外す）。
+   const closed=row=>facilityClosedAt(row),open=rows.filter(r=>!closed(r)),closedPlaces=new Set(result.rows.filter(closed).map(r=>r.sourceEvidence.sourceId)).size;
    hasResults=!!rows.length;publishedRows=result.rows.length;
    if(partial){visibleCredits.hidden=!hasResults;main?.reveal();return;}
    const sourcePending=pendingSourceCount(result.coverage);
@@ -642,8 +674,9 @@ function mount(){
    continuation=cancelled||interrupted||!!result.canContinue;failed=!cancelled&&incomplete;
    renderAction();visibleCredits.hidden=!rows.length&&!result.paused;
    const unknown=rows.some(r=>r.quality?.buildingHeights==='estimated'),unknownFrame=rows.some(r=>r.frame?.status==='unknown');
-   const placeCount=AstroNotesCandidatePicker.countNewPlaces(result.rows,recorded,labels.facilities);
-   const summaryText=rows.length?`${placeCount}か所の新たな撮影地点の候補があります。${unknown?'建物の高さを推定した候補を含みます。':''}${unknownFrame?'全体の画角を確認できない候補を含みます。':''}`
+   const placeCount=AstroNotesCandidatePicker.countNewPlaces(result.rows.filter(r=>!closed(r)),recorded,labels.facilities);
+   const summaryText=open.length?`${placeCount}か所の新たな撮影地点の候補があります。${unknown?'建物の高さを推定した候補を含みます。':''}${unknownFrame?'全体の画角を確認できない候補を含みます。':''}`
+    :closedPlaces?`見つかった施設${closedPlaces}か所は、その時刻に入れません。`
     :result.rows.length?'見つかった撮影地点は記録にあります。新たな撮影地点はまだ見つかっていません。'
     :sourcePending?'情報を取得できず、まだ判定できない地点があります。':result.paused?'まだ新たな撮影地点は見つかっていません。'
     :result.counts.unverified?'確認した範囲では見通しの確かな候補を見つけられませんでした。':'今回確認した範囲では候補がありません。';
@@ -653,11 +686,11 @@ function mount(){
     :result.pauseReason==='time-budget'?'時間内に確認しきれない地点が残っています。続きを探せます。'
     :result.paused?'未探索の範囲も、続きから探せます。':result.canContinue?'探索を再開できます。':'';
    const tryAnother=main&&!rows.length&&!sourcePending&&!interrupted&&!result.paused&&!result.canContinue?
-    (selected.minDistanceM?' 日付を変えるか、「対象からの距離」を短くして探せます。':selected.seedBand?' 日付を変えるか、「地図の帯の中だけ」を外して探せます。':' 日付や検索範囲を変えると別の条件で探せます。'):'';
-   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':summaryText+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!rows.length&&!cancelled&&!next);
+    (selected.minDistanceM||selected.maxDistanceM?' 日付を変えるか、「対象からの距離」を変えて探せます。':selected.seedBand?' 日付を変えるか、「地図の帯の中だけ」を外して探せます。':' 日付や検索範囲を変えると別の条件で探せます。'):'';
+   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':summaryText+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!open.length&&!cancelled&&!next);
    const c=result.counts,unverifiedWhy=[c.nearBuilding?`立つ点のすぐ脇に建物${c.nearBuilding}`:'',c.heightUnknown?`建物の高さが分からない${c.heightUnknown}`:'',c.obstacle?`木・橋・高架${c.obstacle}`:''].filter(Boolean).join('・');
    resultNotes.textContent=`見通しを地形と建物で確かめられた地点だけを候補にしています。${c.checked}地点を確認：遮られる${c.blocked}、`
-    +`見通しを確かめられない${c.unverified||0}${unverifiedWhy?`（うち${unverifiedWhy}）`:''}、重なりが見つからない${c.noOverlap||0}、構図に合わない${c.outsideFrame||0}、立つ高さが分からない${c.unknown}。`
+    +`見通しを確かめられない${c.unverified||0}${unverifiedWhy?`（うち${unverifiedWhy}）`:''}、重なりが見つからない${c.noOverlap||0}、構図に合わない${c.outsideFrame||0}、立つ高さが分からない${c.unknown}${c.facilityClosed?`、その時刻に入れない施設${c.facilityClosed}`:''}。`
     +(sourcePending?`情報取得待ち${sourcePending}件は、確認済みの地点をやり直さず再試行できます。`:'')
     +(result.coverage.timeDeferredPoints?`時間内に確認できなかった${result.coverage.timeDeferredPoints}地点は、ほかの地点の後に再確認します。`:'')
     +(c.mapRegions||c.mapPoints?`見える場所の地図で、対象の名前のある部分が見えない区画${c.mapRegions||0}を探す前に外し、地点${c.mapPoints||0}を確かめる前に外しました（遮られるに含む）。`:'')

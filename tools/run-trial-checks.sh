@@ -35,6 +35,7 @@ run workspace CANDIDATE_FLOW_BASE=$B node tools/test-candidate-workspace-flow.cj
 run preview-positions POSITION_NAV_BASE=$B POSITION_NAV_OUT="$OUT/positions" node tools/test-preview-position-navigation.cjs
 run hongo-movement HONGO_MOVE_BASE="$B" HONGO_MOVE_OUT="$OUT/hongo-movement" node tools/test-hongo-observer-movement.cjs
 run unified node tools/test-candidate-unified-ui.cjs
+run recommend-ui OUT="$OUT" node tools/test-candidate-recommend-ui.cjs
 run place-context PLACE_CONTEXT_BASE="$B" PLACE_CONTEXT_OUT="$OUT/place-context" node tools/test-place-context-ui.cjs
 run search-design SEARCH_DESIGN_BASE=$B node tools/test-explore-search-design.cjs
 # 2026-11-26 trial 探すの全画面地図（段階①）: 地図の段・条件帯・カード・円弧・戻り先

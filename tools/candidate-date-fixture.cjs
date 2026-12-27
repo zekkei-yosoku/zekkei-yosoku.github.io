@@ -16,7 +16,7 @@ function fixture(tools){
     // Intentionally non-abortable IO proves that a late result cannot revive an old day.
     if(dateFixture.holdNext||dateFixture.holdCursor!==null&&dateFixture.holdCursor===options.cursor){dateFixture.holdNext=false;dateFixture.holdCursor=null;await new Promise(release=>dateFixture.holds.push({day,release}));}
     const rows=dateFixture.positionDemo?['tip','gallery','deck'].map((id,i)=>({...points[0],id,surfaceId:id,latitude:35.6903+i*.0001})):dateFixture.extraOnCursor===options.cursor?
-     [...points,{...points[0],id:'extra',surfaceId:'extra',latitude:35.7062,longitude:139.7463}]:points;
+     [...points,{...points[0],id:'extra',surfaceId:'extra',latitude:35.7062,longitude:139.7400}]:points;
     const coverage={nextCursor};
     if(dateFixture.largeCoverage)coverage.requestedRegions=Array(140000).fill({id:'fixture',bbox:[139,35,139.1,35.1],source:'inverse-geometry',priority:0});
     return {points:rows,coverage};

@@ -57,7 +57,7 @@ const tools=['records','tower','diamond','pearl','skymap','multiscene','plane','
   await p.evaluate(async()=>{await AstroNotesAssets.ensureModels();groundAt=async()=>25;aimBuildingDays=async()=>[];SkyMapUI.setTarget('skytree');const b=document.getElementById('skyMapBody');b.value='moon';b.onchange();SkyMapUI.setTime(Date.parse('2026-11-16T03:58:31+09:00'));});
   const action=p.locator('#candidateSearchAction'),range=p.locator('.candidate-query-range'),status=p.locator('#candidateSearchFeedback [role=status]'),rows=p.locator('#candidateUnifiedResults .list-item:visible');
   const idle=()=>p.waitForFunction(()=>{const b=document.getElementById('candidateSearchAction');return b?.dataset.state==='idle'&&b.hasAttribute('data-candidate-started');});
-  await action.waitFor({state:'visible'});assert.match(await range.innerText(),/距離指定なし/);
+  await action.waitFor({state:'visible'});assert.match(await range.innerText(),/対象から6km以上/);
   await action.click();await idle();await p.waitForFunction(()=>AstroNotesCandidatePicker.visibleRows().length===2);await shot('distance-none');
   assert.ok(await p.evaluate(()=>{const s=document.getElementById('exploreConditions').getBoundingClientRect(),m=document.getElementById('skyMapCanvas').getBoundingClientRect();return Math.abs(s.width-m.width)<=2;}),'シートが地図の幅に届かない');
   assert.match(await rows.first().innerText(),/対象まで7\.\dkm（(?:東|東北東)）/);
@@ -78,7 +78,7 @@ const tools=['records','tower','diamond','pearl','skymap','multiscene','plane','
   await p.evaluate(async()=>{await AstroNotesAssets.ensureModels();groundAt=async()=>25;aimBuildingDays=async()=>[];});
   if(!await choice.isVisible())await p.locator('#additionalCandidateSearch details > summary').first().click();await choice.selectOption('8000');await p.waitForFunction(()=>/8km以上/.test(document.querySelector('.candidate-query-range').textContent));
   await action.click();await idle();await p.waitForTimeout(300);await shot('distance-empty');
-  const text=await status.innerText();assert.match(text,/候補がありません/);assert.match(text,/対象から7\.\dkmの2地点を確認（指定した距離より近い2）/);assert.match(text,/「対象からの距離」を短くして/);
+  const text=await status.innerText();assert.match(text,/候補がありません/);assert.match(text,/対象から7\.\dkmの2地点を確認（指定した距離の外2）/);assert.match(text,/「対象からの距離」を変えて/);
   // 検索中に条件を変えたら、止めたことを言う
   await p.evaluate(()=>{dateFixture.holdNext=true;});await action.click();await p.waitForFunction(()=>dateFixture.holds.length===1);await shot('searching');
   await p.evaluate(()=>SkyMapUI.setTarget('tokyotower'));await p.waitForFunction(()=>/条件が変わったため、前の検索を止めました/.test(document.querySelector('#candidateSearchFeedback [role=status]').textContent));await shot('stopped');

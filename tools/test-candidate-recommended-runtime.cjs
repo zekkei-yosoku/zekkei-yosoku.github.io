@@ -117,7 +117,9 @@ async function ready(page){await page.waitForFunction(()=>document.getElementByI
     await fit.click();
     await page.waitForFunction(()=>AstroNotesMapWorkspace.targetState().newPins===10);
     assert(await page.locator('#skyMapCanvas').isVisible());
-    assert.equal(await page.locator('#candidateUnifiedResults .list-item:visible').count(),10);
+    // 2026-12-27 上におすすめ、残りは「ほかの候補」。地図のピンは10か所のまま。
+    const shownRows=page.locator('#candidateUnifiedResults .list-item:visible'),recommended=await shownRows.count();assert(recommended>=1&&recommended<=3);
+    await page.locator('#candidateOthersToggle').click();assert.equal(await shownRows.count(),10);
     await page.screenshot({path:out+'/'+name+'-'+theme+'-first-useful.png'});
     assert.equal(await page.evaluate(()=>JSON.stringify({favorites,records:MyPlacesUI.load()})),before);assert.equal(writes,0);assert.deepEqual(errors,[]);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));

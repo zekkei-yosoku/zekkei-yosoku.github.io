@@ -161,7 +161,7 @@ test('準備中/失敗/空帯は無制限探索へ戻さず、body/state/night�
 
 test('最終候補は追加候補も含め、種ではなく解かれた撮影地点の薄明で判定する',async()=>{
  const source=readFileSync(new URL('./src/features/candidates/ui.js',import.meta.url),'utf8'),start=source.indexOf('acceptCandidate:'),end=source.indexOf('},evaluate:',start);
- assert(start>0&&end>start);const acceptCandidate=vm.runInNewContext('('+source.slice(start+'acceptCandidate:'.length,end+1)+')',{AstroNotesShooting:S,AstroNotesBodies:B});
+ assert(start>0&&end>start);const acceptCandidate=vm.runInNewContext('('+source.slice(start+'acceptCandidate:'.length,end+1)+')',{AstroNotesShooting:S,AstroNotesBodies:B,facilityClosedAt:r=>!!r.closed});
  // 目標物でちょうど薄明終わりの時刻を実計算で求め、東西の近い地点の昼夜差を使う。
  let lo=day+16*3600000,hi=day+18*3600000;for(let i=0;i<36;i++){const mid=(lo+hi)/2;if(B.state('sun',mid,target,{refraction:false}).altitude>-6)lo=mid;else hi=mid;}
  const at=(lo+hi)/2,night={...observer,longitude:target.longitude+.2},light={...observer,longitude:target.longitude-.2};
@@ -173,6 +173,6 @@ test('最終候補は追加候補も含め、種ではなく解かれた撮影�
   const engine=G.createGenericSearch({bodies:B,acceptCandidate,yieldTask:async()=>{},provider:{load:async()=>({points:[{...observer,placeKind:'viewpoint'}],coverage:{nextCursor:null}})},evaluate:async()=>({...bad,additionalCandidates:[good,extra,extraBad]})});
   const result=await engine.search({owner:'fixture',target,body:'sirius',at:day,pointNight:true,timeSpec:{kind:'day',at:day}});
   assert.deepEqual(result.rows.map(r=>r.id).sort(),['additional-night','seed-day-solved-night']);
-  assert.equal(acceptCandidate({body:'sirius',pointNight:false},bad),true,'従来の非夜間指定は変更しない');
+  assert.equal(acceptCandidate({body:'sirius',pointNight:false},bad),true,'従来の非夜間指定は変更しない');assert.equal(acceptCandidate({body:'sirius',pointNight:false},{...bad,closed:true}),'facilityClosed','入れない施設は件数の枠に数えない');
  }finally{C.inverseSeeds=old;}
 });

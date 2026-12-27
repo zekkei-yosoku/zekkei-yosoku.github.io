@@ -735,9 +735,9 @@ test('trial persists rows and compact coverage without retrying confirmed source
  const requestedRegions=Array.from({length:480},(_,id)=>({id,bbox:[139,35,139.005,35.005]}));
  const loaded=Array.from({length:530},()=>({requestedRegions,failedRegions:[{id:1}]}));
  const result={rows,canContinue:true,coverage:{regions:480,timeDeferredPoints:3,retryPending:0,loaded}};
- runInNewContext(source.slice(start,end),{AstroNotesCandidatePicker:picker,engine:{cached:()=>result},snapshot:()=>plan,key:requestKey});
+ runInNewContext(source.slice(start,end),{AstroNotesCandidatePicker:picker,engine:{cached:()=>result},snapshot:()=>plan,key:requestKey,distanceChoice:'near'});
  const saved=picker.exportSearch();
- assert(JSON.stringify(saved).length<1000);
+ assert.equal(saved.distanceChoice,'near'); assert(JSON.stringify(saved).length<1000);
  assert.equal(saved.result.rows,rows);
  assert.equal(saved.result.coverage.regions,480);
  assert.equal(saved.result.coverage.timeDeferredPoints,3);

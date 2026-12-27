@@ -193,8 +193,9 @@ async function assertFooterClearance(page,selector='#candidateUnifiedResults>.li
     const loads=await page.evaluate(()=>dateFixture.loads.length);await page.locator('#candidateRefinement>summary').click();
     const names=()=>page.locator('#candidateUnifiedResults>.list-item:visible [data-candidate-place]').allTextContents();
     await page.locator('#candidateSort').selectOption('name');await settled(page,2);const ascendingNames=await names();
-    await page.locator('#candidateSort').selectOption('name-desc');await page.waitForFunction(first=>document.querySelector('#candidateUnifiedResults>.list-item:not([hidden]) [data-candidate-place]')?.textContent!==first,ascendingNames[0]);
-    assert.deepEqual(await names(),ascendingNames.slice().reverse());await page.locator('#candidateSort').selectOption('time');
+    await page.locator('#candidateSort').selectOption('name-desc');await settled(page,2);
+    // 2026-12-27 おすすめは並べ替えても上に残る（ほかの候補の並び順は test-candidate-recommend-ui.cjs）。
+    assert.deepEqual(await names(),ascendingNames);assert.equal(await page.locator('[data-candidate-recommended-heading]').innerText(),'おすすめ');await page.locator('#candidateSort').selectOption('time');
     await page.locator('#candidateKindFilter').selectOption('garden');
     await settled(page,0);assert((await page.locator('[data-filter-status]').innerText()).startsWith('0 / 2'));assert(await page.locator('#candidateMapToggle').isDisabled());
     assert(await page.locator('#candidateListControls').isVisible());assert(await page.locator('#exploreResultsHeading').isVisible());

@@ -7,7 +7,7 @@ const {Geo}=root.AstroNotes||(()=>{throw Error('astronotes-core.js must load fir
 const allowedPoint=p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<85&&Math.abs(p.longitude)<=180;
 function requestKey(p){return JSON.stringify([p.owner,p.body,p.target,p.partId,p.limb,p.matchMode,p.profile,p.strict,p.composition,!!p.compositionInvalid,p.timeWindow,p.timeSpec||{kind:'day',at:api.day(p.at)},p.atmosphere,p.lens?.mode==='unspecified'?{mode:'unspecified'}:p.lens,p.extraTargets,
 p.requireAllTargets,p.includeRoads===true,...(p.overlapMembers?[p.overlapMembers]:[]),...(p.pointNight?[{pointNight:true}]:[]),
-...(p.minDistanceM>0?[{minDistanceM:p.minDistanceM}]:[]),...(p.seedBand?[{seedBand:p.seedBand.key,...(p.seedBand.status?{status:p.seedBand.status,body:p.seedBand.body}:{})}]:[])]);}
+...(p.minDistanceM>0?[{minDistanceM:p.minDistanceM}]:[]),...(p.maxDistanceM>0?[{maxDistanceM:p.maxDistanceM}]:[]),...(p.seedBand?[{seedBand:p.seedBand.key,...(p.seedBand.status?{status:p.seedBand.status,body:p.seedBand.body}:{})}]:[])]);}
 // 2026-11-26 trial（段階②）: 目標物が中心の地図から探す時は、逆算の種を重なる範囲（帯）の中だけにする。
 // 帯は1分ごとの [目標物から見た方位（子午線の収束を直した値）, 外端までの距離km, 半幅°, 対象の横幅の半分km]。
 // 対象の横幅は距離が近いほど大きく見えるので距離ごとに角度へ直し、種の半径ぶんの余裕も見る。
@@ -22,13 +22,16 @@ function bandSeeds(inverse,band){
  const seeds=inverse.seeds.filter(seed=>inSeedBand(band,seed));
  return {...inverse,seeds,bandFiltered:inverse.seeds.length-seeds.length};
 }
-// 2026-12-27: 対象から離れた場所だけを探す指定（plan.minDistanceM）。指定が無ければ種も鍵も従来と同じ。
-// 種は中心の位置なので、種の半径のどこかが下限を越えていれば残し、確定した撮影地点は下限ちょうどで切る。
-const tooNear=(plan,p,slackM=0)=>plan.minDistanceM>0&&!!plan.target&&
- Geo.distanceKm(plan.target.latitude,plan.target.longitude,p.latitude,p.longitude)*1000+slackM<plan.minDistanceM;
-function farSeeds(inverse,plan){
- if(!(plan.minDistanceM>0)||!inverse?.seeds)return inverse;
- return {...inverse,seeds:inverse.seeds.filter(seed=>!tooNear(plan,seed,seed.radiusM||500))};
+// 2026-12-27: 対象から離れた場所だけ（plan.minDistanceM）、または近い場所だけ（plan.maxDistanceM）を探す指定。指定が無ければ種も鍵も従来と同じ。
+// 種は中心の位置なので、種の半径のどこかが範囲に入れば残し、確定した撮影地点は指定ちょうどで切る。
+function outsideDistance(plan,p,slackM=0){
+ if(!plan.target||!(plan.minDistanceM>0||plan.maxDistanceM>0))return false;
+ const m=Geo.distanceKm(plan.target.latitude,plan.target.longitude,p.latitude,p.longitude)*1000;
+ return plan.minDistanceM>0&&m+slackM<plan.minDistanceM||plan.maxDistanceM>0&&m-slackM>plan.maxDistanceM;
+}
+function distanceSeeds(inverse,plan){
+ if(!(plan.minDistanceM>0||plan.maxDistanceM>0)||!inverse?.seeds)return inverse;
+ return {...inverse,seeds:inverse.seeds.filter(seed=>!outsideDistance(plan,seed,seed.radiusM||500))};
 }
 // 確認した地点の、対象からの距離の範囲。候補が無い時に、どこまで確かめたかを画面で言うために使う。
 function widenSpan(span,plan,p){
@@ -48,9 +51,10 @@ function regionsFor(seeds){
    const bbox=[x*size,y*size,(x+1)*size,(y+1)*size];if(bbox[0]<-180||bbox[2]>180||bbox[1]<-85||bbox[3]>85)continue;
    const near=Math.hypot(((x+.5)*size-seed.longitude)*Math.cos(seed.latitude*Math.PI/180),(y+.5)*size-seed.latitude)*111195;
    // A low body is seen from far away, nearly level; a high one only from close by, looking up.
-   // Recorded shots centre on 2-6 deg (median 2.9, 75% under 5.8). Below 2 deg the line rises
-   // under 35 m per km, so the first house in front decides; those seeds come after the 2-6 deg band.
-   const alt=Math.max(0,seed.bodyAltitude||0),preferAngle=alt<2?(2-alt)*1.5:alt<6?0:(alt-6)/4;
+   // Recorded shots centre on 2-6 deg (median 2.9, 75% under 5.8), and the shot the user aims for (2026-12-27) is a tower
+   // 26 km away at about 1.4 deg with a large moon on its tip. So 1-4 deg comes first, the steeper seeds after it, and
+   // only the seeds under 1 deg, where the first house in front decides, are put back.
+   const alt=Math.max(0,seed.bodyAltitude||0),preferAngle=alt<1?(1-alt)*1.5:alt<4?0:(alt-4)/2;
    const priority=(seed.priority||0)+near/radius+preferAngle,id=x+','+y;
    const previous=map.get(id);if(!previous||priority<previous.priority)map.set(id,{id,bbox,priority,source:'inverse-celestial-rays',seedAt:seed.at,seedRadiusM:radius,localEnvelopeIncomplete:dx>3*size||dy>3*size});
   }
@@ -61,7 +65,7 @@ const placeKindsFor=plan=>new Set(['viewpoint','plaza','park','riverbank',...(pl
 function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCandidate=()=>true,maxPointsPerBatch=40,maxDeferredPoints=384,inverseOptions={},now=()=>Date.now(),yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const sessions=new Map();
  const fresh=(key,inverse,lastResult=null)=>({key,regions:regionsFor(inverse?.seeds),span:null,inverse,lastResult,rows:[],queue:[],pointData:new Map(),pointDomains:new Map(),visitedDomains:new Set(),timeDeferred:new Set(),seen:new Set(),seenRows:new Set(),cursor:0,started:false,
- counts:{checked:0,unknown:0,blocked:0,noOverlap:0,unverified:0,heightUnknown:0,nearBuilding:0,obstacle:0,outsideFrame:0,tooNear:0,mapRegions:0,mapPoints:0,
+ counts:{checked:0,unknown:0,blocked:0,noOverlap:0,unverified:0,heightUnknown:0,nearBuilding:0,obstacle:0,outsideFrame:0,offDistance:0,mapRegions:0,mapPoints:0,
  deferred:0},coverage:[],retryWork:new Map(),busy:false});
  // Rechecking the same conditions replaces only working progress. The last
  // complete result remains available when a recheck fails or is cancelled.
@@ -114,7 +118,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     await wait(bodies.ensure(plan.body));if(!ownsPreparation())return stopped();
     onProgress({stage:'inverse',checked:0});
     const solve=p=>Composition.inverseSeeds(p,{bodies,isCurrent:ownsPreparation,yieldTask,...inverseOptions});
-    const inverse=farSeeds(bandSeeds(await wait(root.AstroNotesTrialOverlap?.inverse?.(plan,solve)??solve(plan)),plan.seedBand),plan);
+    const inverse=distanceSeeds(bandSeeds(await wait(root.AstroNotesTrialOverlap?.inverse?.(plan,solve)??solve(plan)),plan.seedBand),plan);
     if(!ownsPreparation())return stopped();
     session=fresh(key,inverse,preparing.lastResult);
     // The page reload saved rows, but not the provider and evaluator queues.
@@ -131,7 +135,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     const id=[p.surfaceId||p.sourceId,p.latitude.toFixed(7),p.longitude.toFixed(7),p.surfaceHeightM??p.groundM].join(':');if(session.seen.has(id))continue;
     session.seen.add(id);
     // 調査済みの地点は立つ位置が動かないので、計算の前に下限で外せる。
-    if(p.surveyedTargets&&tooNear(plan,p)){session.counts.checked++;session.counts.tooNear++;session.span=widenSpan(session.span,plan,p);continue;}
+    if(p.surveyedTargets&&outsideDistance(plan,p)){session.counts.checked++;session.counts.offDistance++;session.span=widenSpan(session.span,plan,p);continue;}
     session.queue.push(p);session.pointData.set(p,data);if(diverse)session.pointDomains.set(p,Composition.surfaceDomainKey(p));}};
    const visited=p=>{const domain=session.pointDomains.get(p);return domain!=null&&session.visitedDomains.has(domain);};
    const deferred=p=>session.timeDeferred.has(p);
@@ -231,12 +235,12 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     if(tested.status==='model-blocked')session.counts.blocked++;else if(tested.status==='no-overlap')session.counts.noOverlap++;
     else if(tested.status==='unverified'){session.counts.unverified++;if(tested.heightUnknown)session.counts.heightUnknown++;if(tested.nearBuilding)session.counts.nearBuilding++;if(tested.obstacle)session.counts.obstacle++;}
     else if(tested.status==='outside-frame')session.counts.outsideFrame++;else if(!tested.recommend)session.counts.unknown++;
-    const beforeRows=session.rows.length;let near=false;
+    const beforeRows=session.rows.length;let off=false,refused='';
     for(const row of [tested,...tested.additionalCandidates||[]]){
      if(!row.recommend||!allowedPoint(row.place)||!Number.isFinite(row.event?.at))continue;
-     if(tooNear(plan,row.place)){near=true;continue;}
+     if(outsideDistance(plan,row.place)){off=true;continue;}
      // The accepted event can occur at another time/position than its inverse seed.
-     if(!acceptCandidate(plan,row))continue;
+     const accepted=acceptCandidate(plan,row);if(accepted!==true){if(typeof accepted==='string')refused=accepted;continue;}
      // Solving may move a park seed onto a road. Check the solved kind too.
      if(!kindAllowed(row,point.placeKind))continue;
      const range=Composition.timeRange(plan);if(!range||row.event.at<range.start||row.event.at>range.end)continue;
@@ -244,7 +248,9 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
      if(!session.seenRows.has(id)){session.seenRows.add(id);session.rows.push({...row,id,requestKey:key});}
     }
     // 内訳は地点で数える。1地点が複数の時刻を返しても1と数える。
-    if(near&&session.rows.length===beforeRows)session.counts.tooNear++;
+    if(off&&session.rows.length===beforeRows)session.counts.offDistance++;
+    // 採らなかった理由の名前（acceptCandidate の返す文字列）ごとに数える。
+    else if(refused&&session.rows.length===beforeRows)session.counts[refused]=(session.counts[refused]||0)+1;
     if(publishFirst&&session.rows.length){
      publishFirst=false;
      // The first verified row can be selected immediately. Save its position in the
@@ -367,6 +373,6 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
    session.seenRows=new Set(rows.map(row=>row?.id).filter(id=>id!=null));
    sessions.set(key,session);while(sessions.size>4)sessions.delete(sessions.keys().next().value);return true;}};
 }
-api.tooNear=tooNear;api.requestKey=requestKey;api.regionsFor=regionsFor;api.createGenericSearch=createGenericSearch;
-if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFor,createGenericSearch,bandSeeds,farSeeds};
+api.outsideDistance=outsideDistance;api.requestKey=requestKey;api.regionsFor=regionsFor;api.createGenericSearch=createGenericSearch;
+if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFor,createGenericSearch,bandSeeds,distanceSeeds};
 })(globalThis);

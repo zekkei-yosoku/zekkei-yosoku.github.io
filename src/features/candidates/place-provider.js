@@ -88,15 +88,23 @@ function riverNameAt(point,waters,rivers){
 }
 // Retain the local river axis for grouping. Consumers compare both points
 // against one axis, so reversing or bending the digitised line cannot flip a bank.
+// widthM: open water square to the axis where the point meets it (10 m steps, 600 m at most each way).
+function waterWidth(at,axis,water,c){
+ const [a,b]=axis,x=(b[0]-a[0])*c,y=b[1]-a[1],length=Math.hypot(x,y);if(!(length>0))return null;let steps=0;
+ for(const turn of [-1,1])for(let i=1;i<=60;i++){
+  const d=i*10/M;if(!contains(water,{longitude:at.longitude-turn*y/length*d/c,latitude:at.latitude+turn*x/length*d}))break;steps++;
+ }
+ return steps*10;
+}
 function riverBankAt(point,waters,rivers,name){
  const c=Math.cos(point.latitude*RAD);let best=null;
  for(const river of rivers){if(river.name.trim()!==name||!edgeBoxInReach(river,point,500,c))continue;
-  for(const line of river.lines){const q={},d=edgeDistance(line,point,c,q);if(d>500||best&&d>=best.d||!q.axis||!waters.some(w=>contains(w,q)))continue;
+  for(const line of river.lines){const q={},d=edgeDistance(line,point,c,q);if(d>500||best&&d>=best.d||!q.axis)continue;const water=waters.find(w=>contains(w,q));if(!water)continue;
    const [a,b]=q.axis,cross=(b[0]-a[0])*c*(point.latitude-a[1])-(b[1]-a[1])*(point.longitude-a[0])*c;
-   best={d,side:Math.sign(cross),axis:q.axis};
+   best={d,side:Math.sign(cross),axis:q.axis,at:{...q},water};
   }
  }
- return best?.side?{river:name,side:best.side,axis:best.axis}:null;
+ return best?.side?{river:name,side:best.side,axis:best.axis,widthM:waterWidth(best.at,best.axis,best.water,c)}:null;
 }
 const xy=g=>(g||[]).filter(p=>p&&finite(p.lon)&&finite(p.lat)&&Math.abs(p.lon)<=180&&Math.abs(p.lat)<=90).map(p=>[p.lon,p.lat]);
 const closed=r=>r.length>=4&&distance(r[0],r[r.length-1])<.01;
@@ -266,8 +274,9 @@ function sampleFeatures(features,regions,{spacingM=30,maxPoints=480,skipPoints=0
  if(rows.length<maxPoints)rows.push(p);else{remaining++;remainingWanted++;}}}
  // Enrich only the rows returned by this page. Classification, ordering and
  // height/visibility checks stay driven by the same original walking points.
- for(const p of rows)if(p.placeKind==='riverbank'&&(!pointKinds||pointKinds.has('riverbank'))){
-  const name=riverNameAt(p,waters,rivers);if(name){p.sourceEvidence.riverName=name;const bank=riverBankAt(p,waters,rivers,name);if(bank)p.sourceEvidence.riverBank=bank;}
+ // A park on the river (隅田川テラス) keeps its own name and only learns its bank.
+ for(const p of rows)if(['riverbank','park','plaza'].includes(p.placeKind)&&(!pointKinds||pointKinds.has(p.placeKind))){
+  const name=riverNameAt(p,waters,rivers);if(name){if(p.placeKind==='riverbank')p.sourceEvidence.riverName=name;const bank=riverBankAt(p,waters,rivers,name);if(bank)p.sourceEvidence.riverBank=bank;}
  }
  return {rows,limited:remaining>0||generationLimited,omittedPoints:remaining,remainingWanted,generationLimited,unknownGeometry,excludedPoints,excludedFeatures};
 }

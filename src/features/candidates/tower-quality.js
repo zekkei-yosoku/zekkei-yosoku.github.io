@@ -3,7 +3,9 @@
 (function(root){
 'use strict';
 const Model=root.AstroNotesCandidateModel||(typeof require==='function'?require('./model-evaluator.js'):null);
-const R=6371008.8,RAD=Math.PI/180,N=256*2**15;
+// 2026-12-27: a road or railway bridge of unknown height far below the line used to end every point of a park 26 km away
+// (鷺沼北公園). It passes only this far above the ground plus its assumed height, and the row says it is unconfirmed.
+const STRUCTURE_MARGIN_M=10,R=6371008.8,RAD=Math.PI/180,N=256*2**15;
 function requiredPart(target){
  if(!target||target.rim)return null;
  const id=target.id==='skytree'?'deck':target.id==='tokyotower'?'main':null;
@@ -122,7 +124,8 @@ function corridor(observer,target,model,k){
     const a=Math.max(lo,range[0]),b=Math.min(hi,range[1]);
     return a>b?Infinity:profile.min(.99*a,1.01*b)-.001;
    };
-   yield {...bounds,lowM:profile.min(.99*lo,1.01*hi)-.001,lowAt,fromM:lo,toM:hi};
+   const farthest=box=>cellDistances(observer,intersection(box,bounds))?.[1];
+   yield {...bounds,lowM:profile.min(.99*lo,1.01*hi)-.001,lowAt,farthest,fromM:lo,toM:hi};
   }
  }};
 }
@@ -165,22 +168,27 @@ async function check(observer,target,{align,terrain,heights,trees,refractionK=7/
   const key=keyOf(shape.radius),providers=[model,terrain,terrain.sample,heights,heights.upperPatch,trees,trees.upperPatch],memo=options.upperReads,cached=memo?.get(key);
   if(cached&&providers.every((p,i)=>p===cached.providers[i]))return {...cached.result};
   const opts={...options,isCurrent:()=>current()&&!(Date.now()>=options.deadline),check:checkpoint};
-  let patches=0,terrainCells=0,buildingCells=0,treeCells=0,until=performance.now()+6;
+  let patches=0,terrainCells=0,buildingCells=0,treeCells=0,nearTrees=false,assumedStructures=false,until=performance.now()+6;
   for(const patch of shape.patches()){
    checkpoint();
-   const building=await heights.upperPatch(patch,target.id,opts);checkpoint();
+   const building=await heights.upperPatch(patch,target.id,{...opts,deferStructures:true});checkpoint();
    if(building.status!=='clear')return {...building,status:'unknown',layer:'buildings',partId:part.id};
    const land=await terrainPatch(terrain,patch,opts);checkpoint();
    if(land.status!=='clear')return {...land,status:'unknown',layer:'terrain',partId:part.id};
+   if(building.structure){
+    const {kind,obstacleId,capM}=building.structure;
+    if(!Number.isFinite(land.topM)||!(patch.lowM>land.topM+capM+STRUCTURE_MARGIN_M))return {status:'unknown',reason:'upper-structure-height-unknown',kind,obstacleId,fromM:patch.fromM,toM:patch.toM,layer:'buildings',partId:part.id};
+    assumedStructures=true;
+   }
    const crown=await trees.upperPatch(patch,{...opts,groundMaxM:land.topM,groundMax:land.groundMax});checkpoint();
    if(crown.status!=='clear')return {...crown,status:'unknown',layer:'trees',partId:part.id};
-   patches++;terrainCells+=land.cells;buildingCells+=building.cells;treeCells+=crown.cells;
+   patches++;terrainCells+=land.cells;buildingCells+=building.cells;treeCells+=crown.cells;nearTrees||=!!crown.nearTrees;
    if(performance.now()>=until){await yieldTask();checkpoint();until=performance.now()+6;}
   }
   if(align.outlineModel(target)!==model||[target.latitude,target.longitude,target.groundM,requiredPart(target)?.m,model.vertices,model.vertices.length].some((v,i)=>!Object.is(v,identity[i])))return {status:'unknown',reason:'upper-model-changed',partId:part.id};
   const finalShape=corridor(observer,target,model,refractionK);
   if(!finalShape||keyOf(finalShape.radius)!==key||[model,terrain,terrain.sample,heights,heights.upperPatch,trees,trees.upperPatch].some((p,i)=>p!==providers[i]))return {status:'unknown',reason:'upper-model-changed',partId:part.id};
-  const result={status:'model-clear',partId:part.id,fromM:part.m,scope:'upper-model-corridor',widthCovered:true,patches,terrainCells,buildingCells,treeCells,actualVisibilityGuaranteed:false};
+  const result={status:'model-clear',partId:part.id,fromM:part.m,scope:'upper-model-corridor',widthCovered:true,patches,terrainCells,buildingCells,treeCells,...(nearTrees?{nearTrees}:{}),...(assumedStructures?{assumedStructures}:{}),actualVisibilityGuaranteed:false};
   // Only complete results live for this evaluate call. No shared search cache,
   // pending request or mutable row is retained; changed providers cannot hit.
   if(memo){memo.set(key,{providers,result:{...result}});while(memo.size>16)memo.delete(memo.keys().next().value);}

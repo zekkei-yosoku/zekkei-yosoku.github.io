@@ -731,7 +731,14 @@ async function opportunities(plan,point,{align,bodies,terrain,groundAt,sidewalks
  }
  return result;
 }
-async function inverseSeeds(plan,{bodies,isCurrent=()=>true,yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0))),groundHypothesesM,budget=2500}={}){
+// inverseSeeds: places solved at neighbouring times stay within SEED_GAP_M (the search reads about 1.75 km around a seed)
+// while either is nearer than SEED_FAR_M (the reach of a target's visibility map); ten minutes the body rises or sets in
+// are followed to a tenth of a second; a span is halved SEED_DEPTH times at most and a day holds SEED_MOST_TIMES times at most.
+// Measured 2026-11-14 and set aside for its waiting time; taken up 2026-12-27 (user: a large low Moon on the tower from 26 km
+// away is what is wanted), as ten-minute seeds skipped 鷺沼北公園 altogether.
+// SEED_BUDGET: a day the Moon both rises and sets in gave 2,500 seeds before its evening was reached (2026-11-14).
+const SEED_GAP_M=1500,SEED_FAR_M=50000,SEED_DEPTH=13,SEED_MOST_TIMES=2000,SEED_BUDGET=24000;
+async function inverseSeeds(plan,{bodies,isCurrent=()=>true,yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0))),groundHypothesesM,budget=SEED_BUDGET}={}){
  const target=targetInput(plan.target),range=timeRange(plan),none=reason=>({seeds:[],partial:true,reason});
  if(!target||!range||!bodies)return none('invalid-target-or-time-spec');
  if(bodies.definition&&!bodies.definition(plan.body))return none('unknown-body');
@@ -739,18 +746,46 @@ async function inverseSeeds(plan,{bodies,isCurrent=()=>true,yieldTask=typeof Ast
  if(!Number.isFinite(top))return none('target-height-unknown');
  try{await bodies.ensure?.(plan.body);}catch{return none('body-data-unavailable');}
  const ground=Number.isFinite(target.groundM)?target.groundM:0,heights=Array.isArray(groundHypothesesM)?groundHypothesesM:[0,ground,ground-100,ground+100,ground-500,ground+500],hypotheses=[...new Set(heights.filter(Number.isFinite))],seeds=[],seen=new Set();
- const count=range.kind==='instant'?0:Math.max(1,Math.ceil((range.end-range.start)/600000)),maxSeeds=Math.max(1,Math.floor(Number.isFinite(budget)?budget:2500));let exhausted=false,unknown=false;
- for(let i=0;i<=count;i++){
+ const count=range.kind==='instant'?0:Math.max(1,Math.ceil((range.end-range.start)/600000)),maxSeeds=Math.max(1,Math.floor(Number.isFinite(budget)?budget:SEED_BUDGET));let exhausted=false,unknown=false;
+ // The times to solve at: every ten minutes, and between two of them as many more as keep the solved places within
+ // SEED_GAP_M of each other out to SEED_FAR_M (in time order within each ten minutes). A low body sweeps its line tens of km in ten minutes, and the search reads
+ // only a few tiles around each seed: measured 2026-11-14 (sun on 東京スカイツリー, 11/20), the tiles held 100% of the
+ // line's minutes to 10 km, 95% at 10-20 km and 53% at 20-50 km.
+ const grid=[];for(let i=0;i<=count;i++)grid.push(count?range.start+(range.end-range.start)*i/count:range.start);
+ const strict=!!(plan.composition||plan.strict||plan.profile==='summit-contact'||target.rim),anglePad=policy=>strict?.25:Math.max(.25,policy.tolerance);
+ // One place per ground height and angle, as the seeds below: near moonset a hill still has a place when the plain has none.
+ const placeAt=at=>{let st,policy;try{st=bodies.state(plan.body,at,{latitude:target.latitude,longitude:target.longitude,elevation:top});policy=nearPolicy(plan,bodies,st);}catch{return null;}
+  const edge=limb(st,limbKind(plan.composition?.limb||(policy.disc?plan.limb:'center'))),pad=anglePad(policy);if(![st.azimuth,edge,pad].every(Number.isFinite))return null;
+  const rt=R+top;
+  return {azimuth:st.azimuth,d:[edge,edge-pad,edge+pad].flatMap(angle=>hypotheses.map(h=>{
+   const sine=Math.sin(angle*rad),cosine=Math.cos(angle*rad),ro=R+h+1.5,disc=ro*ro-rt*rt*cosine*cosine;if(disc<0)return Infinity;
+   const length=rt*sine-Math.sqrt(disc)>0?rt*sine-Math.sqrt(disc):rt*sine+Math.sqrt(disc);if(!(length>0))return Infinity;
+   const d=R*Math.atan2(length*cosine,rt-length*sine);return d>0&&d<Math.PI*R?d:Infinity;}))};};
+ const times=[],apart=(a,b,i)=>Math.hypot(a.d[i]-b.d[i],Math.min(a.d[i],b.d[i])*Math.abs(AstroNotes.Geo.angleDiff(a.azimuth,b.azimuth))*rad);
+ // Halve a span until its two places are close enough, or (where the body rises or sets inside it) it is a tenth of a second long (the place runs fastest just before the line leaves the ground).
+ let solved=0;
+ const wide=(a,b,ms)=>!!a&&!!b&&a.d.some((p,i)=>{const q=b.d[i];return Math.min(p,q)<SEED_FAR_M&&(Math.max(p,q)===Infinity?ms>100:apart(a,b,i)>SEED_GAP_M);});
+ const fill=async(t0,a,t1,b,depth)=>{
+  if(depth>=SEED_DEPTH||times.length>=SEED_MOST_TIMES||!wide(a,b,t1-t0))return;
+  if(++solved%50===0)await yieldTask();if(!isCurrent())return;
+  const tm=(t0+t1)/2,m=placeAt(tm);await fill(t0,a,tm,m,depth+1);times.push(tm);await fill(tm,m,t1,b,depth+1);
+ };
+ for(let i=0,here=null;i<grid.length;i++){
+  if(!isCurrent())return none('cancelled');
+  here??=grid.length>1?placeAt(grid[i]):null;times.push(grid[i]);
+  if(i+1<grid.length){const next=placeAt(grid[i+1]);await fill(grid[i],here,grid[i+1],next,0);here=next;}
+ }
+ for(let i=0;i<times.length;i++){
   if(i>=maxSeeds){exhausted=true;break;}
   if(!isCurrent())return none('cancelled');if(i%12===0){await yieldTask();if(!isCurrent())return none('cancelled');}
-  const at=count?range.start+(range.end-range.start)*i/count:range.start;let state;try{state=bodies.state(plan.body,at,{latitude:target.latitude,longitude:target.longitude,elevation:top});}catch{unknown=true;continue;}
+  const at=times[i];let state;try{state=bodies.state(plan.body,at,{latitude:target.latitude,longitude:target.longitude,elevation:top});}catch{unknown=true;continue;}
   const policy=nearPolicy(plan,bodies,state);if(![state.azimuth,state.apparentAltitude,policy.radius,policy.tolerance].every(Number.isFinite)){unknown=true;continue;}
-  const strict=!!(plan.composition||plan.strict||plan.profile==='summit-contact'||target.rim),chosen=limbKind(plan.composition?.limb||(policy.disc?plan.limb:'center')),bodyHeight=limb(state,chosen);
+  const chosen=limbKind(plan.composition?.limb||(policy.disc?plan.limb:'center')),bodyHeight=limb(state,chosen);
   // Intersect the reverse celestial ray from the target with several possible
   // observer-height spheres. The altitude here belongs to the TARGET's local
   // frame; using it directly as the observer's altitude breaks distant seeds.
   // These spheres and angular offsets describe acquisition hypotheses only.
-  const padding=strict?.25:Math.max(.25,policy.tolerance),angles=[bodyHeight,bodyHeight-padding,bodyHeight+padding];
+  const padding=anglePad(policy),angles=[bodyHeight,bodyHeight-padding,bodyHeight+padding];
   for(const h of hypotheses)for(const angle of angles){
    if(!(angle>-90&&angle<90))continue;const rt=R+top,ro=R+h+1.5,sine=Math.sin(angle*rad),cosine=Math.cos(angle*rad),disc=ro*ro-rt*rt*cosine*cosine;if(!(rt>0&&ro>0)||disc<0)continue;
    for(const length of [rt*sine-Math.sqrt(disc),rt*sine+Math.sqrt(disc)]){

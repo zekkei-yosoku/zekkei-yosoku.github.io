@@ -42,6 +42,8 @@ test('upper tower patch covers interior cells and never estimates missing height
  assert.equal((await world({buildings:[{north:100,top:30}],ownFootprint:()=>attached}).upperPatch(patch,'tower')).status,'blocked','padded arbitrary footprint does not erase neighbours');
  assert.equal((await world({target:[{north:100,top:600}]}).upperPatch(patch,'tower')).status,'clear','separate target overlay does not obstruct itself');
  const bridge={kind:'road',halfWidthM:5,lines:[[[patch.south,patch.west],[patch.north,patch.east]]],capM:20};
+ const deferred=await world({obstacles:async()=>[bridge]}).upperPatch({...patch,lowM:1000},'tower',{deferStructures:true});assert.equal(deferred.status,'clear');assert.deepEqual(deferred.structure,{kind:'road',capM:20,obstacleId:undefined});
+ assert.equal((await world({buildings:[{north:100,top:30}],obstacles:async()=>[bridge]}).upperPatch(patch,'tower',{deferStructures:true})).status,'blocked','the buildings under a deferred structure are still checked');
  assert.equal((await world({obstacles:async()=>[bridge]}).upperPatch({...patch,lowM:1000},'tower')).reason,'upper-structure-height-unknown','an estimated 20 m cap cannot prove this wider corridor clear');
 });
 

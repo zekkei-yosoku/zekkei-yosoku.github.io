@@ -87,7 +87,9 @@ function mergeEntries(entries,sort){
  // The height one stands at: the ground and the floor above it (a deck's floor and the ground below it are two areas).
  const standM=e=>{const p=positionPlace(e.row)||{},g=p.groundManualM??p.elevation,up=p.standAglM??p.eyeHeightAGL??1.5;return (Number.isFinite(g)?g:0)+(Number.isFinite(up)?up:0);};
  // How high up the target is hidden from the place (m); nothing hidden is the best there is.
- const hiddenM=e=>Number.isFinite(e.row.quality?.hiddenBelow?.m)?e.row.quality.hiddenBelow.m:-Infinity,sees=(a,b)=>surveyed(a)!==surveyed(b)?(surveyed(a)?a:b):hiddenM(a)<hiddenM(b)-AREA_SEES_M?a:b;
+ const hiddenM=e=>Number.isFinite(e.row.quality?.hiddenBelow?.m)?e.row.quality.hiddenBelow.m:-Infinity,nearTrees=e=>!!e.row.quality?.upperTower?.nearTrees;
+ // 2026-12-27 ユーザー「展望スペースあって木がない場所あるじゃ」: 同じ公園の中では、すぐ前に木の無い立ち位置を代表にする。
+ const sees=(a,b)=>surveyed(a)!==surveyed(b)?(surveyed(a)?a:b):nearTrees(a)!==nearTrees(b)?(nearTrees(b)?a:b):hiddenM(a)<hiddenM(b)-AREA_SEES_M?a:b;
  const kept=[],timeOf=e=>Number.isFinite(e.row.event?.at)?e.row.event.at:null,spot=e=>{const p=positionPlace(e.row);return p?.latitude+','+p?.longitude;};
  const surveyed=e=>!!e.row.quality?.surveyed;
  const sameRun=(a,b)=>{
@@ -168,6 +170,10 @@ const groups=new Map(),windows=new Map(),boundNodes=new WeakSet();
 let control=null,list=null,scope='',filterScope='',revision=AstroNotesLibrary.gate(),loadLabels=async()=>({}),ports={},time='all',kind='all',sort='time';
 let visibleEntries=[],selectedId=null,mapPanel=null,mapInstance=null,mapMode=false,mapHits=[],mapScroll=null,mapFitPending=false,suspendedView=null;
 let compactMode=false,refinementOpen=false;
+// 2026-12-27 ユーザー「おすすめ3件の表示と営業時間の調査を進めて」: 探すの一覧は上におすすめ、残りは「ほかの候補」に畳む。
+// null は未操作。一覧が短い（3件以下）間は畳まない。
+let othersOpen=null,othersCount=0;
+const othersShown=()=>othersOpen??visibleEntries.length<=3;
 const columns='minmax(0,1fr) 50px 64px 70px';
 const refinementIcon='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+
  '<path d="M4 7h6m4 0h6M4 12h10m4 0h2M4 17h2m4 0h10"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="17" r="2"/></svg>';
@@ -178,7 +184,8 @@ const day=at=>globalThis.AstroNotesCandidateDiscovery?.day(at)??globalThis.Astro
 const contextKey=s=>JSON.stringify([s.body,s.target,s.partId,s.limb,day(s.at),s.matchMode||'limb']);
 const clockText=at=>Number.isFinite(at)?new Date(at+32400000).toISOString().slice(11,16):'時刻未確認';
 const uncertainty=row=>[row.record?.result==='partial'?'一部見える対象':'',row.quality?.surveyed?'調査で確認':'',row.quality?.hiddenBelow?.text||'',
- row.quality?.visibility==='unknown'?'見通し未確認':'',row.quality?.buildingHeights==='estimated'?'建物の高さは推定':'',row.quality?.trees==='unread'?'木の高さ未確認':'',row.frame?.status==='unknown'?'全体の画角未確認':''].filter(Boolean);
+ row.quality?.visibility==='unknown'?'見通し未確認':'',row.quality?.buildingHeights==='estimated'?'建物の高さは推定':'',row.quality?.trees==='unread'?'木の高さ未確認':'',
+ row.quality?.upperTower?.nearTrees?'すぐ近くに木（立つ位置は現地で確認）':'',row.quality?.upperTower?.assumedStructures?'途中の高架の高さ未確認':'',row.frame?.status==='unknown'?'全体の画角未確認':''].filter(Boolean);
 function configure(value){if(typeof value==='function')loadLabels=value;else if(value){ports={...ports,...value};if(typeof value.loadLabels==='function')loadLabels=value.loadLabels;}}
 function planKey(plan){return typeof ports.requestKey==='function'?ports.requestKey(plan):JSON.stringify([plan.requestKey,plan.owner,plan.body,plan.target,plan.partId,plan.limb,plan.matchMode,plan.composition,plan.compositionInvalid,plan.timeSpec||null,day(plan.at),plan.atmosphere,
 plan.cameraHeight]);}
@@ -458,6 +465,7 @@ function mount(panel,plan,{compact=panel.closest('#exploreNewPlaces')!==null}={}
   for(const g of groups.values())for(const node of g.nodes)node.remove();
   scope=next;filterScope=nextFilters;groups.clear();windows.clear();visibleEntries=[];selectedId=null;revision.cancel();mapMode=false;mapHits=[];
   if(!keepFilters){time=kind='all';sort='time';refinementOpen=false;}
+  othersOpen=null;
   compactMode=compact;
   if(!keepFilters||modeChanged){control?.remove();control=null;list=null;}
   else if(control){list?.replaceChildren();setMapDisplay(false);control.querySelector('#candidateMapToggle').disabled=true;
@@ -496,6 +504,40 @@ function mount(panel,plan,{compact=panel.closest('#exploreNewPlaces')!==null}={}
  }
  if(panel.firstElementChild!==control)panel.prepend(control);return control;
 }
+// What the pure recommender needs for one entry: where it stands, the nearest station and whether its facility is open then.
+function recommendItem(entry,labels){
+ const R=globalThis.AstroNotesCandidateRecommend,row=entry.row,position=positionPlace(row);
+ return {entry,row,position,km:entry.km,mountain:mountain(entry.group.plan.target),closeWanted:entry.group.plan.maxDistanceM>0,across:R.acrossRiver(row,position,entry.group.plan.target),...R.facilityOf(row,labels),station:R.nearestStation(position,labels.stations)};
+}
+function showAdvice(node,texts){
+ let line=node.querySelector('[data-candidate-advice]');if(!texts.length){line?.remove();return;}
+ if(!line){line=document.createElement('span');line.dataset.candidateAdvice='';line.className='sub-line';
+  Object.assign(line.style,{gridColumn:'1 / -1',display:'grid',gap:'2px',whiteSpace:'normal',overflowWrap:'anywhere'});node.append(line);}
+ const signature=JSON.stringify(texts);if(line.dataset.signature===signature)return;line.dataset.signature=signature;
+ line.replaceChildren(...texts.map(([label,text])=>{const part=document.createElement('span');part.dataset.candidateAdviceKind=label;if(label==='reason')Object.assign(part.style,{color:'var(--text)',fontWeight:'600'});part.textContent=(label==='caution'?'注意：':'')+text;return part;}));
+}
+// Rows stay direct children of the list (its row styles and callers rely on that); the group headings sit between them.
+function groupHeads(recommended,others){
+ let title=list.querySelector('[data-candidate-recommended-heading]'),toggle=list.querySelector('#candidateOthersToggle');
+ if(!recommended)title?.remove();
+ else if(!title){title=document.createElement('h3');title.dataset.candidateRecommendedHeading='';title.textContent='おすすめ';Object.assign(title.style,{margin:'12px 0 4px',fontSize:'14px',fontWeight:'700'});}
+ if(!recommended||!others)toggle?.remove();
+ else if(!toggle){
+  toggle=document.createElement('button');toggle.type='button';toggle.id='candidateOthersToggle';
+  Object.assign(toggle.style,{display:'flex',justifyContent:'space-between',alignItems:'center',width:'100%',minHeight:'44px',margin:'8px 0 0',padding:'8px 0',border:'0',background:'transparent',boxShadow:'none',color:'var(--accent)',fontSize:'14px',fontWeight:'600',textAlign:'left'});
+  toggle.append(document.createElement('span'),document.createElement('span'));toggle.lastChild.setAttribute('aria-hidden','true');
+  toggle.onclick=()=>{othersOpen=!othersShown();foldOthers();};
+ }
+ othersCount=others;return {title:recommended?title:null,toggle:recommended&&others?toggle:null};
+}
+function revealSelected(){if(visibleEntries.some(e=>!e.recommended&&e.id===selectedId))othersOpen=true;}
+function foldOthers(){
+ const toggle=list?.querySelector('#candidateOthersToggle');
+ for(const e of visibleEntries){const folded=!!toggle&&!e.recommended&&!othersShown();e.node.style.display=folded?'none':'grid';e.node.toggleAttribute('data-candidate-folded',folded);}
+ if(!toggle)return;
+ toggle.setAttribute('aria-expanded',String(othersShown()));
+ const text=['ほかの候補 '+othersCount+'件',othersShown()?'閉じる ▴':'開く ▾'];[...toggle.children].forEach((n,i)=>{if(n.textContent!==text[i])n.textContent=text[i];});
+}
 function currentEntry(e){return !!e&&e.group===groups.get(e.box)&&e.box.isConnected&&e.group.current()&&control?.isConnected;}
 async function apply(){
  const token=revision.next(),selection={time,kind,sort},status=control?.querySelector('[data-filter-status]');if(!status||!list)return;
@@ -525,29 +567,46 @@ async function apply(){
   }
  }
  if(!revision.current(token))return;
- const merged=mergeEntries(entries,selection.sort),chosen=new Set(merged.map(e=>e.node));
+ const advise=compactMode,items=new Map(advise?entries.map(e=>[e,recommendItem(e,labels)]):[]);
+ // その時刻に入れないと確認できた施設は出さない。確かめられない施設は「ほかの候補」に残す。
+ const usable=entries.filter(e=>items.get(e)?.opening?.state!=='closed'),shut=new Set(entries.filter(e=>!usable.includes(e)).map(e=>e.row.sourceEvidence?.sourceId)).size;
+ const sorted=mergeEntries(usable,selection.sort);
+ const picked=advise?globalThis.AstroNotesCandidateRecommend.choose(sorted.filter(e=>e.show).map(e=>items.get(e))).map(i=>i.entry):[];
+ for(const e of sorted)e.recommended=picked.includes(e);
+ const merged=[...picked,...sorted.filter(e=>!e.recommended)],chosen=new Set(merged.map(e=>e.node));
  for(const e of merged)previewGroups.set(e.row,{plan:e.group.plan,rows:membersOf(e).filter(m=>m.show!==false).map(m=>m.row)});
  const focused=list.contains(document.activeElement)?document.activeElement:null;
  for(const e of entries)if(!chosen.has(e.node))e.node.remove();
  // Remove orphaned nodes left by a source re-render or cancelled job.
- for(const node of [...list.children])if(!chosen.has(node))node.remove();
- let next=list.firstElementChild;
- for(const e of merged){
-  e.node.hidden=!e.show;e.node.style.display=e.show?'grid':'none';showArea(e.node,areaOf(e));
-  if(e.node===next)next=next.nextElementSibling;else list.insertBefore(e.node,next);
- }
+ const {title,toggle:others}=groupHeads(picked.length,merged.filter(e=>e.show&&!e.recommended).length),heads=[title,others];
+ for(const node of [...list.children])if(!chosen.has(node)&&!heads.includes(node))node.remove();
+ let next=list.firstElementChild;const place=node=>{if(node===next)next=next.nextElementSibling;else list.insertBefore(node,next);};
+ if(title)place(title);
+ merged.forEach((e,i)=>{
+  if(others&&i===picked.length)place(others);
+  e.node.hidden=!e.show;e.node.style.display=e.show?'grid':'none';e.node.removeAttribute('data-candidate-folded');showArea(e.node,areaOf(e));
+  if(advise){const item=items.get(e),{reason,caution}=globalThis.AstroNotesCandidateRecommend.advice(item,ports.bodyName?.(e.group.plan.body));
+   showAdvice(e.node,(e.recommended?[['reason',reason],['caution',caution]]:item.opening?[['caution',caution]]:[]).filter(([,text])=>text));}
+  place(e.node);
+ });
+ visibleEntries=merged.filter(e=>e.show);
+ // A row chosen before (on the map, or before coming back) or holding the keyboard focus is never left inside the closed group.
+ if(visibleEntries.some(e=>!e.recommended&&(e.node===focused||suspendedView?.scope===scope&&e.id===suspendedView.selectedId)))othersOpen=true;
+ revealSelected();foldOthers();
  if(focused?.isConnected&&!focused.hidden&&document.activeElement!==focused)focused.focus({preventScroll:true});
- visibleEntries=merged.filter(e=>e.show);visibleEntries.forEach((e,i)=>e.node.dataset.candidateNumber=String(i+1));
+visibleEntries.forEach((e,i)=>e.node.dataset.candidateNumber=String(i+1));
  if(!visibleEntries.some(e=>e.id===selectedId))selectedId=null;
  const allVisible=visibleEntries.length===merged.length,count=compactMode&&allVisible?`${merged.length}件`:`${visibleEntries.length} / ${merged.length}件を表示`;
- const message=count+(unknownTime?`。出入り時刻を確認できない${unknownTime}件は時間帯の絞り込みから除外しています。`:'')+(merged.length&&!labels.facilities?'。種類データを読み込めない地点は種類未確認です。':'');
+ const message=[count,unknownTime?`出入り時刻を確認できない${unknownTime}件は時間帯の絞り込みから除外しています`:'',merged.length&&!labels.facilities?'種類データを読み込めない地点は種類未確認です':'',
+  shut?`その時刻に入れない施設${shut}か所は除いています`:''].filter(Boolean).join('。')+(unknownTime||shut||merged.length&&!labels.facilities?'。':'');
  status.hidden=!merged.length;if(status.textContent!==message)status.textContent=message;
  if(compactMode){control.hidden=!merged.length;control.querySelector('#candidateResetFilters').hidden=!merged.length||!!visibleEntries.length;}
  const toggle=control.querySelector('#candidateMapToggle');toggle.disabled=!visibleEntries.length||typeof ports.createMapView!=='function';
  if(mapMode){if(!visibleEntries.length)showMap(false);else refreshMap();}updateHeaders();
- if(suspendedView?.scope===scope&&visibleEntries.length&&(!suspendedView.selectedId||visibleEntries.some(e=>e.id===suspendedView.selectedId))){const saved=suspendedView;suspendedView=null;selectedId=saved.selectedId;if(saved.mapMode)showMap(true);
+ if(suspendedView?.scope===scope&&visibleEntries.length&&(!suspendedView.selectedId||entries.some(e=>e.id===suspendedView.selectedId))){const saved=suspendedView;suspendedView=null;selectedId=saved.selectedId;if(saved.mapMode)showMap(true);
  else requestAnimationFrame(()=>{if(scope===saved.scope&&control?.isConnected){const scroller=ports.getScroller?.()||control.closest('.sheet-body')||control.closest('[role=tabpanel]');if(scroller)scroller.scrollTop=saved.scrollTop;}});}
- ports.onRendered?.(visibleEntries.length);return visibleEntries.map(e=>e.row);
+ // 利用時間で外した行も「届いた件数」には数える。戻った時のスクロール復元が、消えた行を待ち続けないため。
+ ports.onRendered?.(visibleEntries.length+entries.length-usable.length);return visibleEntries.map(e=>e.row);
 }
 function unregister(box){const g=groups.get(box);if(g){for(const node of g.nodes)node.remove();groups.delete(box);}return apply();}
 function register(box,rows,plan,current,nodes=null){
@@ -591,7 +650,7 @@ function showMap(on){
  const scrollHost=ports.getScroller?.()||control.closest('[role=tabpanel]')||control.closest('dialog'),toggle=control.querySelector('#candidateMapToggle');
  if(on){mapScroll={node:scrollHost,top:scrollHost?.scrollTop||0};ensureMap();mapMode=true;mapPanel.hidden=false;toggle.setAttribute('aria-controls',mapPanel.id);setMapDisplay(true);mapFitPending=true;refreshMap();
  mapPanel.scrollIntoView?.({block:'nearest'});}
- else{const restoreFocus=compactMode&&mapPanel?.contains(document.activeElement);mapMode=false;if(mapPanel){mapPanel.querySelector('.mapwrap')?._mapShell?.setWide(false);mapPanel.hidden=true;}setMapDisplay(false);
+ else{const restoreFocus=compactMode&&mapPanel?.contains(document.activeElement);mapMode=false;if(mapPanel){mapPanel.querySelector('.mapwrap')?._mapShell?.setWide(false);mapPanel.hidden=true;}setMapDisplay(false);revealSelected();foldOthers();
  if(restoreFocus&&!toggle.disabled)toggle.focus({preventScroll:true});
  const saved=mapScroll,expected=scope;if(saved?.node)requestAnimationFrame(()=>{if(!mapMode&&scope===expected&&saved.node.isConnected)saved.node.scrollTop=saved.top;});}
  return true;
@@ -639,7 +698,7 @@ function suspend(){
 function reset(){
  if(mapPanel){mapPanel.querySelector('.mapwrap')?._mapShell?.setWide(false);mapPanel.hidden=true;}
  revision.cancel();groups.clear();windows.clear();visibleEntries=[];selectedId=null;mapHits=[];mapMode=false;
- control?.remove();control=null;list=null;scope='';filterScope='';refinementOpen=false;mapScroll=null;suspendedView=null;
+ control?.remove();control=null;list=null;scope='';filterScope='';refinementOpen=false;othersOpen=null;mapScroll=null;suspendedView=null;
 }
 const api={mount,configure,renderRecorded,previewFor,contextKey,positionChoices,positionKey,positionPlace,candidateKey,registerRegistered:register,registerAdditional:register,unregister,apply,kinds,accepts,compare,inRecords,showMap,suspend,reset,
  countNewPlaces,fixedSurveyedInRecords,visibleRows:()=>visibleEntries.filter(currentEntry).map(e=>e.row)};

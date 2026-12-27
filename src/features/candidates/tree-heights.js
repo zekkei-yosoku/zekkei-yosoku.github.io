@@ -107,10 +107,12 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
  // the legacy point ray, this includes near, far and endpoint crowns; absent
  // files and no-data values stay unknown. The supplied ground is the maximum
  // over all DEM cells in the same patch, not a single ground sample.
+ // Crowns within NEAR_M of the observer do not decide, as in sight(): a few steps clear them, and the position and the
+ // estimated crowns are no finer than that. They are reported (nearTrees) so the row can say so (2026-12-27, 鷺沼北公園).
  async function upperPatch(patch,{groundMaxM,groundMax,isCurrent=()=>true,check=()=>{if(!isCurrent())throw Error('candidate-cancelled');}}={}){
   if(!Number.isFinite(groundMaxM))return {status:'unknown',reason:'tree-ground-unavailable'};
   const nw=tileOf(patch.north,patch.west),se=tileOf(patch.south,patch.east),[west,south]=merc(patch.south,patch.west),[east,north]=merc(patch.north,patch.east);
-  const span=2*Math.PI*RM/2**ZOOM,origin=Math.PI*RM;let cells=0;
+  const span=2*Math.PI*RM/2**ZOOM,origin=Math.PI*RM;let cells=0,nearTrees=false;
   for(let ty=nw.y;ty<=se.y;ty++)for(let tx=nw.x;tx<=se.x;tx++){
    check();const info=await head(quadkey(tx,ty));check();if(!info)return {status:'unknown',reason:'canopy-coverage-unavailable'};
    const l=Math.max(west,tx*span-origin),r=Math.min(east,(tx+1)*span-origin),t=Math.min(north,origin-ty*span),b=Math.max(south,origin-(ty+1)*span);
@@ -129,11 +131,12 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
     const low=patch.lowAt?.(bounds)??patch.lowM;if(low===Infinity)continue;
     const ground=groundMax?groundMax(bounds):groundMaxM;if(!Number.isFinite(ground))return {status:'unknown',reason:'tree-ground-unavailable'};
     const top=ground+crown+CROWN_ADD_M;
+    if(low<=top+MARGIN_M&&patch.farthest?.(bounds)<NEAR_M){nearTrees||=crown>=MIN_M;continue;}
     if(low<=top+MARGIN_M)return {status:low<top-MARGIN_M?'blocked':'unknown',reason:'upper-trees',cells,topM:top,rayM:low,source:'meta-wri-chm-v2'};
    }
   }
   if(!cells)return {status:'unknown',reason:'canopy-coverage-unavailable'};
-  return {status:'clear',cells,source:'meta-wri-chm-v2'};
+  return {status:'clear',cells,...(nearTrees?{nearTrees}:{}),source:'meta-wri-chm-v2'};
  }
  return {sight,canopy,canopyNow,upperPatch};
 }

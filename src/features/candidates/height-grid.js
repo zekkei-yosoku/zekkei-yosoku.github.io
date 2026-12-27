@@ -475,7 +475,9 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
  // New-place tower quality uses every cell of a conservative width patch.
  // Missing PLATEAU coverage is unknown: GSI class percentiles are not height
  // upper bounds. This path never uses the padded target footprint exclusion.
- async function upperPatch(patch,targetKey,{isCurrent=()=>true,check=()=>requireCurrent(isCurrent)}={}){
+ // deferStructures: a structure of unknown height is reported with its assumed cap instead of ending the patch; the
+ // caller compares it with the ground. Buildings in the patch are still checked here.
+ async function upperPatch(patch,targetKey,{isCurrent=()=>true,check=()=>requireCurrent(isCurrent),deferStructures=false}={}){
   check();
   // obstaclesAlong returns all rows in its padded bbox, using the crossed
   // 0.01-degree cells and neighbours. A patch narrower than half a cell has
@@ -502,6 +504,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
    if(typeof patch.lowAt==='function'&&low===Infinity)return false;
    return !(modelTop!==null&&Number.isFinite(low)&&low>modelTop+MARGIN_M);
   };
+  let structure=null;
   for(const o of extra){
    if(o.kind==='tree')continue; // Native canopy cells are checked independently.
    const geometry=[...(o.lines||[]),...(o.rings||[]),o.points||[]].flat();
@@ -521,7 +524,9 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
      touch=inside;
     }
    }
-   if(touch)return {status:'unknown',reason:'upper-structure-height-unknown',kind:o.kind,obstacleId:o.id,fromM:patch.fromM,toM:patch.toM};
+   if(!touch)continue;
+   if(!deferStructures||!(o.capM>0))return {status:'unknown',reason:'upper-structure-height-unknown',kind:o.kind,obstacleId:o.id,fromM:patch.fromM,toM:patch.toM};
+   if(!structure||o.capM>structure.capM)structure={kind:o.kind,obstacleId:o.id,capM:o.capM};
   }
   let count=0,lastCode=null,grid,other;
   for(let gy=Math.floor(patch.south*LAT);gy<=Math.floor(patch.north*LAT);gy++)for(let gx=Math.floor(patch.west*LON);gx<=Math.floor(patch.east*LON);gx++){
@@ -540,7 +545,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
    if(other.own.has(i))return {status:'unknown',reason:'target-building-contact'};
    return {status:low<v-data.grid.offsetM-2?'blocked':'unknown',reason:'upper-building',topM:v-data.grid.offsetM,rayM:low,cells:count};
   }
-  return {status:'clear',cells:count,source:'plateau-grid',estimated:false};
+  return {status:'clear',cells:count,source:'plateau-grid',estimated:false,...(structure?{structure}:{})};
  }
  // The highest a building top rises above the eye along each bearing (deg, with the earth's curve), up to maxM: whether
  // other buildings stand into the sky beside the target in the photograph (generic-evaluator.js compositionOf). PLATEAU

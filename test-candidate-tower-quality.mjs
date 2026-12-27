@@ -56,6 +56,18 @@ test('the first patch rejects an off-fan native canopy cell instead of hiding th
  const p=ports();p.align.outlineModel=()=>actual;p.trees.upperPatch=async b=>({status:b.lowAt(cell)===Infinity?'clear':'unknown',cells:1});
  assert.equal((await Q.check(point,tower,p)).status,'model-clear');
 });
+test('近くの木の知らせは結果まで届き、帯ごとの距離は撮影者から測る',async()=>{
+ const p=ports(),distances=[];p.trees.upperPatch=async patch=>{distances.push([patch.toM,patch.farthest(patch)]);return {status:'clear',cells:1,...(patch.fromM===0?{nearTrees:true}:{})};};
+ assert.equal((await Q.check(observer,target,p)).nearTrees,true);assert(distances.length>20);
+ for(const [to,d] of distances)assert(d>=to-.01&&d<to+6,to+':'+d);
+ assert(!('nearTrees' in await Q.check(observer,target,ports())));
+});
+test('高さ不明の高架は、地面＋想定の高さを十分に超える線だけ、未確認の印を付けて通す',async()=>{
+ const run=async(capM,from=1)=>{const p=ports();p.heights.upperPatch=async (patch,id,o)=>{assert.equal(o.deferStructures,true);return {status:'clear',cells:1,...(patch.fromM>=from?{structure:{kind:'road',obstacleId:'way/1',capM}}:{})};};return Q.check(observer,target,p);};
+ const far=await run(20,300);assert.equal(far.status,'model-clear',JSON.stringify(far));assert.equal(far.assumedStructures,true);
+ const low=await run(20,0);assert.equal(low.status,'unknown');assert.equal(low.reason,'upper-structure-height-unknown');assert.equal(low.obstacleId,'way/1');
+ assert(!('assumedStructures' in await Q.check(observer,target,ports())));
+});
 test('fan interval pruning retains every boundary ray, angle wrap and observer-containing cell',()=>{
  for(const latitude of [-59,0,35,59])for(const az of [-180,-179.99,-90,0,90,179.99]){
   const eye={latitude,longitude:179.99,elevation:5,eyeM:1.5},t={...target,...spherical(eye,az,600)};
