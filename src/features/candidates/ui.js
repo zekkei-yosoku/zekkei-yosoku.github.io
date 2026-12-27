@@ -75,22 +75,26 @@ const loadAdvice=async()=>{
 };
 const knownTownAddresses=new Map(),townKey=({latitude,longitude})=>latitude+','+longitude;
 function setTownAddress(row,{address,year}){
- row.place.subtitle=address.names[0];row.labels.address=address;row.labels.addressYear=year;
+ row.place.subtitle=address.names[0];row.place.name=AstroNotesCandidateLabels.townTitle(row.place.name,address.names[0]);row.labels.address=address;row.labels.addressYear=address.sourceIds.includes('gsi-reverse-geocoder')?null:year;
 }
 async function fillTownAddresses(rows,isCurrent){
  const unresolved=rows.filter(row=>['outside-coverage','no-area-match','unavailable'].includes(row.labels.address.status));
  if(!unresolved.length)return false;
  const index=await loaded('candidate-towns/index.json',{priority:'low'}).catch(()=>null);
- if(!index||!isCurrent())return false;
+ if(!isCurrent())return false;
  const matches=await Promise.all(unresolved.map(async row=>{
   const files=AstroNotesCandidateLabels.townFiles(index,row.place);
   const layers=await Promise.all(files.map(ward=>loaded('candidate-towns/'+ward.file,{expectedHash:ward.sha256,priority:'low'}).catch(()=>null)));
-  return {row,address:AstroNotesCandidateLabels.townAddress(layers,row.place)};
+  const address=AstroNotesCandidateLabels.townAddress(layers,row.place);
+  if(address||!AstroNotesCandidateLabels.isGenericName(row.place.name)||!isCurrent())return {row,address};
+  // The bundled towns cover the 23 wards. A nameless place outside them asks the GSI address service the app already uses.
+  const name=await reverseGsiAddress(row.place.latitude,row.place.longitude).catch(()=>'');
+  return {row,address:name?{status:'matched',names:[name],sourceIds:['gsi-reverse-geocoder']}:null};
  }));
  if(!isCurrent())return false;
  let changed=false;
  for(const {row,address} of matches)if(address){
-  const value={address,year:index.year};
+  const value={address,year:index?.year};
   knownTownAddresses.set(townKey(row.place),value);
   if(knownTownAddresses.size>1024)knownTownAddresses.delete(knownTownAddresses.keys().next().value);
   setTownAddress(row,value);changed=true;
@@ -149,7 +153,10 @@ function fetchBuildingTile(url){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
  return candidateFetch(url,{mode:'cors',signal:controller.signal}).finally(()=>clearTimeout(timer));
 }
-const live=AstroNotesCandidateTerrain.createLive({geo:AstroNotesTerrain,maxDurationMs:120000,lookAhead:true});
+// One batch used to have 96 tiles. The search now starts 15 more places early and each warms at most 24 tiles ahead of its
+// line: 96 (this batch) + 96 (places started for the next one) + 55 x 24 stays under 1536, so work started early can never
+// use up the reads of the place being judged. Measured use is at most about 360 (2026-12-27).
+const live=AstroNotesCandidateTerrain.createLive({geo:AstroNotesTerrain,maxDurationMs:120000,lookAhead:true,maxTiles:1536,maxCachedTiles:192});
  // Ground under GSI footprints the height grid lacks: the 10 m DEM (a building's base, not a sight line) on its own
  // tile budget, so it never starves the sight-line terrain. A search step longer than 35 s no longer runs out of time.
  const footprintGround=AstroNotesCandidateTerrain.createLive({geo:AstroNotesTerrain,maxTiles:160,maxDurationMs:120000,layers:[['dem',14]]});
@@ -273,7 +280,7 @@ let evaluationBudgetStarted=false,advicePromise=null;
 // 調査済みの地点を判定する前に1回だけ待つ。読めなければ「要確認」のまま続ける。
 const facilityClosedAt=row=>globalThis.AstroNotesCandidateRecommend.facilityOf(row,availableLabels||{}).opening?.state==='closed';
 const adviceOnce=()=>advicePromise||=loadAdvice().finally(()=>{advicePromise=null;});
-const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,acceptCandidate:(plan,row)=>{
+const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,reachM:AstroNotesCandidateModel.towerQuality.reachM,lookAhead:16,enoughPoints:6,acceptCandidate:(plan,row)=>{
  // その時刻に入れない施設は、見つけた数に入れない（先に見つかった10か所の枠を使わせない）。
  if(facilityClosedAt(row))return 'facilityClosed';
  if(!plan.pointNight)return true;const o=row.assumedObserver||row.place;if(!o)return false;
@@ -286,7 +293,7 @@ evaluationBudgetStarted=true;}
 // run far over the land): the 96 tiles of a batch ran out on the surveyed places and left them and the places after them
 // unconfirmed (2026-11-15). Each gets a tile budget to itself, four times a batch's (渋谷スカイ, 229 m up and 11 km from
 // 東京スカイツリー, did not fit in one), and leaves a fresh one behind.
-if(point.surveyedTargets){live.resetBudget(4);try{return await model.evaluate(p,point,data,options);}finally{live.resetBudget();}}
+if(point.surveyedTargets){live.resetBudget();try{return await model.evaluate(p,point,data,options);}finally{live.resetBudget();}}
 return model.evaluate(p,point,data,options);}});
 const stop=()=>{if(autoSearchTimer!==null)clearTimeout(autoSearchTimer);autoSearchTimer=null;if(watch!==null)clearInterval(watch);watch=null;controller?.abort();controller=null;};
 // The refraction settings only: weather the view loads later for a chosen place (気象予報) must not discard the places
@@ -441,6 +448,10 @@ function syncObserverMap(){
  old?.remove();next.id='exploreExternalMap';next.className='trial-map-action';next.setAttribute('aria-label','撮影地点を地図アプリで開く');next.title='地図アプリで開く';next.innerHTML=UI_ICONS.map+'<span>地図</span>';toolbar.append(next);
 }
 const dateValue=at=>globalThis.AstroNotes.Jst.date(at);
+// 0件の日から先を探す時に、一度に調べる日数。
+const HUNT_DAYS=7;
+let huntNote=null; // 移動先の日の一覧に添える、日送りの結果
+const huntDayText=at=>new Date(at).toLocaleDateString('ja-JP',{timeZone:'Asia/Tokyo',month:'long',day:'numeric',weekday:'short'});
 function changeCandidateDay(value){
  const selected=snapshot()||dateSelection();if(!selected||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
  const start=Date.parse(value+'T00:00:00+09:00');if(!Number.isFinite(start)||dateValue(start)!==value)return false;
@@ -534,6 +545,8 @@ function mount(){
   status.toggleAttribute('data-announcement',announceOnly);status.textContent=text;
  }
  const button=document.createElement('button');button.type='button';button.className='fav-btn';button.id='candidateSearchAction';button.setAttribute('aria-controls',main?'exploreSearchResults':'additionalCandidateResults');
+ // 0件の日だけ出す。続く日を順に探し、候補がある最初の日へ進む。
+ const dayButton=document.createElement('button');dayButton.type='button';dayButton.className='fav-btn';dayButton.id='candidateNextGoodDay';dayButton.hidden=true;
  const resultList=document.createElement('div');resultList.id='additionalCandidateResults';
  const evidence=document.createElement('details');evidence.className='aim-disclosure';evidence.open=detailsOpen;
  const summary=document.createElement('summary');summary.textContent=main?'検索範囲':'候補の条件・注意点・出典';evidence.append(summary);
@@ -580,7 +593,7 @@ function mount(){
  if(main){
   primary.className='candidate-search-primary';
   const feedback=document.createElement('div');feedback.id='candidateSearchFeedback';feedback.append(status);
-  primary.append(button,feedback);section.append(evidence,primary);
+  primary.append(button,feedback,dayButton);section.append(evidence,primary);
   const sourcesTitle=document.createElement('summary');sourcesTitle.textContent='判定の詳細';
   visibleCredits.className='candidate-search-sources';visibleCredits.append(sourcesTitle,description,notes,resultNotes,credits);
   document.getElementById('candidateSearchResultStore').replaceChildren(resultList);
@@ -591,7 +604,7 @@ function mount(){
   for(const [i,title] of [[0,'© OpenStreetMap contributors'],[2,'3D都市モデル（Project PLATEAU）国土交通省 を加工'],[4,'樹高：Meta・WRI（CC BY 4.0）']]){
    const link=credits.children[i].cloneNode(true);link.textContent=title;visibleCredits.append(link,' ');
   }
-  evidence.append(credits);section.append(button,status,visibleCredits,resultList,evidence);
+  evidence.append(credits);section.append(button,status,dayButton,visibleCredits,resultList,evidence);
  }
  panel.append(section);syncWorkspaceSection(panel);
  if(editing&&['candidateMinDistance','candidateSearchMode','candidateSearchStart','candidateSearchEnd','candidateIncludeRoads','candidateOnlyMapBand'].includes(editing))section.querySelector('#'+editing)?.focus({preventScroll:true});
@@ -602,7 +615,8 @@ function mount(){
  status.textContent=bandMessage|| (missingField?(missingField.endsWith('Start')?'探索の開始時刻を入力してください。':'探索の終了時刻を入力してください。')
   :!p?'天体・対象・日付を選んでください。':!valid?'指定した日時と構図を確認してください。':'');
  if(dropped)status.textContent='条件が変わったため、前の検索を止めました。'+status.textContent;
- let continuation=false,hasRun=false,searching=false,failed=false,hasResults=false,items=new Map(),shown=null,publishedRows=0;
+ const unreadDays=new Set();
+ let huntedDays=0,unreadDay=0,emptyDay=false,hunting=false,continuation=false,hasRun=false,searching=false,failed=false,hasResults=false,items=new Map(),shown=null,publishedRows=0;
  const presentation=AstroNotesLibrary.gate();
  let labelsAttempt=null;
  // A place saved to the records leaves this list at once, and one removed from them comes back.
@@ -615,6 +629,7 @@ function mount(){
   button.dataset.state=searching?'searching':'idle';if(!searching)section.querySelector('[data-candidate-checked]')?.remove();
   button.toggleAttribute('data-candidate-started',hasRun);
   button.textContent=searching?'キャンセル':failed?'再試行':continuation?'続きを探す':hasRun?(main?'候補を探し直す':'もう一度確認'):main?'候補を探す':'ほかの候補地点を探す';
+  dayButton.hidden=searching||!emptyDay;dayButton.textContent=huntedDays?'さらに先の日を探す':'次に撮れる日を探す';
   button.disabled=!valid;resultList.setAttribute('aria-busy',String(searching));
   if(main){
    primary.toggleAttribute('data-candidate-searching',searching);evidence.hidden=searching;
@@ -672,6 +687,7 @@ function mount(){
    const sourcePending=pendingSourceCount(result.coverage);
    const incomplete=!!result.stalled||interrupted||sourcePending>0;
    continuation=cancelled||interrupted||!!result.canContinue;failed=!cancelled&&incomplete;
+   emptyDay=!continuation&&!failed&&!open.length&&selected.timeSpec?.kind==='day'&&!selected.seedBand;
    renderAction();visibleCredits.hidden=!rows.length&&!result.paused;
    const unknown=rows.some(r=>r.quality?.buildingHeights==='estimated'),unknownFrame=rows.some(r=>r.frame?.status==='unknown');
    const placeCount=AstroNotesCandidatePicker.countNewPlaces(result.rows.filter(r=>!closed(r)),recorded,labels.facilities);
@@ -687,20 +703,84 @@ function mount(){
     :result.paused?'未探索の範囲も、続きから探せます。':result.canContinue?'探索を再開できます。':'';
    const tryAnother=main&&!rows.length&&!sourcePending&&!interrupted&&!result.paused&&!result.canContinue?
     (selected.minDistanceM||selected.maxDistanceM?' 日付を変えるか、「対象からの距離」を変えて探せます。':selected.seedBand?' 日付を変えるか、「地図の帯の中だけ」を外して探せます。':' 日付や検索範囲を変えると別の条件で探せます。'):'';
-   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':summaryText+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!open.length&&!cancelled&&!next);
+   const hunt=huntNote?.key===key(selected)?huntNote:null,note=hunt?(open.length?hunt.found:'')+hunt.missed:'';
+   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':note+summaryText+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!open.length&&!cancelled&&!next&&!note);
    const c=result.counts,unverifiedWhy=[c.nearBuilding?`立つ点のすぐ脇に建物${c.nearBuilding}`:'',c.heightUnknown?`建物の高さが分からない${c.heightUnknown}`:'',c.obstacle?`木・橋・高架${c.obstacle}`:''].filter(Boolean).join('・');
    resultNotes.textContent=`見通しを地形と建物で確かめられた地点だけを候補にしています。${c.checked}地点を確認：遮られる${c.blocked}、`
     +`見通しを確かめられない${c.unverified||0}${unverifiedWhy?`（うち${unverifiedWhy}）`:''}、重なりが見つからない${c.noOverlap||0}、構図に合わない${c.outsideFrame||0}、立つ高さが分からない${c.unknown}${c.facilityClosed?`、その時刻に入れない施設${c.facilityClosed}`:''}。`
     +(sourcePending?`情報取得待ち${sourcePending}件は、確認済みの地点をやり直さず再試行できます。`:'')
     +(result.coverage.timeDeferredPoints?`時間内に確認できなかった${result.coverage.timeDeferredPoints}地点は、ほかの地点の後に再確認します。`:'')
+    +(c.sameArea?`同じ公園・道で候補が十分に見つかったため、その200m以内の${c.sameArea}地点は調べていません。`:'')
     +(c.mapRegions||c.mapPoints?`見える場所の地図で、対象の名前のある部分が見えない区画${c.mapRegions||0}を探す前に外し、地点${c.mapPoints||0}を確かめる前に外しました（遮られるに含む）。`:'')
     +'建物の高さはPLATEAUを整備した都市はその高さ、ほかは国土地理院の建物の形と種類から見積もります。木はMeta・WRIの樹高地図（衛星写真からの推定、約2.4m刻み）の高さで判定し、読めないときはOpenStreetMapにある木だけを高さが分からないものとして扱います。橋・高架はOpenStreetMapにあるものだけ、高さが分からないものとして判定します。'
     +`探索地域 ${result.coverage.regions}区画。全地域・全時刻の網羅や実写成功は保証していません。`;
  }
+ function beginSearch(token,selected,node){
+  stop();controller=new AbortController();resetBudgets();
+  watch=setInterval(()=>{if(!current(token,selected,node)){stop();mount();}},250);
+ }
+ const resetBudgets=()=>{live.resetBudget();footprintGround.resetBudget();treeGround.resetBudget();evaluationBudgetStarted=false;};
+ function searchPorts(token,selected,node){
+  let placesRevision=null,searchPlaces=[];
+  // A search may examine thousands of points. The record snapshot changes
+  // only when the shooting-place library is edited or synced.
+  const recordPlaces=()=>{
+   const api=globalThis.MyPlacesUI,revision=api?.discoveryRevision?.();
+   if(revision==null||revision!==placesRevision){searchPlaces=api?.savedPlaces?.()||[];placesRevision=revision;}
+   return searchPlaces;
+  };
+  // The search asks this between every few calculations; rebuilding the page snapshot each time took about a quarter of
+  // a phone's search time (2026-11-11). The run and the section are checked every time, the page conditions at most
+  // every 250 ms (a change of conditions also restarts the search through mount()).
+  // Even that check is asked hundreds of thousands of times, so the clock and the section are read on every 16th (2026-12-27).
+  let checkedAt=-Infinity,stillCurrent=true,asked=0;
+  const searchCurrent=()=>{if(token!==run)return false;if(asked++&15)return stillCurrent;if(!node.isConnected)return false;const now=performance.now();if(now-checkedAt>=250){checkedAt=now;stillCurrent=current(token,selected,node);}return stillCurrent;};
+  return {signal:controller.signal,isCurrent:searchCurrent,onBatchStart:resetBudgets,
+   deprioritizePoints:()=>{const recorded=recordPlaces();return point=>AstroNotesCandidatePicker.fixedSurveyedInRecords?.(point,selected.target?.id,recorded)??false;},
+   countPlaces:rows=>AstroNotesCandidatePicker.countNewPlaces(rows,recordPlaces(),availableLabels?.facilities)};
+ }
+ // 選んだ日付は動かさずに翌日から順に探し、候補が1か所見つかった日へ進んで、その日の残りを探す。
+ dayButton.onclick=async()=>{
+  const selected=snapshot();if(!selected||searching||!emptyDay||condition!==uiKey(selected)||!dayButton.isConnected||!contextActive())return;
+  const node=section,token=++run,first=huntedDays+1,last=huntedDays+HUNT_DAYS,DAY=86400000;
+  beginSearch(token,selected,node);searching=hunting=true;runningSearch=condition;renderAction();
+  const label=n=>`${huntDayText(selected.at+n*DAY)}を探しています…（${n-first+1}/${HUNT_DAYS}日）`,progress=showCandidateProgress(status,label(first),!!main);
+  // 読み切れずに先へ進んだ日は、全部示す。
+  let found=null;const unreadText=()=>[...unreadDays].map(n=>huntDayText(selected.at+n*DAY)).join('・');
+  try{
+   await loadModel();const ports=searchPorts(token,selected,node);
+   for(let n=first;n<=last&&found===null;n++){
+    const at=selected.at+n*DAY,plan={...selected,at,timeSpec:timeSpec(at)};progress(label(n));
+    const result=await engine.searchRecommended(plan,{...ports,more:unreadDay===n&&!!engine.cached(plan),targetPlaces:1,onProgress:c=>{if(ports.isCurrent())progress(label(n),c.checked);}});
+    if(!current(token,selected,node))return;
+    if(result.cancelled)throw Error('candidate-day-search-cancelled');
+    if(ports.countPlaces(result.rows.filter(row=>!facilityClosedAt(row)))){found=at;unreadDays.delete(n);}
+    else if(result.stalled||result.canContinue||pendingSourceCount(result.coverage)>0){
+     // 確かめきれない日を「候補なし」として飛ばさない。もう一度押すとその日から続け、2回続けて読めなければ先へ進む。
+     unreadDays.add(n);if(unreadDay!==n){unreadDay=n;break;}
+    }else unreadDays.delete(n);
+    huntedDays=n;
+   }
+   const missed=unreadDays.size?`${unreadText()}は、情報を取得できず確かめきれない地点があります。`:'';
+   if(found===null)setStatus(huntedDays<last?missed+'もう一度押すと、この日から探します。':`${huntDayText(selected.at+last*DAY)}まで、候補が見つかる日はありませんでした。${missed}`);
+  }catch(e){if(current(token,selected,node)){globalThis.AstroNotesErrors?.note('candidates.next-day',e);setStatus('候補の情報を取得できませんでした。');}}
+  finally{if(token===run){stop();runningSearch=null;searching=hunting=false;if(current(token,selected,node))renderAction();else mount();}}
+  if(found===null||token!==run||!current(token,selected,node)||!changeCandidateDay(dateValue(found)))return;
+  if(autoSearchTimer!==null)clearTimeout(autoSearchTimer);
+  // The found day is already in the cache and on the list; carry on with the rest of that day.
+  const moved=uiKey(snapshot());
+  huntNote={key:key(snapshot()),found:`${huntDayText(found)}に候補があります。`,missed:`${unreadDays.size?`途中の${unreadText()}は、探した時に情報を取得できず確かめきれていません。`:''}`};
+  autoSearchTimer=setTimeout(()=>{autoSearchTimer=null;const latest=snapshot();
+   if(!latest||uiKey(latest)!==moved||!contextActive())return;const next=document.getElementById('candidateSearchAction');
+   if(next&&!next.disabled&&next.dataset.state!=='searching')next.click();},600);
+ };
  button.onclick=async()=>{
   const selected=snapshot();if(!selected)return;if(condition!==uiKey(selected)){mount();return;}
   if(!button.isConnected||!contextActive()||main&&!main.selectable())return;dateRefreshPending=false;main?.reveal();
   if(!valid)return;
+  if(hunting){
+   stop();runningSearch=null;run++;searching=hunting=false;setStatus('次に撮れる日の探索をキャンセルしました。');renderAction();return;
+  }
   if(searching){
    stop();runningSearch=null;const token=++run;hasSearched=false;continuation=true;failed=false;searching=false;
    setStatus('探索をキャンセルしました。続きから探せます。');renderAction();
@@ -715,37 +795,23 @@ function mount(){
    AstroNotesCandidatePicker.unregister?.(resultList);resultList.replaceChildren();items=new Map();
    hasResults=false;publishedRows=0;shown=null;
   }
+  emptyDay=false;huntedDays=unreadDay=0;unreadDays.clear();
   hasRun=true;hasSearched=true;const node=section,token=++run;
-  stop();controller=new AbortController();const signal=controller.signal;live.resetBudget();
-  footprintGround.resetBudget();treeGround.resetBudget();evaluationBudgetStarted=false;watch=setInterval(()=>{if(!current(token,selected,node)){stop();mount();}},250);
+  beginSearch(token,selected,node);
   searching=true;runningSearch=condition;failed=false;renderAction();
   visibleCredits.hidden=!hasResults;
   const label='撮影できる地域を計算しています…',updateProgress=showCandidateProgress(status,label,!!main);
-  let progressLabel=label,foundPlaces=0,checkedPoints=0,placesRevision=null,searchPlaces=[];
+  let progressLabel=label,foundPlaces=0,checkedPoints=0;
   const renderProgress=()=>updateProgress(foundPlaces?`新規${foundPlaces}か所 ・ ${progressLabel}`:progressLabel,checkedPoints);
-  // A search may examine thousands of points. The record snapshot changes
-  // only when the shooting-place library is edited or synced.
-  const recordPlaces=()=>{
-   const api=globalThis.MyPlacesUI,revision=api?.discoveryRevision?.();
-   if(revision==null||revision!==placesRevision){searchPlaces=api?.savedPlaces?.()||[];placesRevision=revision;}
-   return searchPlaces;
-  };
   try{
-   // The search asks this between every few calculations; rebuilding the page snapshot each time took about a quarter of
-   // a phone's search time (2026-11-11). The run and the section are checked every time, the page conditions at most
-   // every 250 ms (a change of conditions also restarts the search through mount()).
-   let checkedAt=-Infinity,stillCurrent=true,offeredRows=publishedRows;
-   const searchCurrent=()=>{if(token!==run||!node.isConnected)return false;const now=performance.now();if(now-checkedAt>=250){checkedAt=now;stillCurrent=current(token,selected,node);}return stillCurrent;};
+   let offeredRows=publishedRows;const ports=searchPorts(token,selected,node),searchCurrent=ports.isCurrent;
    // Download the evaluator's data while the search derives its regions and
    // reads candidate places. Evaluation still awaits the complete model.
    loadModel().catch(()=>{});
-   const result=await engine.searchRecommended(selected,{more:resuming,signal,isCurrent:searchCurrent,
-   deprioritizePoints:()=>{const recorded=recordPlaces();return point=>AstroNotesCandidatePicker.fixedSurveyedInRecords?.(point,selected.target?.id,recorded)??false;},
-   countPlaces:rows=>AstroNotesCandidatePicker.countNewPlaces(rows,recordPlaces(),availableLabels?.facilities),onPage:(page,places)=>{
+   const result=await engine.searchRecommended(selected,{...ports,more:resuming,onPage:(page,places)=>{
     if(searchCurrent()&&Number.isFinite(places)&&places!==foundPlaces){foundPlaces=places;renderProgress();}
     if(page.rows?.length>offeredRows&&searchCurrent()){offeredRows=page.rows.length;present(page,selected,node,token,{partial:true}).catch(()=>{});}
-   },onBatchStart:()=>{live.resetBudget();
-   footprintGround.resetBudget();treeGround.resetBudget();evaluationBudgetStarted=false;},
+   },
    onProgress:counts=>{
     if(counts.checked>checkedPoints&&searchCurrent()){checkedPoints=counts.checked;renderProgress();}
     // Provider pages and their geometry checks alternate throughout one search.

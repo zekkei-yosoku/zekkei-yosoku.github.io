@@ -64,9 +64,13 @@ test('近くの木の知らせは結果まで届き、帯ごとの距離は撮�
 });
 test('高さ不明の高架は、地面＋想定の高さを十分に超える線だけ、未確認の印を付けて通す',async()=>{
  const run=async(capM,from=1)=>{const p=ports();p.heights.upperPatch=async (patch,id,o)=>{assert.equal(o.deferStructures,true);return {status:'clear',cells:1,...(patch.fromM>=from?{structure:{kind:'road',obstacleId:'way/1',capM}}:{})};};return Q.check(observer,target,p);};
- const far=await run(20,300);assert.equal(far.status,'model-clear',JSON.stringify(far));assert.equal(far.assumedStructures,true);
+ const far=await run(20,200);assert.equal(far.status,'model-clear',JSON.stringify(far));assert.equal(far.assumedStructures,true);
  const low=await run(20,0);assert.equal(low.status,'unknown');assert.equal(low.reason,'upper-structure-height-unknown');assert.equal(low.obstacleId,'way/1');
  assert(!('assumedStructures' in await Q.check(observer,target,ports())));
+ // 地面から90m以上も上なら注意書きは要らない。主塔の高い橋（レインボーブリッジ等）の近くだけは残す。
+ const high=await run(20,600);assert.equal(high.status,'model-clear');assert(!('assumedStructures' in high));
+ const bay={...target,latitude:35.6364,longitude:139.7679},p=ports();p.heights.upperPatch=async patch=>({status:'clear',cells:1,...(patch.fromM>=600?{structure:{kind:'road',obstacleId:'way/1',capM:20}}:{})});
+ assert.equal((await Q.check({...G.destination(bay.latitude,bay.longitude,180,1),elevation:5,eyeM:1.5},bay,p)).assumedStructures,true);
 });
 test('fan interval pruning retains every boundary ray, angle wrap and observer-containing cell',()=>{
  for(const latitude of [-59,0,35,59])for(const az of [-180,-179.99,-90,0,90,179.99]){

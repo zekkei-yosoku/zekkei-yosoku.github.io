@@ -11,6 +11,8 @@ const NEAR_M=30,RANGE_M=5000,END_M=300,MIN_M=3,MARGIN_M=2,TALLEST_M=45,GROUND_BI
 // The map puts crown tops 2-3 m low: against Tokyo's 2023 airborne laser survey over 新宿御苑 (two 1/500 sheets, 23,000
 // pixels outside buildings) the highest laser return within 1.5 m was 1.03 x map + 2.3 m. Crowns are raised by 2 m.
 const CROWN_ADD_M=2;
+// Where the line passes this far above the highest ground, no tree can reach it (Japan's tallest measured tree is about 62 m), so the map is not read.
+const ABOVE_TREES_M=100;
 // A step of one 2.4 m pixel near the stand point, wider where a crown spans several steps anyway.
 const stepAt=d=>d<500?2:d<2000?4:8;
 const BASE='https://data.source.coop/tge-labs/meta-chm-v2/chm/';
@@ -77,6 +79,8 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
   if(col<0||row<0||col>=info.across*512||row>=info.across*512)return 0;
   const b=await block(info,col>>9,row>>9);return b[(row&511)*512+(col&511)];
  }
+ // Start reading the map under these places together. A walk reads its blocks one after another, and each waits for the one before.
+ function warm(places){for(const p of places)canopy(p.latitude,p.longitude).catch(()=>{});}
  // One walk gives the line's verdict and how high up the target the crowns hide it. The ray is the parabola the building
  // grid uses (eye + b d + d^2 / (2 R k)); crowns stand on the DEM ground. `footM` bounds the walk for the hidden part.
  async function sight(observer,ray,{isCurrent=()=>true,sampleGround=groundAt}={}){
@@ -87,6 +91,9 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
   const az=ray.endpoint?bearingM(observer,ray.endpoint).azimuth:ray.azimuth,end=Math.min(RANGE_M,ray.endpoint?D-END_M:D),grounds=new Map();
   const hide=(top,s)=>eye+(top-eye-c*s*s)/s*D+c*D*D;
   let status='clear',hit=null,sky=null;
+  // The ground and the blocks this walk is about to need, while the line is still low over the stand point's own ground.
+  const course=[];for(let d=NEAR_M;d<=end&&low(d)-observer.elevation<=ABOVE_TREES_M;d+=600)course.push(destination(observer.latitude,observer.longitude,az,d));
+  if(course.length>1){warm(course);for(const p of course)Promise.resolve(sampleGround(p)).catch(()=>{});}
   try{
    for(let d=NEAR_M;d<=end;d+=stepAt(d)){
     if(!isCurrent())throw Error('candidate-cancelled');
@@ -111,6 +118,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
  // estimated crowns are no finer than that. They are reported (nearTrees) so the row can say so (2026-12-27, 鷺沼北公園).
  async function upperPatch(patch,{groundMaxM,groundMax,isCurrent=()=>true,check=()=>{if(!isCurrent())throw Error('candidate-cancelled');}}={}){
   if(!Number.isFinite(groundMaxM))return {status:'unknown',reason:'tree-ground-unavailable'};
+  if(patch.lowM>groundMaxM+ABOVE_TREES_M)return {status:'clear',cells:0,aboveTrees:true};
   const nw=tileOf(patch.north,patch.west),se=tileOf(patch.south,patch.east),[west,south]=merc(patch.south,patch.west),[east,north]=merc(patch.north,patch.east);
   const span=2*Math.PI*RM/2**ZOOM,origin=Math.PI*RM;let cells=0,nearTrees=false;
   for(let ty=nw.y;ty<=se.y;ty++)for(let tx=nw.x;tx<=se.x;tx++){
@@ -138,7 +146,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
   if(!cells)return {status:'unknown',reason:'canopy-coverage-unavailable'};
   return {status:'clear',cells,...(nearTrees?{nearTrees}:{}),source:'meta-wri-chm-v2'};
  }
- return {sight,canopy,canopyNow,upperPatch};
+ return {sight,canopy,canopyNow,upperPatch,warm};
 }
 return {create,directories,quadkey,tileOf,NEAR_M,RANGE_M,END_M,MARGIN_M,CROWN_ADD_M};
 });

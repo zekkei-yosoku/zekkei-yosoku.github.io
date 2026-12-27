@@ -1608,7 +1608,17 @@
     return world;
   }
   const modelHeight=(model,top,z)=>model.heightMode==="translate-top"?(model.groundAnchored&&z===0?0:z+top-model.heightM):z*top/model.heightM;
-  function modelOutline(observer,target,model,{eyeM=1.5,heightM=null,ringsOnly=false}={}) {
+  // The search asks for the same rings from one place several times (the matching time, then the sight lines). Read-only.
+  const ringsCache=new Map();
+  function modelOutline(observer,target,model,options={}) {
+    if(!options.ringsOnly)return buildModelOutline(observer,target,model,options);
+    const key=[observer.latitude,observer.longitude,observer.elevation??0,options.eyeM===undefined?1.5:options.eyeM,options.heightM??'',target.id,target.latitude,target.longitude,target.groundM??0,partOf(target,"tip")?.m??target.parts?.[0]?.m,ATM?ATM.targetK():''].join();
+    const saved=ringsCache.get(key);if(saved?.model===model)return saved.rings;
+    const rings=buildModelOutline(observer,target,model,options);
+    if(ringsCache.size>=32)ringsCache.clear();
+    ringsCache.set(key,{model,rings});return rings;
+  }
+  function buildModelOutline(observer,target,model,{eyeM=1.5,heightM=null,ringsOnly=false}={}) {
     const ground=target.groundM??0,top=heightM??((partOf(target,"tip")||target.parts[0]).m-ground);
     if(!(top>.5))return null;
     const world=modelWorld(target,model);

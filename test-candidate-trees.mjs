@@ -39,6 +39,8 @@ test('upper tower patches include endpoint and near crowns, with complete width 
  assert.equal((await near.upperPatch(patch,{groundMaxM:5})).status,'blocked');
  assert.equal((await world(()=>{}).trees.upperPatch(patch,{groundMaxM:5})).status,'clear');
  assert.equal((await world(()=>{}).trees.upperPatch(patch,{groundMaxM:null})).status,'unknown');
+ const high=world(()=>{});assert.equal((await high.trees.upperPatch({...patch,lowM:106},{groundMaxM:5})).aboveTrees,true);assert.equal(high.seen.length,0,'no tree reaches a line 100 m up, so its map is not read');
+ assert.notEqual((await high.trees.upperPatch({...patch,lowM:104},{groundMaxM:5})).aboveTrees,true);
  const absent=T.create({fetchImpl:async()=>new Response('',{status:404})});
  assert.equal((await absent.upperPatch(patch,{groundMaxM:5})).status,'unknown');
  await assert.rejects(near.upperPatch(patch,{groundMaxM:5,isCurrent:()=>false}),/candidate-cancelled/);

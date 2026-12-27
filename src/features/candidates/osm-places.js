@@ -23,7 +23,10 @@ function decode(row){if(row.t==='w')undelta(row.g);else if(row.t==='r')for(const
 // Rows of a part on 0.01 deg cells (about 1 km), so a query reads only the cells it touches (2026-11-11: a sight line
 // used to scan every row of its parts).
 const CELL=.01,cellOf=v=>Math.floor(v/CELL);
-function indexed(rows){const cells=new Map();for(const row of rows){const [w,s,e,n]=row.b;for(let x=cellOf(w);x<=cellOf(e);x++)for(let y=cellOf(s);y<=cellOf(n);y++){const k=x*100000+y;let c=cells.get(k);if(!c)cells.set(k,c=[]);c.push(row);}}rows.cells=cells;return rows;}
+function indexed(rows){const cells=new Map();for(const row of rows){const [w,s,e,n]=row.b;for(let x=cellOf(w);x<=cellOf(e);x++)for(let y=cellOf(s);y<=cellOf(n);y++){const k=x*100000+y;let c=cells.get(k);if(!c)cells.set(k,c=[]);c.push(row);}}rows.cells=cells;
+ // Sight lines ask only for trees and elevated structures, a small part of the rows; the same cells and order without the rest.
+ rows.obstacleCells=new Map();for(const [k,list] of cells){const only=list.filter(obstacle);if(only.length)rows.obstacleCells.set(k,only);}
+ return rows;}
 const overlaps=Geo.boxesOverlap;
 // Obstacles of unknown height: the line must pass this far above the ground at them to be clear.
 function obstacle(row){
@@ -49,9 +52,9 @@ function create({load=null,fetchImpl=(typeof fetch==='function'?fetch.bind(globa
   if(parts.size>48)parts.delete(parts.keys().next().value);
   return parts.get(code);
  }
- async function rowsIn(box,cells=null){const seen=new Set(),out=[];
+ async function rowsIn(box,cells=null,kind='cells'){const seen=new Set(),out=[];
   const keys=cells||(()=>{const k=[];for(let x=cellOf(box[0]);x<=cellOf(box[2]);x++)for(let y=cellOf(box[1]);y<=cellOf(box[3]);y++)k.push(x*100000+y);return k;})();
-  for(const code of meshesIn(box)){const rows=await part(code);for(const k of keys)for(const row of rows.cells?.get(k)||[]){const key=row.t+row.i+'/'+(row.s??'');if(seen.has(key)||!overlaps(row.b,box))continue;seen.add(key);out.push(row);}}
+  for(const code of meshesIn(box)){const rows=await part(code);for(const k of keys)for(const row of rows[kind]?.get(k)||[]){const key=row.t+row.i+'/'+(row.s??'');if(seen.has(key)||!overlaps(row.b,box))continue;seen.add(key);out.push(row);}}
   return out;}
  // Elements for a place-provider tile.
  async function elementsIn(box){return (await rowsIn(box)).map(element);}
@@ -61,7 +64,7 @@ function create({load=null,fetchImpl=(typeof fetch==='function'?fetch.bind(globa
   // Only the cells the track passes through (and their neighbours, wider than the 40 m pad), not its whole box.
   const cells=new Set(),steps=Math.max(1,Math.ceil(Math.max(Math.abs(b.latitude-a.latitude),Math.abs(b.longitude-a.longitude))/(CELL/2)));
   for(let i=0;i<=steps;i++){const la=a.latitude+(b.latitude-a.latitude)*i/steps,lo=a.longitude+(b.longitude-a.longitude)*i/steps;for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)cells.add((cellOf(lo)+dx)*100000+cellOf(la)+dy);}
-  const out=[];for(const row of await rowsIn(box,[...cells])){const o=obstacle(row);if(!o)continue;
+  const out=[];for(const row of await rowsIn(box,[...cells],'obstacleCells')){const o=obstacle(row);if(!o)continue;
    if(row.t==='n')out.push({...o,id:'node/'+row.i,points:[[row.a/1e7,row.o/1e7]]});
    else if(row.t==='w'){const p=[];for(let i=0;i<row.g.length;i+=2)p.push([row.g[i]/1e7,row.g[i+1]/1e7]);const closed=p.length>3&&p[0][0]===p[p.length-1][0]&&p[0][1]===p[p.length-1][1];
     out.push({...o,id:'way/'+row.i,...(closed&&!o.halfWidthM?{rings:[p]}:{lines:[p],halfWidthM:o.halfWidthM||4})});}

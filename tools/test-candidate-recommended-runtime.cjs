@@ -21,7 +21,7 @@ function install(){
    const engine=original({...options,prefilter:null,provider:{
     surveyed:async plan=>roundFixture.recordPriority&&!roundFixture.scopeMode?[{...points[0],surfaceAglM:0,sourceId:'surveyed/round-0',surfaceId:'surveyed/round-0',quality:'surveyed-viewpoint',surveyedTargets:[plan.target.id],
      sourceEvidence:{kind:'surveyed-viewpoint',sourceId:'round-0'},surfaceGeometry:{position:{latitude:points[0].latitude,longitude:points[0].longitude},lines:[],polygons:[]}}]:[],
-    load:async()=>({points:roundFixture.zeroBefore!==null?Array.from({length:172},(_,i)=>pointAt(i)):roundFixture.scopeMode?points.slice(0,3).map((p,i)=>({...p,placeKind:['park','riverbank','sidewalk'][i]})):roundFixture.recordPriority?points.slice(1):points,coverage:{nextCursor:null}})},evaluate:async(plan,point,data,options)=>{
+    load:async()=>({points:roundFixture.zeroBefore!==null?Array.from({length:172},(_,i)=>({...pointAt(i),latitude:35.69+i%86*.004,longitude:139.73+Math.floor(i/86)*.1}))/* within 50 km, the reach of the upper-tower check */:roundFixture.scopeMode?points.slice(0,3).map((p,i)=>({...p,placeKind:['park','riverbank','sidewalk'][i]})):roundFixture.recordPriority?points.slice(1):points,coverage:{nextCursor:null}})},evaluate:async(plan,point,data,options)=>{
     roundFixture.evaluated.push(point.id);
     if(roundFixture.zeroBefore!==null&&point.id==='round-0')await new Promise(resolve=>setTimeout(resolve,80));
     if(roundFixture.zeroBefore!==null&&+point.id.slice(6)<roundFixture.zeroBefore)return {status:'no-overlap',recommend:false};
@@ -84,9 +84,9 @@ async function ready(page){await page.waitForFunction(()=>document.getElementByI
     await page.locator('#candidateSearchAction').click();await ready(page);await rendered(page,10);
     const priority=await page.evaluate(()=>({page:roundFixture.pages.at(-1),evaluated:roundFixture.evaluated.slice()}));
     assert.equal(priority.page.counts.checked,10);assert.equal(priority.page.coverage.pendingPoints,14);assert(!priority.evaluated.includes('round-0'),'fixed recorded point remains queued behind new places');
-    await page.evaluate(()=>{roundFixture.recordRemoved=true;document.dispatchEvent(new Event('astronotes-records-change'));});await ready(page);
+    await page.evaluate(()=>{roundFixture.recordRemoved=true;roundFixture.continuedFrom=roundFixture.evaluated.length;document.dispatchEvent(new Event('astronotes-records-change'));});await ready(page);
     await page.locator('#candidateSearchAction').click();await ready(page);await rendered(page,20);
-    assert.equal(await page.evaluate(()=>roundFixture.evaluated[10]),'round-0','removing the synthetic saved place restores normal priority on Continue');
+    assert.equal(await page.evaluate(()=>roundFixture.evaluated[roundFixture.continuedFrom]),'round-0','removing the synthetic saved place restores normal priority on Continue');
     await page.evaluate(()=>{roundFixture.scopeMode=true;roundFixture.evaluated=[];SkyMapUI.setTime(Date.parse('2026-11-24T12:00:00+09:00'));});await ready(page);
     await page.locator('#candidateSearchAction').click();await ready(page);await rendered(page,2);
     assert.deepEqual(await page.evaluate(()=>roundFixture.evaluated),['round-0','round-1'],'standard scope includes the riverbank and never evaluates independent road seeds');
@@ -104,7 +104,7 @@ async function ready(page){await page.waitForFunction(()=>document.getElementByI
     const beforePages=await page.evaluate(()=>roundFixture.pages.length);
     await page.locator('#candidateSearchAction').click();await ready(page);await rendered(page,10);
     const useful=await page.evaluate(()=>({page:roundFixture.pages.at(-1),actions:roundFixture.pages.length,evaluated:roundFixture.evaluated.length}));
-    assert.equal(useful.actions,beforePages+1,'the first useful candidate must not require repeated Continue clicks');assert.equal(useful.evaluated,170);
+    assert.equal(useful.actions,beforePages+1,'the first useful candidate must not require repeated Continue clicks');assert(useful.evaluated>=170&&useful.evaluated<=172,'only the points read ahead may start beyond the last counted one: '+useful.evaluated);
     assert.equal(useful.page.pauseReason,'enough-places');assert.equal(useful.page.counts.checked,170);assert.equal(useful.page.rows.length,10);
     assert.match(await page.locator('#candidateSearchCredits').textContent(),/重なりが見つからない160/);
     await page.locator('#candidateUnifiedResults .list-item').first().evaluate(node=>node.scrollIntoView({block:'center',behavior:'instant'}));

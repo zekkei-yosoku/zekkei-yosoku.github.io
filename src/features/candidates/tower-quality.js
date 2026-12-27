@@ -5,7 +5,12 @@
 const Model=root.AstroNotesCandidateModel||(typeof require==='function'?require('./model-evaluator.js'):null);
 // 2026-12-27: a road or railway bridge of unknown height far below the line used to end every point of a park 26 km away
 // (鷺沼北公園). It passes only this far above the ground plus its assumed height, and the row says it is unconfirmed.
-const STRUCTURE_MARGIN_M=10,R=6371008.8,RAD=Math.PI/180,N=256*2**15;
+// A line this far above the ground clears every road and railway viaduct near Tokyo, so the row carries no caution
+// (鷺沼 crosses its nearest road 92 m up). Only bridges with tall pylons can reach it: near those the caution stays.
+const STRUCTURE_SURE_M=90,TALL_BRIDGE_KM=2.5,TALL_BRIDGES=[[35.6364,139.7679],[35.613,139.828],[35.4544,139.6739],[35.4716,139.712],[35.5,139.745],[35.8101,139.6278],[35.7273,139.8495]];
+// レインボーブリッジ（126m）・東京ゲートブリッジ・横浜ベイブリッジ（172m）・鶴見つばさ橋（183m）・川崎港の新橋（98.5m）・幸魂大橋・かつしかハープ橋
+const tallBridgeNear=p=>TALL_BRIDGES.some(([latitude,longitude])=>inverse(p,{latitude,longitude}).d<=TALL_BRIDGE_KM*1000);
+const AHEAD_M=6000,WARM_STEP_M=500,STRUCTURE_MARGIN_M=10,R=6371008.8,RAD=Math.PI/180,N=256*2**15;
 function requiredPart(target){
  if(!target||target.rim)return null;
  const id=target.id==='skytree'?'deck':target.id==='tokyotower'?'main':null;
@@ -13,6 +18,9 @@ function requiredPart(target){
  const named=(target.parts||[]).filter(p=>['main','deck'].includes(p.id)&&Number.isFinite(p.m)).sort((a,b)=>a.m-b.m)[0];
  return named?{id:named.id,m:named.m}:null;
 }
+// The corridor is not modelled beyond this distance, so no place farther away can pass; the search leaves such places out.
+const REACH_M=50000;
+const reachM=target=>requiredPart(target)?REACH_M:Infinity;
 function inverse(a,b){
  const p=a.latitude*RAD,q=b.latitude*RAD,l=(b.longitude-a.longitude)*RAD;
  const h=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin(l/2)**2;
@@ -105,7 +113,7 @@ function corridor(observer,target,model,k){
  // Clip at the named lower deck, including crossing edges rather than just
  // upper vertices. 1% covers local WGS84/spherical distance; 1 m rounds outward.
  radius=radius*1.01+1;
- const {d,az}=inverse(observer,target);if(!(d>radius+5&&d+radius<=50000))return null;
+ const {d,az}=inverse(observer,target);if(!(d>radius+5&&d+radius<=REACH_M))return null;
  // Spherical tangent triangle: sin(half angle)=sin(radius/R)/sin(distance/R).
  const near=d-radius,far=d+radius,half=Math.asin(Math.min(1,Math.sin(radius/R)/Math.sin(d/R)))/RAD;
  // Existing terrain paths use spherical coordinates but their endpoint
@@ -169,8 +177,20 @@ async function check(observer,target,{align,terrain,heights,trees,refractionK=7/
   if(cached&&providers.every((p,i)=>p===cached.providers[i]))return {...cached.result};
   const opts={...options,isCurrent:()=>current()&&!(Date.now()>=options.deadline),check:checkpoint};
   let patches=0,terrainCells=0,buildingCells=0,treeCells=0,nearTrees=false,assumedStructures=false,until=performance.now()+6;
+  // The patches run in order, but their tiles need not: start the next AHEAD_M of ground and tree map together.
+  // Only that far, because most lines stop early and the ground has a reading budget.
+  const place=d=>({latitude:Math.asin(Math.sin(observer.latitude*RAD)*Math.cos(d/R)+Math.cos(observer.latitude*RAD)*Math.sin(d/R)*Math.cos(shape.az*RAD))/RAD,
+   longitude:observer.longitude+Math.atan2(Math.sin(shape.az*RAD)*Math.sin(d/R)*Math.cos(observer.latitude*RAD),Math.cos(d/R)-Math.sin(observer.latitude*RAD)**2)/RAD});
+  let warmed=0;
+  const warmTo=(from,lowM)=>{
+   for(;warmed<Math.min(shape.far,from+AHEAD_M);warmed+=WARM_STEP_M){
+    const p=place(warmed);Promise.resolve(terrain.sample(p,opts)).catch(()=>{});
+    if(trees.warm&&lowM-observer.elevation<=100)trees.warm([p]);
+   }
+  };
   for(const patch of shape.patches()){
    checkpoint();
+   if(warmed<patch.fromM+AHEAD_M/2)warmTo(patch.fromM,patch.lowM);
    const building=await heights.upperPatch(patch,target.id,{...opts,deferStructures:true});checkpoint();
    if(building.status!=='clear')return {...building,status:'unknown',layer:'buildings',partId:part.id};
    const land=await terrainPatch(terrain,patch,opts);checkpoint();
@@ -178,7 +198,7 @@ async function check(observer,target,{align,terrain,heights,trees,refractionK=7/
    if(building.structure){
     const {kind,obstacleId,capM}=building.structure;
     if(!Number.isFinite(land.topM)||!(patch.lowM>land.topM+capM+STRUCTURE_MARGIN_M))return {status:'unknown',reason:'upper-structure-height-unknown',kind,obstacleId,fromM:patch.fromM,toM:patch.toM,layer:'buildings',partId:part.id};
-    assumedStructures=true;
+    if(patch.lowM-land.topM<STRUCTURE_SURE_M||tallBridgeNear(place(patch.fromM)))assumedStructures=true;
    }
    const crown=await trees.upperPatch(patch,{...opts,groundMaxM:land.topM,groundMax:land.groundMax});checkpoint();
    if(crown.status!=='clear')return {...crown,status:'unknown',layer:'trees',partId:part.id};
@@ -205,7 +225,7 @@ async function check(observer,target,{align,terrain,heights,trees,refractionK=7/
   return {status:'unknown',reason:'upper-data-unavailable',partId:part.id};
  }finally{clearTimeout(timer);options.signal?.removeEventListener('abort',abort);}
 }
-const api={requiredPart,lowerProfile,corridor,terrainPatch,patchBounds,check};
+const api={requiredPart,reachM,lowerProfile,corridor,terrainPatch,patchBounds,check};
 Model.towerQuality=api;
 if(typeof module==='object'&&module.exports)module.exports=api;
 })(globalThis);

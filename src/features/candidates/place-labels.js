@@ -27,6 +27,14 @@ function resolve(data,p,kind){
  if(kind==='census-town-areas'&&names.length!==1)return {status:'ambiguous',names:[],sourceIds:[]};
  return {status:'matched',names,sourceIds:matches.map(f=>f.id)};
 }
+// 2026-12-27: 名前の無い公園などは種類だけの名前（公園の園路）になり、どこか分からない。町名が分かったら付ける。
+const GENERIC={'公園の園路':'公園','歩行広場':'広場','展望地点':'展望地点','河川沿いの歩道':'河川沿いの歩道','歩道':'歩道','歩道の撮影候補':'歩道'};
+const isGenericName=name=>Object.hasOwn(GENERIC,name);
+function townOf(address){
+ const local=String(address||'').trim().replace(/^(?:東京都|北海道|京都府|大阪府|.{2,3}県)/,'');
+ return local.replace(/^(?:.+?市(?!市).+?区|.+?市(?!市)|.+?郡.+?[町村]|.+?[区町村])/,'').replace(/[一二三四五六七八九十〇]+丁目$/,'').trim();
+}
+function townTitle(name,address){const town=isGenericName(name)&&townOf(address);return town?town+'の'+GENERIC[name]:name;}
 function enrich(row,{addresses=null,facilities=null}={}){
  const p=row.place,address=resolve(addresses,p,'census-town-areas'),facility=resolve(facilities,p,'osm-named-areas');
  const area=address.status==='matched'?address.names[0]:'',fallback=facility.status==='matched'?facility.names.join('／'):area;
@@ -34,6 +42,7 @@ function enrich(row,{addresses=null,facilities=null}={}){
  let name=p.name;
  if(riverName&&(!name||name==='河川沿いの歩道'||/^(?:撮影候補|モデル候補)/.test(name)))name=riverName+'沿いの歩道';
  else if(fallback&&(!name||/^(?:撮影候補|モデル候補)/.test(name)))name=fallback+'（モデル候補）';
+ name=townTitle(name,area);
  return {...row,place:{...p,name,subtitle:area,...(riverName?{riverName}:{})},labels:{address,facility,coordinate:point(p)?p.latitude.toFixed(5)+', '+p.longitude.toFixed(5):'',addressYear:addresses?.year??null,facilityDataDate:facilities?.dataDate??null}};
 }
 function townFiles(index,p){
@@ -158,5 +167,5 @@ function createRoadContext({fetchImpl=fetch,decodeAreas,loadFacilities=null,now=
  }
  return {read,peek};
 }
-return {resolve,enrich,edgeDistance,townFiles,townAddress,roadLines,roadMatch,facilityMatch,createRoadContext};
+return {resolve,enrich,edgeDistance,townFiles,townAddress,townTitle,isGenericName,roadLines,roadMatch,facilityMatch,createRoadContext};
 });

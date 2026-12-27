@@ -2,6 +2,8 @@
 (function(root){
 'use strict';
 const api=root.AstroNotesCandidateTerrain||(typeof require==='function'?require('./terrain-model.js'):null);
+// Tiles a long line starts reading before it reaches them. Waiting for them one by one was most of a search's time (2026-12-27).
+const AHEAD_TILES=6,AHEAD_M=8000;
 const RAD=Math.PI/180,R=6371008.8;
 function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96,maxCachedTiles=128,timeoutMs=7000,maxDurationMs=35000,lookAhead=false,layers=[['dem5a',15],['dem5b',15],['dem5c',15],['dem',14]]}={}){
  // A tile is 256 KiB. Keep at most 32 MiB of completed rasters by default,
@@ -135,13 +137,13 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
   let scan=2000;
   if(enabled)options={...options,prefetched};
   function prefetchNative(d){
-   if(!enabled||d<2000||fetched>limit-4||Date.now()-started>=maxDurationMs||prefetched.size>=2)return;
+   if(!enabled||d<2000||fetched>limit-4||Date.now()-started>=maxDurationMs||prefetched.size>=AHEAD_TILES)return;
    scan=Math.max(d,scan);
    const [layer,z]=layers[0];
-   while(scan<Math.min(maxM,d+3000)&&prefetched.size<2){
+   while(scan<Math.min(maxM,d+AHEAD_M)&&prefetched.size<AHEAD_TILES){
     const {next,far,marks}=segment(scan);
     if(far)break;
-    for(let i=1;i<marks.length&&prefetched.size<2;i++){
+    for(let i=1;i<marks.length&&prefetched.size<AHEAD_TILES;i++){
      if(marks[i]-marks[i-1]<1e-12)continue;
      const lo=scan+marks[i-1]*(next-scan),hi=scan+marks[i]*(next-scan),middle=(lo+hi)/2;
      const p=geo.destination(observer.latitude,observer.longitude,azimuth,middle/1000);
@@ -150,7 +152,7 @@ function createLive({fetchImpl=root.fetch,geo=root.AstroNotesTerrain,maxTiles=96
      const controller=new AbortController(),data=fetchTile(key,layer,z,x,y,{signal:controller.signal});
      prefetched.set(key,{controller,data});
     }
-    if(prefetched.size<2)scan=next;
+    if(prefetched.size<AHEAD_TILES)scan=next;
    }
   }
   try{

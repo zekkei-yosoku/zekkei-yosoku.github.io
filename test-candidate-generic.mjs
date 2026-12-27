@@ -95,7 +95,7 @@ test('long native DEM traces overlap reads, keep the ordered result and cancel u
  }
  const long=reader(),first=await long.terrain.trace(from,ray);
  assert.equal(first.status,'model-clear');
- assert.equal(long.stats().peak,2);
+ assert(long.stats().peak>1&&long.stats().peak<=7,'reads ahead, but only a few tiles: '+long.stats().peak);
  assert.equal(long.stats().calls,long.terrain.stats().fetched);
  const serial=reader({lookAhead:false});
  assert.deepEqual(await serial.terrain.trace(from,ray),first);
@@ -1029,4 +1029,43 @@ test('retry source pages cannot grow held point failures by another page on each
  now=Math.max(now+10000,next.retryAt);const waiting=await engine.searchRecommended(plan,{...options,more:true});assert.deepEqual(calls,['initial','a']);assert.equal(waiting.coverage.retryPending,5);assert(waiting.retryAt>now,'a blocked ready source must not hide the actual point retry wait');
  now+=60000;allRecovered=true;const done=await engine.searchRecommended(plan,{...options,more:true});assert.deepEqual(calls,['initial','a','b']);assert.equal(done.rows.length,9);assert.equal(done.canContinue,false);
  assert(held.every(n=>n<=3+4),'held work remains within the buffer plus one returned provider page');
+}));
+
+// 2026-12-27 検索の高速化: 候補と順番を変えずに、並べて読む・届かない所を外す・同じ場所の残りを省く。
+test('looking ahead keeps the order, the rows and the counts, and stops when the batch is cancelled',()=>recommendedFixture(async()=>{
+ const points=recommendedPoints(24),run=async lookAhead=>{
+  const order=[];let active=0,peak=0;
+  const engine=createGenericSearch({bodies,lookAhead,yieldTask:async()=>{},provider:{load:async()=>({points,coverage:{nextCursor:null}})},evaluate:async(p,q)=>{
+   peak=Math.max(peak,++active);await new Promise(r=>setTimeout(r,Number(q.id.slice(1))%3));active--;order.push(q.id);
+   return Number(q.id.slice(1))%2?recommendedRow(q):{recommend:false,status:'model-blocked'};}});
+  const result=await engine.searchRecommended(plan,{targetPlaces:50});
+  return {rows:result.rows.map(r=>r.id),counts:result.counts,peak,evaluated:order.length};};
+ const plain=await run(1),ahead=await run(8);
+ assert.equal(plain.peak,1);assert(ahead.peak>1&&ahead.peak<=8,String(ahead.peak));
+ assert.deepEqual(ahead.rows,plain.rows);assert.deepEqual(ahead.counts,plain.counts);assert.equal(ahead.evaluated,24,'each point once');
+ let current=true,late=0;
+ const stopped=createGenericSearch({bodies,lookAhead:8,yieldTask:async()=>{},provider:{load:async()=>({points,coverage:{nextCursor:null}})},evaluate:async(p,q,d,{isCurrent})=>{
+  await new Promise(r=>setTimeout(r,2));if(q.id==='r0')current=false;else if(!isCurrent())late++;return recommendedRow(q);}});
+ assert((await stopped.searchRecommended(plan,{isCurrent:()=>current})).cancelled);await new Promise(r=>setTimeout(r,20));
+ assert(late>0,'work started ahead sees the cancellation');
+}));
+test('places beyond the reach of the upper-tower check are never evaluated; other targets keep them',()=>recommendedFixture(async()=>{
+ const far=[{...point,id:'near',surfaceId:'near',latitude:35.1},{...point,id:'far',surfaceId:'far',latitude:35.6}];
+ const run=async reachM=>{const seen=[];const engine=createGenericSearch({bodies,reachM,yieldTask:async()=>{},provider:{load:async()=>({points:far,coverage:{nextCursor:null}})},evaluate:async(p,q)=>{seen.push(q.id);return recommendedRow(q);}});
+  await engine.searchRecommended(plan);return seen;};
+ assert.deepEqual(await run(()=>50000),['near']);assert.deepEqual(await run(()=>Infinity),['near','far']);
+ const Q=require('./src/features/candidates/tower-quality.js');assert.equal(Q.reachM({...target,rim:[]}),Infinity);assert.equal(Q.reachM({id:'skytree',parts:[{id:'deck',m:350},{id:'tip',m:634}]}),50000);
+}));
+test('one place stops after enough standing points; near trees count half, other banks and surveyed places stay',()=>recommendedFixture(async()=>{
+ const step=.0001,make=(id,i,more={})=>({...point,id,surfaceId:id,placeId:'osm/way/1',latitude:35+i*step,...more});
+ const run=async(points,quality=()=>({}))=>{const seen=[];const engine=createGenericSearch({bodies,enoughPoints:3,yieldTask:async()=>{},provider:{load:async()=>({points,coverage:{nextCursor:null}})},
+  evaluate:async(p,q)=>{seen.push(q.id);return {...recommendedRow(q),quality:quality(q)};}});const result=await engine.searchRecommended(plan,{targetPlaces:50});return {seen:seen.length,ids:seen,skipped:result.counts.sameArea};};
+ const park=Array.from({length:12},(_,i)=>make('p'+i,i));
+ assert.deepEqual([(await run(park)).seen,(await run(park)).skipped],[3,9]);
+ assert.equal((await run(park,()=>({upperTower:{nearTrees:true}}))).seen,6,'keeps looking for a spot without a tree');
+ const mixed=await run([...park,make('surveyed',3,{surveyedTargets:['user-arbitrary']}),make('away',60)]);assert(mixed.ids.includes('surveyed')&&mixed.ids.includes('away'));
+ const next=await run([...park,...Array.from({length:4},(_,i)=>make('next'+i,i+4,{placeId:'osm/way/2'}))]);assert.equal(next.ids.filter(id=>id.startsWith('next')).length,3,'another park nearby is a place of its own');
+ const bank=side=>({placeKind:'riverbank',sourceEvidence:{riverBank:{river:'R',side}}});
+ const banks=await run([...Array.from({length:5},(_,i)=>make('l'+i,i,bank(-1))),...Array.from({length:5},(_,i)=>make('r'+i,i+5,bank(1)))]);
+ assert.equal(banks.ids.filter(id=>id[0]==='l').length,3);assert.equal(banks.ids.filter(id=>id[0]==='r').length,3);
 }));

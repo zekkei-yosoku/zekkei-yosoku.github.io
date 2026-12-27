@@ -110,6 +110,8 @@ function structureModelTop(o,data){
  return m.topM;
 }
 function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):null),base='data/building-heights/',loadIndex=null,gsiAlong=null,groundAt=null,ownFootprint=null,ownFootprintVersion=null,obstacles=null}={}){
+ // One mesh is 83 KB. The lines of one search cross about 450 of them; keeping 160 read the same files nine times over (2026-12-27).
+ const MESH_LIMIT=512;
  let indexPromise=null;const meshes=new Map(),ready=new Map(),overlays=new Map(),partLoads=new Map(),parts=new Map(),ownCells=new Map();
  const blockedEndpoints=new Map(),BLOCKED_ENDPOINT_LIMIT=1024;
  const footprintVersionOf=targetKey=>targetKey&&ownFootprint?ownFootprintVersion?.(targetKey):undefined;
@@ -140,29 +142,28 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
    // The part index names each file by its SHA-256; a different file is not used.
    const packed=await r.arrayBuffer();if(!(await sha(packed)).startsWith(entry[0]))throw Error('height-mesh-version');
    const grid=decode(new Uint8Array(await decompressCandidateBytes(packed).arrayBuffer()));ready.set(code,grid);return grid;})().catch(e=>{meshes.delete(code);throw e;}));
-  if(meshes.size>160){const old=meshes.keys().next().value;meshes.delete(old);ready.delete(old);}
+  if(meshes.size>MESH_LIMIT){const old=meshes.keys().next().value;meshes.delete(old);ready.delete(old);}
   return meshes.get(code);
  }
- // All height readers share six IO slots. A search uses at most three (current
- // mesh + two ahead); preview margins still leave a slot for a central reader.
+ // Previews keep six IO slots, one of them for the central reader. A search evaluates several places at once and has
+ // eight of its own (2026-12-27: with three shared slots a search spent half of its time waiting for this queue).
  // Already-issued raw reads remain shared: cancelling one owner never aborts
  // a mesh another owner needs. Cancelled queued work starts no request.
- const heightReads=[],PREVIEW_READ_LIMIT=6,PREVIEW_MESH_LIMIT=256,PREVIEW_WAIT_MS=8000,PREVIEW_RANGE_M=50000;
+ const heightReads=[],PREVIEW_READ_LIMIT=6,SEARCH_READ_LIMIT=8,PREVIEW_MESH_LIMIT=256,PREVIEW_WAIT_MS=8000,PREVIEW_RANGE_M=50000;
  let activePreviewReads=0,activeSearchReads=0;
  function runPreviewReads(){
-  while(activePreviewReads<PREVIEW_READ_LIMIT){
+  for(;;){
    for(let i=heightReads.length-1;i>=0;i--)if(!heightReads[i].owner.current()){heightReads.splice(i,1)[0].reject(Error('candidate-cancelled'));}
    let chosen=-1;
    for(let i=0;i<heightReads.length;i++){
     const kind=heightReads[i].owner.kind,search=kind==='demand'||kind==='ahead';
-    if(search&&activeSearchReads>=3||kind==='frontage'&&activePreviewReads>=PREVIEW_READ_LIMIT-1)continue;
+    if(search?activeSearchReads>=SEARCH_READ_LIMIT:activePreviewReads>=PREVIEW_READ_LIMIT-(kind==='frontage'?1:0))continue;
     if(chosen<0||readPriority(kind)<readPriority(heightReads[chosen].owner.kind))chosen=i;
    }
    if(chosen<0)return;
    const {load,owner,resolve,reject}=heightReads.splice(chosen,1)[0],search=owner.kind==='demand'||owner.kind==='ahead';
-   activePreviewReads++;
-   if(search)activeSearchReads++;
-   Promise.resolve().then(()=>{requireCurrent(owner.current);return load();}).then(resolve,reject).finally(()=>{activePreviewReads--;if(search)activeSearchReads--;runPreviewReads();});
+   if(search)activeSearchReads++;else activePreviewReads++;
+   Promise.resolve().then(()=>{requireCurrent(owner.current);return load();}).then(resolve,reject).finally(()=>{if(search)activeSearchReads--;else activePreviewReads--;runPreviewReads();});
   }
  }
  const readPriority=kind=>({demand:0,center:1,ahead:2,frontage:3})[kind];
@@ -294,7 +295,7 @@ function create({fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):nul
  function overlay(code,data,targetKey){
   const key=code+'|'+targetKey;if(overlays.has(key))return overlays.get(key);
   const m=new Map(),own=new Set();for(const [id,byMesh] of Object.entries(data.targets||{})){if(!byMesh[code])continue;if(id===targetKey){for(const [i] of byMesh[code].cells)own.add(i);continue;}for(const [i,v] of byMesh[code].cells)if(v>(m.get(i)||0))m.set(i,v);}
-  m.own=own;overlays.set(key,m);if(overlays.size>64)overlays.delete(overlays.keys().next().value);return m;
+  m.own=own;overlays.set(key,m);if(overlays.size>MESH_LIMIT)overlays.delete(overlays.keys().next().value);return m;
  }
  // skipTrees: the caller read the trees' own heights on this line (tree-heights.js), so OSM woods add nothing.
  async function trace(observer,ray,{isCurrent=()=>true,skipTrees=false}={}){

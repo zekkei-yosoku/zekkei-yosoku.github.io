@@ -3346,7 +3346,7 @@ function createExactTerrainBatch({inJapan,tileXf,tileYf,loadTile,pixelToElevatio
   // 前は200枚を入れた順に捨てていて、スカイツリーへ向かう線が皆通る升目ほど捨てては取り直していた
   // （候補探索の15分で同じ升目を最大431回、合わせて約10.6万回・3.35GB）。使うたびに後ろへ回し、最後に使った順で捨てる。
   // 1枚は都心で約114KB（前の形は約794KB。2026-11-12 Chromeで測定）。1200枚で前の200枚と同じくらいのメモリ
-  const BUILDING_TILE_LIMIT = 1200;
+  const BUILDING_TILE_LIMIT = 2400;
   const buildingTiles = new Map();
   function packBuildingTile(tile, x, y) {
     const n = 2 ** WATER_Z, keep = [];
@@ -5175,7 +5175,17 @@ if(typeof AstroNotesCityModels!=='undefined')globalThis.SoramiCityModels=AstroNo
     return world;
   }
   const modelHeight=(model,top,z)=>model.heightMode==="translate-top"?(model.groundAnchored&&z===0?0:z+top-model.heightM):z*top/model.heightM;
-  function modelOutline(observer,target,model,{eyeM=1.5,heightM=null,ringsOnly=false}={}) {
+  // The search asks for the same rings from one place several times (the matching time, then the sight lines). Read-only.
+  const ringsCache=new Map();
+  function modelOutline(observer,target,model,options={}) {
+    if(!options.ringsOnly)return buildModelOutline(observer,target,model,options);
+    const key=[observer.latitude,observer.longitude,observer.elevation??0,options.eyeM===undefined?1.5:options.eyeM,options.heightM??'',target.id,target.latitude,target.longitude,target.groundM??0,partOf(target,"tip")?.m??target.parts?.[0]?.m,ATM?ATM.targetK():''].join();
+    const saved=ringsCache.get(key);if(saved?.model===model)return saved.rings;
+    const rings=buildModelOutline(observer,target,model,options);
+    if(ringsCache.size>=32)ringsCache.clear();
+    ringsCache.set(key,{model,rings});return rings;
+  }
+  function buildModelOutline(observer,target,model,{eyeM=1.5,heightM=null,ringsOnly=false}={}) {
     const ground=target.groundM??0,top=heightM??((partOf(target,"tip")||target.parts[0]).m-ground);
     if(!(top>.5))return null;
     const world=modelWorld(target,model);

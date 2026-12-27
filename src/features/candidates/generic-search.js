@@ -24,6 +24,27 @@ function bandSeeds(inverse,band){
 }
 // 2026-12-27: 対象から離れた場所だけ（plan.minDistanceM）、または近い場所だけ（plan.maxDistanceM）を探す指定。指定が無ければ種も鍵も従来と同じ。
 // 種は中心の位置なので、種の半径のどこかが範囲に入れば残し、確定した撮影地点は指定ちょうどで切る。
+// 2026-12-27: 見通しを確かめられる距離（塔の上部は50km）より遠い地点は、調べても必ず候補にならない。11/25の月×スカイツリーでは
+// 時間の約半分がそこに使われていた。地点は土手の上などへ少し動くので、その分の余裕（REACH_SLACK_M）を見て外す。
+const REACH_SLACK_M=200;
+function beyondReach(plan,p,limitM,slackM=0){
+ return !!plan.target&&Number.isFinite(limitM)&&Geo.distanceKm(plan.target.latitude,plan.target.longitude,p.latitude,p.longitude)*1000-slackM>limitM+REACH_SLACK_M;
+}
+// 2026-12-27: 同じ公園の中を何十地点も最後まで計算すると、別の場所へ進むのが遅れる。同じ公園・同じ道（placeId）の、周り NEARBY_M に
+// 候補が enough 地点あれば、残りは調べない。名前の違う隣の場所は減らさず、1地点は時刻がいくつあっても1つと数える。すぐ前に木がある立ち位置は半分に数え、木のない所を倍の数まで探す。対岸は別の場所。
+const NEARBY_M=200;
+function enoughNearby(rows,p,enough){
+ if(!(enough>0)||!p.placeId||p.surveyedTargets||rows.length<enough)return false;
+ const bank=p.sourceEvidence?.riverBank,counted=new Set();let found=0;
+ for(const row of rows){
+  const o=row.assumedObserver||row.place;
+  if(!o||o.placeId!==p.placeId||o.surveyedTargets||(o.placeKind??row.placeKind)!==p.placeKind)continue;
+  const spot=o.latitude+','+o.longitude;if(counted.has(spot))continue;counted.add(spot);
+  const other=o.sourceEvidence?.riverBank;if(bank&&other&&bank.river===other.river&&bank.side!==other.side)continue;
+  if(Geo.distanceKm(o.latitude,o.longitude,p.latitude,p.longitude)*1000<=NEARBY_M&&(found+=row.quality?.upperTower?.nearTrees?.5:1)>=enough)return true;
+ }
+ return false;
+}
 function outsideDistance(plan,p,slackM=0){
  if(!plan.target||!(plan.minDistanceM>0||plan.maxDistanceM>0))return false;
  const m=Geo.distanceKm(plan.target.latitude,plan.target.longitude,p.latitude,p.longitude)*1000;
@@ -62,10 +83,11 @@ function regionsFor(seeds){
  return [...map.values()].sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
 }
 const placeKindsFor=plan=>new Set(['viewpoint','plaza','park','riverbank',...(plan.includeRoads===true?['sidewalk','road']:[])]);
-function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCandidate=()=>true,maxPointsPerBatch=40,maxDeferredPoints=384,inverseOptions={},now=()=>Date.now(),yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
+function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCandidate=()=>true,maxPointsPerBatch=40,maxDeferredPoints=384,
+ reachM=()=>Infinity,lookAhead=1,enoughPoints=0,inverseOptions={},now=()=>Date.now(),yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const sessions=new Map();
  const fresh=(key,inverse,lastResult=null)=>({key,regions:regionsFor(inverse?.seeds),span:null,inverse,lastResult,rows:[],queue:[],pointData:new Map(),pointDomains:new Map(),visitedDomains:new Set(),timeDeferred:new Set(),seen:new Set(),seenRows:new Set(),cursor:0,started:false,
- counts:{checked:0,unknown:0,blocked:0,noOverlap:0,unverified:0,heightUnknown:0,nearBuilding:0,obstacle:0,outsideFrame:0,offDistance:0,mapRegions:0,mapPoints:0,
+ counts:{checked:0,unknown:0,blocked:0,noOverlap:0,unverified:0,heightUnknown:0,nearBuilding:0,obstacle:0,outsideFrame:0,offDistance:0,mapRegions:0,mapPoints:0,sameArea:0,
  deferred:0},coverage:[],retryWork:new Map(),busy:false});
  // Rechecking the same conditions replaces only working progress. The last
  // complete result remains available when a recheck fails or is cancelled.
@@ -81,7 +103,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
    return kind==='unknown'&&source?.kind==='surveyed-viewpoint'&&!!evidence&&['research-kind','research-description','mapped-category','official-description','unclassified'].includes(evidence.basis)
     &&typeof evidence.detail==='string'&&Array.isArray(evidence.sourceUrls)&&evidence.sourceUrls.every(url=>typeof url==='string');
   };
-  const wanted=()=>!signal?.aborted&&now()<deadline&&isCurrent();
+  const wanted=()=>!signal?.aborted&&(deadline===Infinity||now()<deadline)&&isCurrent();
   // Shared loaders may finish after this action. Stop waiting without granting
   // their late response ownership of the queue or any displayed result.
   const wait=(promise,reader=signal)=>{
@@ -118,7 +140,8 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     await wait(bodies.ensure(plan.body));if(!ownsPreparation())return stopped();
     onProgress({stage:'inverse',checked:0});
     const solve=p=>Composition.inverseSeeds(p,{bodies,isCurrent:ownsPreparation,yieldTask,...inverseOptions});
-    const inverse=distanceSeeds(bandSeeds(await wait(root.AstroNotesTrialOverlap?.inverse?.(plan,solve)??solve(plan)),plan.seedBand),plan);
+    const inverse=distanceSeeds(bandSeeds(await wait(root.AstroNotesTrialOverlap?.inverse?.(plan,solve)??solve(plan)),plan.seedBand),plan),limitM=reachM(plan.target);
+    if(inverse?.seeds&&Number.isFinite(limitM))inverse.seeds=inverse.seeds.filter(seed=>!beyondReach(plan,seed,limitM,seed.radiusM||500));
     if(!ownsPreparation())return stopped();
     session=fresh(key,inverse,preparing.lastResult);
     // The page reload saved rows, but not the provider and evaluator queues.
@@ -129,9 +152,9 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
    finally{preparing.busy=false;}
   }
   if(!more&&session.started)return {...result(session),cached:true};
-  session.busy=true;session.current=wanted;let pendingPoint=null;
+  session.busy=true;session.current=wanted;let pendingPoint=null,batchOpen=true;const ahead=new Map();
   try{
-   const enqueue=(points,data)=>{for(const p of points){if(!allowedPoint(p)||!kindAllowed(p))continue;
+   const limitM=reachM(plan.target),enqueue=(points,data)=>{for(const p of points){if(!allowedPoint(p)||!kindAllowed(p)||beyondReach(plan,p,limitM))continue;
     const id=[p.surfaceId||p.sourceId,p.latitude.toFixed(7),p.longitude.toFixed(7),p.surfaceHeightM??p.groundM].join(':');if(session.seen.has(id))continue;
     session.seen.add(id);
     // 調査済みの地点は立つ位置が動かないので、計算の前に下限で外せる。
@@ -202,6 +225,26 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
    }
    session.started=true;let count=0;
    let publishFirst=onFirstResult&&!session.rows.length;
+   // 2026-12-27: 1地点ずつ通信を待つと、検索の時間の半分が待ちになる。この回で次に調べる地点を先に始めておく。
+   // 結果は従来と同じ順番で1件ずつ採るので、候補・件数・区切りは変わらない。この回が終わったら先読みは止める。
+   const evaluateAt=(point,data,alive)=>root.AstroNotesTrialOverlap?.evaluate?.(plan,p=>evaluate({...p,requestKey:key},point,data,{isCurrent:alive,signal,deadline}))??evaluate({...plan,requestKey:key},point,data,{isCurrent:alive,signal,deadline});
+   const alive=()=>batchOpen&&wanted();
+   const startAhead=point=>{
+    const upcoming=session.queue.filter(p=>p!==point&&!p.surveyedTargets&&!deferred(p)&&!ahead.has(p));
+    // 選ぶ順（まだ見ていない面が先）を、先読みする分だけ先に当てはめる。外れても、始めた計算は後でそのまま使う。
+    const domains=new Set([session.pointDomains.get(point),...[...ahead.keys()].map(p=>session.pointDomains.get(p))]);
+    const next=()=>{let i=diverse?upcoming.findIndex(p=>{const d=session.pointDomains.get(p);return d==null||!session.visitedDomains.has(d)&&!domains.has(d);}):0;
+     // 見ていない面が無ければ、この回は次の地点データを読みに行く。同じ面の残りを先に始めても捨てることになる。
+     if(i<0&&diverse&&session.cursor!==null)return null;
+     return upcoming.splice(Math.max(0,i),1)[0];};
+    const left=Math.min(maxPointsPerBatch,pointLimit)-count-1;
+    while(ahead.size<Math.min(lookAhead-1,left)&&upcoming.length){
+     const p=next();if(!p)break;
+     if(session.mapContext&&prefilter.point(plan,p,session.mapContext)===false||diverse&&enoughNearby(session.rows,p,enoughPoints))continue;
+     domains.add(session.pointDomains.get(p));
+     const job=Promise.resolve().then(()=>evaluateAt(p,session.pointData.get(p)||session.data,alive));job.catch(()=>{});ahead.set(p,job);
+    }
+   };
    while(session.queue.length&&count<Math.min(maxPointsPerBatch,pointLimit)){
     if(!wanted())return {cancelled:true};
     if(shouldPause())break;
@@ -221,9 +264,14 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
      const domain=session.pointDomains.get(point);if(domain!=null)session.visitedDomains.add(domain);session.pointDomains.delete(point);};
     if(session.mapContext&&!point.surveyedTargets?.includes(plan.target?.id)&&prefilter.point(plan,point,session.mapContext)===false){
      session.retryWork.delete(point);consume();session.counts.checked++;session.span=widenSpan(session.span,plan,point);session.counts.blocked++;session.counts.mapPoints++;continue;}
+    if(diverse&&enoughNearby(session.rows,point,enoughPoints)){session.retryWork.delete(point);ahead.delete(point);consume();session.counts.sameArea++;continue;}
     onProgress({stage:'evaluate',...session.counts,pending:session.queue.length});
     pendingPoint=point;
-    const tested=await wait(root.AstroNotesTrialOverlap?.evaluate?.(plan,p=>evaluate({...p,requestKey:key},point,data,{isCurrent:wanted,signal,deadline}))??evaluate({...plan,requestKey:key},point,data,{isCurrent:wanted,signal,deadline}));
+    const started=ahead.get(point);ahead.delete(point);
+    const job=started||evaluateAt(point,data,alive);
+    // 調査済みの地点は地形の読取枠を1か所で使い切るので、並べて始めない。
+    if(lookAhead>1&&!point.surveyedTargets){Promise.resolve(job).catch(()=>{});startAhead(point);}
+    const tested=await wait(job);
     if(!wanted())return {cancelled:true};
     // Only this explicit, non-cached transport failure is retryable. A missing
     // model, a 404 tile or an unknown structure height is not a transport retry.
@@ -263,6 +311,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
    }
    session.lastResult=result(session);return session.lastResult;
   }finally{
+   batchOpen=false;ahead.clear();
    // A slow location must not starve every other location on each Continue.
    // Retain its exact source data and retry it after untried work; cancellation
    // by the user keeps the original pending position instead.

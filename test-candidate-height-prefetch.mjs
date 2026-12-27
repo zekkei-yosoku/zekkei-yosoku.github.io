@@ -55,7 +55,7 @@ test('cancelled search retires its queue without cancelling another reader of th
  await rejected;assert.equal((await second).status,'clear');await f.idle();
  assert.equal(new Set(f.stats().calls).size,f.stats().calls.length,'each shared URL is fetched once');assert(f.stats().peak<=3);
 });
-test('preview and search share six physical read slots while search verdict stays independent',async()=>{
+test('preview and search read each file once within their own slots while search verdict stays independent',async()=>{
  const f=fixture({delay:8}),plain=fixture();
  const [actual,preview]=await Promise.all([f.model.trace(observer,ray),f.model.frontage(observer,[0],8000)]);
  assert.deepEqual(actual,await plain.model.trace(observer,ray));assert.equal(preview[0].complete,true);await f.idle();

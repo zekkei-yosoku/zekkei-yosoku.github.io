@@ -51,3 +51,8 @@ test('builder preserves a relation hole despite a same-named outer way and quara
   assert(!data.features.some(f=>f.id==='way/1'));assert(data.skipped.some(f=>f.id==='way/4'));assert.deepEqual(L.resolve(data,{latitude:35.712,longitude:139.804},'osm-named-areas').names,['Inner Garden']);assert.deepEqual(L.resolve(data,{latitude:35.710,longitude:139.801},'osm-named-areas').names,['Same Park']);assert.equal(towns.features[0].polygons[0][0].length,outer.length);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('a nameless place takes the town; a real name and an unknown town stay as they are',()=>{
+ for(const [name,address,want] of [['公園の園路','神奈川県川崎市宮前区鷺沼四丁目','鷺沼の公園'],['公園の園路','東京都墨田区両国一丁目','両国の公園'],['歩行広場','千葉県市川市国府台三丁目','国府台の広場'],
+  ['河川沿いの歩道','東京都大田区多摩川二丁目','多摩川の河川沿いの歩道'],['公園の園路','千葉県印旛郡酒々井町上岩橋','上岩橋の公園'],['公園の園路','','公園の園路'],['公園の園路','千葉県市川市','公園の園路'],['里見公園','千葉県市川市国府台三丁目','里見公園']])
+  assert.equal(L.townTitle(name,address),want);
+});
