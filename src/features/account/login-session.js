@@ -8,9 +8,9 @@ import {accessCheckedAt,accessState,apiTransport,auth,authStorage,dataOwner,last
 import {renderAuthButton} from './status.js';
 import {accountSync} from './sync-bridge.js';
 import {wantsRemember} from './remember-and-token.js';
-import {resumeAccount} from './account-actions.js';
 import {finishRatingLogin} from './auth-panels.js';
-import {adminUnmount,clearAdminView,privateDraft} from './admin-view.js';
+import {resumeAccount} from './account-actions.js';
+import {adminUnmount,clearAdminView,privateDraft,renderPrivateEntry} from './admin-view.js';
 let loginSettling = false;
 /// ログインできたときの共通処理。初回は端末に残っているものを全部上げる。
 async function onLoggedIn(res, remember = wantsRemember(), { keepOpen = false } = {}) {
@@ -59,6 +59,8 @@ async function onLoggedIn(res, remember = wantsRemember(), { keepOpen = false } 
     syncInfo = null; store.set("sorami.sync", null);
   }
   dataOwner = auth.loginId; store.set("sorami.owner", dataOwner);
+  // 設定から入り直した時、上の clearAdminView が消した管理者の入口を戻す（2026-12-27。設定は開いたままで、描き直す機会がなかった）
+  if ($("appSettings").open) void renderPrivateEntry();
   await accountSync().syncNow();
   if (generation !== accessState.generation || auth?.loginId !== res.loginId) return;
   renderAuthButton();

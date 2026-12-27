@@ -30,9 +30,8 @@ $("passkeyLogin").onclick = async () => {
       clientExtensionResults: cred.getClientExtensionResults() } });
     await onLoggedIn(res);
   } catch (e) {
-    // 利用者が生体認証を取り消した場合はエラーにしない
-    if (e.name === "NotAllowedError") return;
-    authFail($("authErr"), e.message);
+    // 取り消し・時間切れ・使えるパスキーが無い、は同じ名前で来て区別できない。黙ると何も起きないように見える（2026-12-27）
+    authFail($("authErr"), e.name === "NotAllowedError" ? "パスキーでのログインは完了していません。もう一度試すか、パスワードでログインしてください" : e.message);
   }
 };
 $("pwLogin").onclick = async () => {

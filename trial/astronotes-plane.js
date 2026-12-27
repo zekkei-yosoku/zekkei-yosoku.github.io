@@ -370,7 +370,8 @@
         const hour = new Date(h.at + 9 * 3600000).getUTCHours();
         // 期待機数＝円盤が航路にかかっている時間 × その経路の到着（出発）率
         // 到着か出発かで時刻表の便数を分ける（朝は出発が多く、夜は到着が多い）
-        planes += RT.trafficAt(hour, h.kind) / lanesAt(h.kind, h.at) / 60 * h.diskMin;
+        h.planes = RT.trafficAt(hour, h.kind) / lanesAt(h.kind, h.at) / 60 * h.diskMin;
+        planes += h.planes;
         minutes += h.windowMin;
       }
       const best = hits.reduce((a, b) => (quality(b) > quality(a) ? b : a), hits[0]);

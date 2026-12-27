@@ -1,3 +1,4 @@
+const {collectPageErrors}=require('./page-errors.cjs');
 // 2026-11-26 trial 探すの全画面地図（段階①）の受入: 探すは地図が既定、条件帯→その場で展開（条件だけ）、新しい地点は地図のボタン→下部シート、
 // カードに実際に重なる時間、選んだ天体だけ・軌道は3点円弧、見え方は来た所へ戻る。
 require('./no-open-meteo.cjs');
@@ -20,7 +21,7 @@ async function open(browser,width,theme){
   if(u.host==='nominatim.openstreetmap.org')return route.fulfill({json:{address:{city:'テスト市',quarter:'選んだ地点'}}});
   if(/open-meteo|cyberjapandata|overpass|openstreetmap|wikidata/.test(u.host))return route.abort();
   return route.continue();});
- const page=await context.newPage();page.setDefaultTimeout(30000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const page=await context.newPage();page.setDefaultTimeout(30000);const errors=[];collectPageErrors(page,errors);
  await page.goto(base+'index.html#/explore');
  await page.waitForFunction(()=>typeof SkyMapUI==='object'&&typeof aimTargetList==='function'&&typeof startupSessionReady!=='undefined');
  await page.evaluate(async o=>{await startupSessionReady;await AstroNotesAssets.ensureModels();groundAt=async()=>30;aimBuildingDays=async()=>[];navigationHistory.pushRoute('#/explore');
@@ -157,7 +158,7 @@ async function reopenKeepsSearch(type,engine){
   const context=await browser.newContext({viewport:{width:390,height:900},locale:'ja-JP',timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
   await context.addInitScript(fixture,tools);await context.addInitScript(()=>localStorage.setItem('sorami.skyMap:date-test',JSON.stringify({body:'moon',targetId:'skytree',partId:'tip',limb:'center',matchMode:'limb',at:Date.parse('2026-11-05T03:58:31+09:00')})));
   await context.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin===new URL(base).origin)return route.continue();if(/zekkei-api|localhost:8787/.test(u.origin))return route.fulfill({json:{allowed:true,tool:'skymap',loginId:'date-test',tools,favorites:[],sightings:[],records:[],rev:1}});return route.abort();});
-  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(20000);
+  const page=await context.newPage(),errors=[];collectPageErrors(page,errors);page.setDefaultTimeout(20000);
   try{
    await page.goto(base+'#/explore');await page.waitForFunction(()=>typeof SkyMapUI==='object'&&typeof AstroNotesCandidatePicker==='object');
    await page.evaluate(async()=>{await startupSessionReady;await AstroNotesAssets.ensureModels();groundAt=async()=>25;aimBuildingDays=async()=>[];navigationHistory.pushRoute('#/explore');SkyMapUI.setTarget('skytree');const b=document.getElementById('skyMapBody');b.value='moon';b.onchange();SkyMapUI.setTime(Date.parse('2026-11-05T03:58:31+09:00'));});

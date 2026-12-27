@@ -27,7 +27,7 @@ const locked=c=>c.$('aimView').attrs.has('data-locked');
 
 {const c=fixture(null);
  assert.equal(c.renderAimAccess(),false);assert.ok(locked(c));assert.equal(c.$('aimAccess').hidden,false);
- assert.equal(c.$('aimAccessMessage').textContent,'ログインすると利用権限を確認できます');assert.equal(c.$('aimAccessLogin').hidden,false);}
+ assert.equal(c.$('aimAccessMessage').textContent,'構図を使うにはログインしてください');assert.equal(c.$('aimAccessLogin').hidden,false);}
 
 {const c=fixture({token:'fixture-only-token',tools:['skymap','plane']});
  assert.equal(c.renderAimAccess(),false);assert.ok(locked(c));

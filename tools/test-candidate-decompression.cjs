@@ -1,3 +1,4 @@
+const {collectPageErrors}=require('./page-errors.cjs');
 // Fixed DEM bytes, real trial decoder and a reload while a live stream is held.
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
@@ -33,7 +34,7 @@ async function verify(browser,engine){
   });
   await context.route('**/*',route=>new URL(route.request().url()).origin===new URL(base).origin?route.continue():route.abort());
   const page=await context.newPage(),errors=[];
-  page.on('pageerror',error=>errors.push(error.message));
+  collectPageErrors(page,errors);
   await page.goto(base+'index.html#/explore');
   const ready=()=>page.waitForFunction(()=>typeof AstroNotesCandidateTerrain?.decode==='function');
   await ready();

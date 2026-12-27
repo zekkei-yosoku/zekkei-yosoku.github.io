@@ -58,7 +58,8 @@ async function search(p,visibleCount=3,checkFirst=false,releaseLabels=null){
   assert(await working.getByRole('status').isVisible());
   assert(await working.getByRole('progressbar').isVisible());
   assert(await working.getByRole('button',{name:'キャンセル',exact:true}).isVisible());
-  assert(!(await working.innerText()).match(/\d+地点/),'progress does not present checked samples as candidate counts');
+  // 2026-12-27: the number of checked points may be shown, but only when it says so (it is not a candidate count).
+  assert(!(await working.innerText()).match(/\d+地点(?!を確認)/),'progress does not present checked samples as candidate counts');
   if(releaseLabels)releaseLabels();
   await p.evaluate(()=>{candidateFixture.holdSecond=false;candidateFixture.releaseSecond();candidateFixture.releaseSecond=null;});
  }

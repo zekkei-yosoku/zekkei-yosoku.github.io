@@ -9,7 +9,7 @@ function downloadLibraryBackup(){
  const local=globalThis.MyPlacesUI?.backupState?.()||{observations:[],shapes:{}};
  const payload=AstroNotesLibrary.backup({favorites,sightings,...local,owner:auth?.loginId||dataOwner});
  const blob=new Blob([JSON.stringify(payload,null,1)],{type:'application/json'}),a=document.createElement('a');
- a.href=URL.createObjectURL(blob);a.download=`AstroNotes-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+ a.href=URL.createObjectURL(blob);a.download=`AstroNotes-${AstroNotes.Jst.date(Date.now())}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 $("exportBtn").onclick=downloadLibraryBackup;
 $("importBtn").onclick=()=>$("importFile").click();

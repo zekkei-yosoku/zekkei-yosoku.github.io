@@ -159,6 +159,7 @@ html:has(#skyMapView[data-explore-sheet].map-ws:not([hidden])),body:has(#skyMapV
 #skyMapView[data-explore-stage=search][data-explore-sheet].map-ws #exploreConditions{position:fixed;top:var(--sheet-top);bottom:var(--ws-footer-h,120px);left:0;right:0;z-index:30;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:0 max(12px,env(safe-area-inset-right)) 16px max(12px,env(safe-area-inset-left));background:var(--card);margin:0;border:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -6px 20px #0004}
 #skyMapView[data-explore-sheet].map-ws :is(.sky-map-head,#exploreConditions>summary,#exploreSkyInfo,#exploreTabs,#exploreScenePanel,#skyMapShareRow,#skyMapCustom,#skyMapTargetInfo,.sky-map-definition,#exploreMapPanel>details,.explore-condition-fields>:not(#candidateWorkspaceAction)){display:none!important}
 #skyMapView[data-explore-stage=search][data-explore-sheet].map-ws #candidateWorkspaceAction{display:grid;margin:0;padding:8px 0 0;border:0}
+#skyMapView[data-explore-sheet].map-ws #additionalCandidateSearch>details>label.tiny{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,12em);align-items:center;gap:12px;margin:0 0 8px}
 #skyMapView[data-explore-sheet].map-ws :is(#exploreOpportunityLink,.explore-discovery-tabs){display:none}
 #skyMapView[data-explore-sheet].map-ws .explore-sheet-heading{display:flex;position:sticky;top:0;z-index:2;align-items:center;justify-content:space-between;gap:12px;background:var(--card);padding:4px 0;border-bottom:1px solid var(--line)}
 #skyMapView[data-explore-sheet].map-ws #candidateWorkspaceHeading{margin:0}
@@ -232,6 +233,6 @@ html:has(#skyMapView[data-explore-sheet].map-ws:not([hidden])),body:has(#skyMapV
 
 /* The desktop footer is a side rail, so it does not take height away from these panels. */
 @media(min-width:900px),(max-height:500px) and (orientation:landscape){
- #skyMapView[data-explore-stage=search][data-explore-sheet].map-ws #exploreConditions{bottom:0;right:var(--ws-side)}
+ #skyMapView[data-explore-stage=search][data-explore-sheet].map-ws #exploreConditions{bottom:0;right:var(--ws-side);max-width:none}
  #skyMapView[data-explore-stage=map][data-explore-dropdown].map-ws #exploreConditions{max-height:calc(100dvh - var(--ws-top) - 10px)}
 }

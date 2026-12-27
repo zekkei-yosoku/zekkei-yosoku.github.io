@@ -48,6 +48,9 @@ function candidateKey(row){
  return JSON.stringify([p.latitude,p.longitude,p.surfaceId??row.surfaceId??null,p.groundManualM??p.elevation??o.elevation??null,p.standAglM??p.eyeHeightAGL??o.eyeM??null,p.stand??null,row.event?.at,row.event?.partId??null,row.event?.matchMode??null]);
 }
 // How far one looks up at the target from the place (deg); unknown last.
+// 対象までの距離と、撮影地点から見た対象の方角。計算と方角名は画面側の共通部品（configure の towards）を使う。
+const towards=(row,plan)=>{const p=positionPlace(row),t=plan?.target;return p&&t&&[p.latitude,p.longitude,t.latitude,t.longitude].every(Number.isFinite)?ports.towards?.(p,t)||null:null;};
+const distanceText=km=>km<.995?Math.round(km*100)*10+'m':km<9.95?km.toFixed(1)+'km':Math.round(km)+'km';
 const angleOf=row=>Number.isFinite(row.quality?.targetAngleDeg)?row.quality.targetAngleDeg:Infinity;
 function compare(a,b,sort='recommended'){
  let primary=0;
@@ -58,7 +61,8 @@ function compare(a,b,sort='recommended'){
    ||bucket(sb)-bucket(sa)||placePriority(a.types)-placePriority(b.types)||rankCompare(a.row,b.row);
  }else{
   const key=sort.replace(/-desc$/,''),direction=sort.endsWith('-desc')?-1:1;
-  primary=direction*(key==='name'?String(a.row.place?.name||'').localeCompare(String(b.row.place?.name||''),'ja',{numeric:true}):key==='kind'?Object.keys(names).indexOf(a.types[0])-Object.keys(names).indexOf(b.types[0]):key==='angle'?angleOf(a.row)-angleOf(b.row):a.row.event.at-b.row.event.at);
+  primary=direction*(key==='name'?String(a.row.place?.name||'').localeCompare(String(b.row.place?.name||''),'ja',{numeric:true}):key==='kind'?Object.keys(names).indexOf(a.types[0])-Object.keys(names).indexOf(b.types[0]):key==='angle'?angleOf(a.row)-angleOf(b.row):key==='distance'?(a.km??0)-(b.km??0)
+   :a.row.event.at-b.row.event.at);
  }
  return primary||(a.row.event.at-b.row.event.at)||String(a.id||'').localeCompare(String(b.id||''))||a.index-b.index;
 }
@@ -168,7 +172,7 @@ const columns='minmax(0,1fr) 50px 64px 70px';
 const refinementIcon='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+
  '<path d="M4 7h6m4 0h6M4 12h10m4 0h2M4 17h2m4 0h10"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="17" r="2"/></svg>';
 const sortOptions=[['time','早い時刻順'],['time-desc','遅い時刻順'],['recommended','おすすめ順'],['name','地点名順'],['name-desc','地点名の逆順'],
- ['kind','種類順'],['kind-desc','種類の逆順'],['angle','低い角度順'],['angle-desc','高い角度順']];
+ ['kind','種類順'],['kind-desc','種類の逆順'],['distance-desc','遠い順'],['distance','近い順'],['angle','低い角度順'],['angle-desc','高い角度順']];
 const day=at=>globalThis.AstroNotesCandidateDiscovery?.day(at)??globalThis.AstroNotes.Jst.dayStart(at);
 // 候補を地図の選択へ渡すときの条件の鍵（天体・目標・位置・縁・日・重ね方）。記録の候補（myplaces）と探す（ui.js）が同じものを使う。
 const contextKey=s=>JSON.stringify([s.body,s.target,s.partId,s.limb,day(s.at),s.matchMode||'limb']);
@@ -283,11 +287,11 @@ function recordedRow(raw,rows,labels,heights=null,targetId=null){
   (r.assumedObserver?.eyeM??r.place.standAglM??r.place.eyeHeightAGL)!==eye))))row.heightNote='撮影高さ 地上'+eye+'m';
  return row;
 }
-async function renderRecorded(box,rows,plan,{select,current=()=>true,context=false,heading=null,rowClass='explore-record-row',rowId=null,heightRows=rows,aggregate=true,decorate=null,compact=true}={}){
+async function renderRecorded(box,rows,plan,{select,current=()=>true,context=false,heading=null,last=null,rowClass='explore-record-row',rowId=null,heightRows=rows,aggregate=true,decorate=null,compact=true}={}){
  const ticket={},live=()=>recordedRenders.get(box)===ticket&&current()&&box.isConnected;recordedRenders.set(box,ticket);
  let labels={};try{if(rows.length)labels=await loadLabels()||{};}catch(e){globalThis.AstroNotesErrors?.note('candidates.record-labels',e);}
  if(!live())return null;
- const selected=aggregate?recordedEntries(rows):rows,nodes=[],heights=new Map(),unclassified=[];
+ const listed=aggregate?recordedEntries(rows):rows,selected=last?[...listed.filter(r=>!last(r)),...listed.filter(r=>last(r))]:listed,nodes=[],heights=new Map(),unclassified=[];
  for(const r of [...rows,...heightRows]){const id=recordedHeightScope(r,plan?.target?.id),h=r.assumedObserver?.eyeM??r.place.standAglM??r.place.eyeHeightAGL;
   if(Number.isFinite(h)){if(!heights.has(id))heights.set(id,new Set());heights.get(id).add(h);}}
  const previous=new Map([...box.querySelectorAll('[data-recorded-key]')].map(n=>[n.dataset.recordedKey,n]));
@@ -377,6 +381,7 @@ function formatRow(node,row,types,plan,compact=compactMode){
    const before=node.querySelector('[data-candidate-meta],[data-candidate-area],[data-candidate-composition],[data-candidate-uncertainty]');if(before)node.insertBefore(address,before);else node.append(address);}
   if(address.textContent!==location)address.textContent=location;
  }else address?.remove();
+ showDistance(node,towards(row,plan),compact);
  const passage=passageOf(row,plan);let position=node.querySelector('[data-candidate-passage]');
  if(passage){if(!position){position=document.createElement('span');position.dataset.candidatePassage='';position.className='tiny sub-line';Object.assign(position.style,{gridColumn:'1 / -1',whiteSpace:'normal',overflowWrap:'anywhere'});
   const before=node.querySelector('[data-candidate-composition],[data-candidate-uncertainty]');if(before)node.insertBefore(position,before);else node.append(position);}if(position.textContent!==passage)position.textContent=passage;}else position?.remove();
@@ -389,6 +394,14 @@ function formatRow(node,row,types,plan,compact=compactMode){
  const unconfirmed=uncertainty(row);let note=node.querySelector('[data-candidate-uncertainty]');
  if(unconfirmed.length){if(!note){note=document.createElement('span');note.dataset.candidateUncertainty='';note.className='tiny sub-line';Object.assign(note.style,{gridColumn:'1 / -1',whiteSpace:'normal',overflowWrap:'anywhere'});node.append(note);}note.textContent=unconfirmed.join(' ・ ');
  }else note?.remove();
+}
+function showDistance(node,to,compact){
+ let line=node.querySelector('[data-candidate-distance]');
+ if(!to){line?.remove();return;}
+ if(!line){line=document.createElement('span');line.dataset.candidateDistance='';
+  if(compact)node.querySelector('[data-candidate-meta]').append(line);
+  else{line.className='tiny sub-line';line.style.gridColumn='1 / -1';node.insertBefore(line,node.querySelector('[data-candidate-passage],[data-candidate-composition],[data-candidate-uncertainty]'));}}
+ const text='対象まで'+distanceText(to.km)+(to.direction?'（'+to.direction+'）':'');if(line.textContent!==text)line.textContent=text;
 }
 // Under a representative row: the places and times of its area (2026-11-14).
 function showArea(node,area){
@@ -507,7 +520,7 @@ async function apply(){
    }
    const id=candidateKey(row);formatRow(node,row,types,g.plan);node.dataset.candidateKinds=types.join(',');node.dataset.candidateId=id;
    if(!boundNodes.has(node)){boundNodes.add(node);node.addEventListener('click',()=>{selectedId=node.dataset.candidateId;},true);}
-   entries.push({row,node,types,index:index++,id,box,group:g,show:accepts(row,selection.time,selection.kind,types,events)});
+   entries.push({row,node,types,km:towards(row,g.plan)?.km,index:index++,id,box,group:g,show:accepts(row,selection.time,selection.kind,types,events)});
    if(i%12===11){await new Promise(r=>setTimeout(r,0));if(!revision.current(token)||!g.current())return;}
   }
  }

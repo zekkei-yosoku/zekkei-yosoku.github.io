@@ -382,7 +382,8 @@ async function targetVicinity(browser,engine){
   await p.locator('#mapWsInfo').evaluate(info=>{info.scrollLeft=0;});
   const set=await p.locator('#wsBodySet').getAttribute('data-at');
   await p.locator('#wsBodySet').click();
-  await p.waitForFunction(at=>SkyMapUI.workspaceHost().session.at===at,+set);
+  // 2026-12-27: the cell shows the rounded minute, so the click goes to that minute (data-at keeps the exact event).
+  await p.waitForFunction(at=>SkyMapUI.workspaceHost().session.at===at,Math.round(+set/60000)*60000);
   await selectMap(p,'sun');
   await p.waitForFunction(()=>document.querySelector('#wsBody small').textContent==='太陽 · 対象付近'&&!document.querySelector('#wsBodyRise').disabled);
   await selectMap(p,'sirius');

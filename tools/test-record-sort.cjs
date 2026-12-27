@@ -1,3 +1,4 @@
+const {collectPageErrors}=require('./page-errors.cjs');
 // Real trial UI; synthetic account, blocked external writes, stubbed device location.
 require('./no-open-meteo.cjs');
 require('./explore-open-conditions.cjs'); // 2026-11-26 探すは地図の段で始まる。検索の段を確かめるため入口で撮影条件を開く
@@ -50,7 +51,7 @@ async function selectAfterTab(page,id,value){
   Object.defineProperty(Navigator.prototype,'geolocation',{configurable:true,get:()=>fake});
  },[grants,here]);
  await context.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin===new URL(base).origin)return r.continue();if(/zekkei-api|localhost:8787/.test(u.origin)){if(!['GET','OPTIONS'].includes(r.request().method()))writes++;return r.fulfill({json:{allowed:true,tool:'skymap',loginId:'sort-tester',tools:grants,favorites:[],sightings:[],records:[],rev:1}});}return r.abort();});
- const page=await context.newPage(),errors=[],result={engine,width,base};page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));
+ const page=await context.newPage(),errors=[],result={engine,width,base};page.setDefaultTimeout(20000);collectPageErrors(page,errors);
  const ready=async()=>{await page.waitForFunction(()=>typeof MyPlacesUI==='object'&&typeof SkyMapUI==='object');await page.evaluate(async()=>{await startupSessionReady;RecordSync.kick=()=>{};RecordSync.touched=()=>{};const sync=accountSync();sync.syncNow=async()=>{};sync.queuePush=()=>{};sync.queuePushAll=()=>{};});};
  try{
   await page.goto(base+'#/records');await ready();

@@ -3,10 +3,11 @@
 'use strict';
 const api=root.AstroNotesCandidateDiscovery||(typeof require==='function'?require('./search.js'):null);
 const Composition=root.AstroNotesCandidateComposition||(typeof require==='function'?require('./composition.js'):null);
-const angleDiff=(root.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})()).Geo.angleDiff;
+const {Geo}=root.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),{angleDiff}=Geo;
 const allowedPoint=p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<85&&Math.abs(p.longitude)<=180;
 function requestKey(p){return JSON.stringify([p.owner,p.body,p.target,p.partId,p.limb,p.matchMode,p.profile,p.strict,p.composition,!!p.compositionInvalid,p.timeWindow,p.timeSpec||{kind:'day',at:api.day(p.at)},p.atmosphere,p.lens?.mode==='unspecified'?{mode:'unspecified'}:p.lens,p.extraTargets,
-p.requireAllTargets,p.includeRoads===true,...(p.overlapMembers?[p.overlapMembers]:[]),...(p.pointNight?[{pointNight:true}]:[]),...(p.seedBand?[{seedBand:p.seedBand.key,...(p.seedBand.status?{status:p.seedBand.status,body:p.seedBand.body}:{})}]:[])]);}
+p.requireAllTargets,p.includeRoads===true,...(p.overlapMembers?[p.overlapMembers]:[]),...(p.pointNight?[{pointNight:true}]:[]),
+...(p.minDistanceM>0?[{minDistanceM:p.minDistanceM}]:[]),...(p.seedBand?[{seedBand:p.seedBand.key,...(p.seedBand.status?{status:p.seedBand.status,body:p.seedBand.body}:{})}]:[])]);}
 // 2026-11-26 trial（段階②）: 目標物が中心の地図から探す時は、逆算の種を重なる範囲（帯）の中だけにする。
 // 帯は1分ごとの [目標物から見た方位（子午線の収束を直した値）, 外端までの距離km, 半幅°, 対象の横幅の半分km]。
 // 対象の横幅は距離が近いほど大きく見えるので距離ごとに角度へ直し、種の半径ぶんの余裕も見る。
@@ -20,6 +21,20 @@ function bandSeeds(inverse,band){
  if(!band||!Array.isArray(band.samples)||!inverse?.seeds)return inverse;
  const seeds=inverse.seeds.filter(seed=>inSeedBand(band,seed));
  return {...inverse,seeds,bandFiltered:inverse.seeds.length-seeds.length};
+}
+// 2026-12-27: 対象から離れた場所だけを探す指定（plan.minDistanceM）。指定が無ければ種も鍵も従来と同じ。
+// 種は中心の位置なので、種の半径のどこかが下限を越えていれば残し、確定した撮影地点は下限ちょうどで切る。
+const tooNear=(plan,p,slackM=0)=>plan.minDistanceM>0&&!!plan.target&&
+ Geo.distanceKm(plan.target.latitude,plan.target.longitude,p.latitude,p.longitude)*1000+slackM<plan.minDistanceM;
+function farSeeds(inverse,plan){
+ if(!(plan.minDistanceM>0)||!inverse?.seeds)return inverse;
+ return {...inverse,seeds:inverse.seeds.filter(seed=>!tooNear(plan,seed,seed.radiusM||500))};
+}
+// 確認した地点の、対象からの距離の範囲。候補が無い時に、どこまで確かめたかを画面で言うために使う。
+function widenSpan(span,plan,p){
+ if(!plan.target)return span;
+ const m=Geo.distanceKm(plan.target.latitude,plan.target.longitude,p.latitude,p.longitude)*1000;
+ return Number.isFinite(m)?{fromM:Math.min(m,span?.fromM??m),toM:Math.max(m,span?.toM??m)}:span;
 }
 function regionsFor(seeds){
  const map=new Map(),size=.005;
@@ -45,8 +60,8 @@ function regionsFor(seeds){
 const placeKindsFor=plan=>new Set(['viewpoint','plaza','park','riverbank',...(plan.includeRoads===true?['sidewalk','road']:[])]);
 function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCandidate=()=>true,maxPointsPerBatch=40,maxDeferredPoints=384,inverseOptions={},now=()=>Date.now(),yieldTask=typeof AstroNotesLibrary==='object'&&AstroNotesLibrary.pause||(()=>new Promise(r=>setTimeout(r,0)))}={}){
  const sessions=new Map();
- const fresh=(key,inverse,lastResult=null)=>({key,regions:regionsFor(inverse?.seeds),inverse,lastResult,rows:[],queue:[],pointData:new Map(),pointDomains:new Map(),visitedDomains:new Set(),timeDeferred:new Set(),seen:new Set(),seenRows:new Set(),cursor:0,started:false,
- counts:{checked:0,unknown:0,blocked:0,noOverlap:0,unverified:0,heightUnknown:0,nearBuilding:0,obstacle:0,outsideFrame:0,mapRegions:0,mapPoints:0,
+ const fresh=(key,inverse,lastResult=null)=>({key,regions:regionsFor(inverse?.seeds),span:null,inverse,lastResult,rows:[],queue:[],pointData:new Map(),pointDomains:new Map(),visitedDomains:new Set(),timeDeferred:new Set(),seen:new Set(),seenRows:new Set(),cursor:0,started:false,
+ counts:{checked:0,unknown:0,blocked:0,noOverlap:0,unverified:0,heightUnknown:0,nearBuilding:0,obstacle:0,outsideFrame:0,tooNear:0,mapRegions:0,mapPoints:0,
  deferred:0},coverage:[],retryWork:new Map(),busy:false});
  // Rechecking the same conditions replaces only working progress. The last
  // complete result remains available when a recheck fails or is cancelled.
@@ -99,7 +114,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     await wait(bodies.ensure(plan.body));if(!ownsPreparation())return stopped();
     onProgress({stage:'inverse',checked:0});
     const solve=p=>Composition.inverseSeeds(p,{bodies,isCurrent:ownsPreparation,yieldTask,...inverseOptions});
-    const inverse=bandSeeds(await wait(root.AstroNotesTrialOverlap?.inverse?.(plan,solve)??solve(plan)),plan.seedBand);
+    const inverse=farSeeds(bandSeeds(await wait(root.AstroNotesTrialOverlap?.inverse?.(plan,solve)??solve(plan)),plan.seedBand),plan);
     if(!ownsPreparation())return stopped();
     session=fresh(key,inverse,preparing.lastResult);
     // The page reload saved rows, but not the provider and evaluator queues.
@@ -114,7 +129,10 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
   try{
    const enqueue=(points,data)=>{for(const p of points){if(!allowedPoint(p)||!kindAllowed(p))continue;
     const id=[p.surfaceId||p.sourceId,p.latitude.toFixed(7),p.longitude.toFixed(7),p.surfaceHeightM??p.groundM].join(':');if(session.seen.has(id))continue;
-    session.seen.add(id);session.queue.push(p);session.pointData.set(p,data);if(diverse)session.pointDomains.set(p,Composition.surfaceDomainKey(p));}};
+    session.seen.add(id);
+    // 調査済みの地点は立つ位置が動かないので、計算の前に下限で外せる。
+    if(p.surveyedTargets&&tooNear(plan,p)){session.counts.checked++;session.counts.tooNear++;session.span=widenSpan(session.span,plan,p);continue;}
+    session.queue.push(p);session.pointData.set(p,data);if(diverse)session.pointDomains.set(p,Composition.surfaceDomainKey(p));}};
    const visited=p=>{const domain=session.pointDomains.get(p);return domain!=null&&session.visitedDomains.has(domain);};
    const deferred=p=>session.timeDeferred.has(p);
    const hold=(id,work)=>{
@@ -198,7 +216,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     const consume=()=>{session.queue.shift();session.pointData.delete(point);session.timeDeferred.delete(point);pendingPoint=null;
      const domain=session.pointDomains.get(point);if(domain!=null)session.visitedDomains.add(domain);session.pointDomains.delete(point);};
     if(session.mapContext&&!point.surveyedTargets?.includes(plan.target?.id)&&prefilter.point(plan,point,session.mapContext)===false){
-     session.retryWork.delete(point);consume();session.counts.checked++;session.counts.blocked++;session.counts.mapPoints++;continue;}
+     session.retryWork.delete(point);consume();session.counts.checked++;session.span=widenSpan(session.span,plan,point);session.counts.blocked++;session.counts.mapPoints++;continue;}
     onProgress({stage:'evaluate',...session.counts,pending:session.queue.length});
     pendingPoint=point;
     const tested=await wait(root.AstroNotesTrialOverlap?.evaluate?.(plan,p=>evaluate({...p,requestKey:key},point,data,{isCurrent:wanted,signal,deadline}))??evaluate({...plan,requestKey:key},point,data,{isCurrent:wanted,signal,deadline}));
@@ -208,14 +226,15 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
     const retryable=retainFailures&&tested.status==='unverified'&&tested.upperQuality?.layer==='terrain'&&tested.upperQuality.reason==='terrain-fetch';
     if(retryable){hold(point,{kind:'point',point,data});consume();count++;continue;}
     session.retryWork.delete(point);
-    consume();count++;session.counts.checked++;
+    consume();count++;session.counts.checked++;session.span=widenSpan(session.span,plan,point);
     if(tested.partial)session.counts.deferred++;
     if(tested.status==='model-blocked')session.counts.blocked++;else if(tested.status==='no-overlap')session.counts.noOverlap++;
     else if(tested.status==='unverified'){session.counts.unverified++;if(tested.heightUnknown)session.counts.heightUnknown++;if(tested.nearBuilding)session.counts.nearBuilding++;if(tested.obstacle)session.counts.obstacle++;}
     else if(tested.status==='outside-frame')session.counts.outsideFrame++;else if(!tested.recommend)session.counts.unknown++;
-    const beforeRows=session.rows.length;
+    const beforeRows=session.rows.length;let near=false;
     for(const row of [tested,...tested.additionalCandidates||[]]){
      if(!row.recommend||!allowedPoint(row.place)||!Number.isFinite(row.event?.at))continue;
+     if(tooNear(plan,row.place)){near=true;continue;}
      // The accepted event can occur at another time/position than its inverse seed.
      if(!acceptCandidate(plan,row))continue;
      // Solving may move a park seed onto a road. Check the solved kind too.
@@ -224,6 +243,8 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
      const id=row.id||[row.surfaceId,row.place.latitude,row.place.longitude,row.event.at].join(',');
      if(!session.seenRows.has(id)){session.seenRows.add(id);session.rows.push({...row,id,requestKey:key});}
     }
+    // 内訳は地点で数える。1地点が複数の時刻を返しても1と数える。
+    if(near&&session.rows.length===beforeRows)session.counts.tooNear++;
     if(publishFirst&&session.rows.length){
      publishFirst=false;
      // The first verified row can be selected immediately. Save its position in the
@@ -333,7 +354,7 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
   const eligible=retry.filter(work=>work.kind==='point'||sourceFits),retryAt=eligible.length?Math.min(...eligible.map(work=>work.retryAt)):0;
   const waitsForRetry=!s.queue.length&&(s.cursor===null||s.retryWork.size>=maxDeferredPoints);
   return {rows:s.rows.slice(),counts:{...s.counts},retryAt:Math.max(s.retryAt||0,waitsForRetry?retryAt:0),requestKey:s.key,cached:false,limited:true,coverageStatus:'partial',jobStatus:'complete',
-   canContinue:s.queue.length>0||s.cursor!==null||retry.length>0,coverage:{regions:s.regions.length,loaded:s.coverage,pendingPoints:s.queue.length,timeDeferredPoints:s.timeDeferred.size,
+   canContinue:s.queue.length>0||s.cursor!==null||retry.length>0,coverage:{regions:s.regions.length,...(s.span?{span:s.span}:{}),loaded:s.coverage,pendingPoints:s.queue.length,timeDeferredPoints:s.timeDeferred.size,
    retryPending:retry.length,retryPoints:retry.filter(work=>work.kind==='point').length,retrySources:retry.filter(work=>work.kind==='source').length,
    nextCursor:s.cursor,approximateInverse:true},dataVersion:'generic-v1'};
  }
@@ -346,6 +367,6 @@ function createGenericSearch({provider,evaluate,bodies,prefilter=null,acceptCand
    session.seenRows=new Set(rows.map(row=>row?.id).filter(id=>id!=null));
    sessions.set(key,session);while(sessions.size>4)sessions.delete(sessions.keys().next().value);return true;}};
 }
-api.requestKey=requestKey;api.regionsFor=regionsFor;api.createGenericSearch=createGenericSearch;
-if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFor,createGenericSearch,bandSeeds};
+api.tooNear=tooNear;api.requestKey=requestKey;api.regionsFor=regionsFor;api.createGenericSearch=createGenericSearch;
+if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFor,createGenericSearch,bandSeeds,farSeeds};
 })(globalThis);

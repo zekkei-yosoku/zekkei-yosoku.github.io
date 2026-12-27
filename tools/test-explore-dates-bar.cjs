@@ -1,3 +1,4 @@
+const {collectPageErrors}=require('./page-errors.cjs');
 require('./no-open-meteo.cjs');  // テストのブラウザから Open-Meteo へ出さない
 require('./explore-open-conditions.cjs'); // 2026-11-26 探すは地図の段で始まる。検索の段を確かめるため入口で撮影条件を開く
 // Choosing a candidate date must leave the dates under the finger and the page where the user put it.
@@ -11,7 +12,7 @@ const ready=()=>{try{return typeof PAGE_DIALOGS==='object';}catch{return false;}
   const c=await browser.newContext({viewport:{width,height}});
   await c.addInitScript(t=>sessionStorage.setItem('sorami.token',JSON.stringify({token:'synthetic-dates',loginId:'dates-test',tools:t})),tools);
   await c.route(/(?:zekkei-api|localhost:8787)/,r=>r.fulfill({status:200,headers,json:{allowed:true,tool:'skymap',loginId:'dates-test',tools,credentials:[],hasPassword:true,recoveryCodes:10,favorites:[],sightings:[],rev:1}}));
-  const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  const p=await c.newPage(),errors=[];collectPageErrors(p,errors);
   const openExplore=async()=>{await p.waitForFunction(ready);await p.evaluate(async()=>{await startupSessionReady;await AstroNotesAssets.ensureModels();groundAt=async()=>83;navigationHistory.pushRoute('#/explore');});await p.locator('#exploreDatesToggle').waitFor({state:'attached'});};
   await p.goto(base);await openExplore();
   await p.evaluate(()=>{aimAirSettings.mode='standard';AstroNotesAtmosphere.configure('standard',aimAirSettings);SkyMapUI.setObserver({name:'Synthetic',latitude:35.583465,longitude:139.568839,groundManualM:83,standAglM:1.5});SkyMapUI.setTarget('skytree');document.getElementById('skyMapBody').value='moon';document.getElementById('skyMapBody').onchange();});

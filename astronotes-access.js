@@ -46,7 +46,7 @@
   /// 開けないときの案内。未ログインはログインの案内、ログイン済みは画面名つきの不許可。全画面でこれだけを使う
   function deniedMessage(screen, signedIn) {
     if (!SCREENS[screen]) throw new Error("Unknown screen: " + screen);
-    return signedIn ? SCREENS[screen].label + "の利用が許可されていません" : "ログインすると利用権限を確認できます";
+    return signedIn ? SCREENS[screen].label + "の利用が許可されていません" : SCREENS[screen].label + "を使うにはログインしてください";
   }
 
   const api = { TOOLS, SCREENS, canOpen, canFrame, deniedMessage };

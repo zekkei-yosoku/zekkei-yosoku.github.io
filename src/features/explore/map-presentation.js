@@ -24,14 +24,14 @@ import {UI_ICONS} from '../../ui/visual-primitives.js';
  const targetSheet=el("skyMapTargetSheet");
  // 太陽は日の出・日の入（アプリ全体の言い方）。ほかの天体は「月の出」「金星の入」
  const riseSetName=(body,side)=>body==='sun'?(side==='rise'?'日の出':'日の入'):`${bodyName(body)}の${side==='rise'?'出':'入'}`;
- let accessToken=null,accessTools=[],accessSeq=AstroNotesLibrary.gate(),accessPromise=null,checkingToken=null,lastAuthKey='';
+ let accessToken=null,accessTools=[],accessSeq=AstroNotesLibrary.gate(),accessPromise=null,checkingToken=null,accessAbort=null,lastAuthKey='';
  const skyStoreKey=()=> 'sorami.skyMap:'+encodeURIComponent(auth?.loginId||'guest');
  const authKey=()=>JSON.stringify([auth?.token,auth?.loginId,allowedTools()]);
  const hasAccess=()=>!!auth?.token&&accessToken===auth.token&&toolAllowed('skymap');
  const canTransfer=()=>!!session?.target&&AstroNotesAccess.canFrame(toolAllowed,session.target.id,session.body);
  const mapTargets=()=>[...AstroNotesAlign.TARGETS.map(t=>aimWithHeights(t)),...aimFavTargets().map(aimFavTarget),
  ...(session?.customTarget?[session.customTarget]:[])].filter(t=>!session?.sharedTarget||t.id!==session.sharedTarget.id).concat(session?.sharedTarget?[session.sharedTarget]:[]).filter(validPoint);
- const denied=()=>AstroNotesAccess.deniedMessage('skymap',!!auth?.token);
+ const denied=()=>AstroNotesAccess.deniedMessage('skymap',!!auth?.token)+(auth?.token?'':'。太陽や月とスカイツリーなどの対象を選ぶと、重なって見える撮影地点と日時を探せます。');
  const showAccess=(message,retry=false)=>{el('skyMapContent').hidden=true;el('skyMapAccess').hidden=false;el('skyMapAccessMessage').textContent=message;el('skyMapAccessRetry').hidden=!retry;el('skyMapAccessLogin').hidden=!!auth?.token;};
  function authChanged(){const key=authKey();if(key===lastAuthKey)return;lastAuthKey=key;if(!active())return;if(!auth?.token||(session&&!toolAllowed('skymap'))){leave(false);showAccess(denied());}else open(true);}
  function open(force=false){
@@ -41,14 +41,16 @@ import {UI_ICONS} from '../../ui/visual-primitives.js';
   leave(false,false,true);lastAuthKey=authKey();
   if(!auth?.token){showAccess(denied());return;}
   const token=auth.token,request=accessSeq.next();checkingToken=token;showAccess('利用権限を確認しています…');
+  // 応答が来ないまま画面を覆い続けない。/me の確認と同じ10秒で切り、再試行を出す（2026-12-27）
+  accessAbort?.abort();const controller=accessAbort=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
   accessPromise=(async()=>{try{
-   const result=await apiTransport('GET','/tools/skymap/access');
+   const result=await apiTransport('GET','/tools/skymap/access',undefined,controller.signal);
    if(!accessSeq.current(request)||token!==auth?.token||!active())return;
    if(result?.allowed!==true||result.tool!=='skymap'||!Array.isArray(result.tools)||!result.tools.includes('skymap'))throw Error('利用権限を確認できません。再試行してください');
    auth={...auth,loginId:result.loginId||auth.loginId,role:result.role||auth.role,tools:result.tools};accessToken=token;accessTools=result.tools;lastAuthKey=authKey();renderTools();
    el('skyMapContent').hidden=false;el('skyMapAccess').hidden=true;start();
   }catch(e){if(accessSeq.current(request)&&token===auth?.token&&active()){leave(false,false);
-   if(e?.status===403){showAccess(denied());void recheckAccess(0);}else showAccess(/[ぁ-んァ-ヶ一-龠]/.test(e?.message||'')?e.message:'利用権限を確認できません。再試行してください',true);}}finally{if(accessSeq.current(request)){accessPromise=null;checkingToken=null;}}})();return accessPromise;
+   if(e?.status===403){showAccess(denied());void recheckAccess(0);}else showAccess(/[ぁ-んァ-ヶ一-龠]/.test(e?.message||'')?e.message:'利用権限を確認できません。再試行してください',true);}}finally{clearTimeout(timer);if(accessSeq.current(request)){accessPromise=null;checkingToken=null;}}})();return accessPromise;
  }
  el('skyMapAccessRetry').onclick=()=>open(true);el('skyMapAccessLogin').onclick=()=>el('authButton').click();
  const allowed=()=>hasAccess();
@@ -426,7 +428,7 @@ ctx.lineWidth=1;
  }
  function suspend(){if(!session){leave(true,true,true);return;}const resume=session&&active()?{at:skyPlayback.at(),playing:skyPlayback.running(),wall:Date.now(),token:auth?.token,loginId:auth?.loginId}:null;leave(true,true,true);suspended=resume;}
  function leave(persist=true,invalidate=true,preserveResume=false){if(!preserveResume)suspended=null;skyPlayback.stop(false);dateEntry=null;globalThis.MyPlacesUI?.leaveSky?.();stopSkyScrub();if(skyCalendar?.open)skyCalendar.close();if(skyTimeDialog?.open)skyTimeDialog.close();
- if(invalidate){accessSeq.cancel();accessPromise=null;checkingToken=null;if(!preserveResume)pending=null;}
+ if(invalidate){accessAbort?.abort();accessSeq.cancel();accessPromise=null;checkingToken=null;if(!preserveResume)pending=null;}
  if(targetSheet.open)targetSheet.close();if(bodiesSheet.open)bodiesSheet.close();pickMode=null;mapWide=false;targetSeq.cancel();if(session&&persist&&hasAccess())save();seq.cancel();cancelAnimationFrame(frame);frame=0;
  session=null;accessToken=null;accessTools=[];el('skyMapContent').hidden=true;el('skyMapCanvas').closest('.mapwrap').classList.remove('sky-map-wide');el('skyMapExpand').setAttribute('aria-pressed','false');el('skyMapExpand').setAttribute('aria-label','地図を全画面表示');el('skyMapExpand').title='地図を全画面表示';}
  function changeObserverHeight(change){

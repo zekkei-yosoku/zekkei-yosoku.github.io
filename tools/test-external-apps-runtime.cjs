@@ -1,3 +1,4 @@
+const {collectPageErrors}=require('./page-errors.cjs');
 // Real trial UI, with only outbound launch/file/share ports captured. No OS app
 // launch, calendar registration, personal records, or forecast requests occur.
 require('./no-open-meteo.cjs');
@@ -78,7 +79,7 @@ async function checkLayout(p,id){
    if(ipad)await context.addInitScript(()=>{Object.defineProperty(navigator,'maxTouchPoints',{configurable:true,value:5});Object.defineProperty(navigator,'platform',{configurable:true,value:'MacIntel'});});
    await context.addInitScript(installFixture,grants);
    await context.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin===new URL(base).origin)return r.continue();if(/zekkei-api|localhost:8787/.test(u.origin)){if(!['GET','OPTIONS'].includes(r.request().method()))writes++;return r.fulfill({json:{allowed:true,tool:'skymap',loginId:'external-test',tools:grants,credentials:[],hasPassword:true,recoveryCodes:10,favorites:[],sightings:[],records:[],rev:1}});}external++;return r.abort();});
-   const p=await context.newPage(),errors=[];p.setDefaultTimeout(15000);p.on('pageerror',e=>errors.push(e.message));
+   const p=await context.newPage(),errors=[];p.setDefaultTimeout(15000);collectPageErrors(p,errors);
    try{
     await p.goto(base+'#/explore');await p.waitForFunction(()=>typeof SkyMapUI==='object'&&!!AstroNotesPlan.externalApps);
     await p.evaluate(async theme=>{await startupSessionReady;await AstroNotesAssets.ensureModels();groundAt=async()=>83;aimBuildingDays=async()=>[];document.documentElement.dataset.theme=theme;aimAirSettings.mode='standard';AstroNotesAtmosphere.configure('standard',aimAirSettings);SkyMapUI.setObserver({name:'外部連携テスト地点',latitude:35.583465,longitude:139.568839,groundManualM:83,standAglM:4});SkyMapUI.setTarget('skytree');const b=document.getElementById('skyMapBody');b.value='moon';b.onchange();SkyMapUI.setTime(Date.parse('2026-11-05T12:34:56+09:00'));},theme);

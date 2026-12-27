@@ -27,7 +27,7 @@ let keptView=null,
  noticeTimer=0,
  lastBody=null;
 const pad=n=>String(n).padStart(2,'0');
-const hhmm=at=>{const d=new Date(at+JST);return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes());};
+const hhmm=at=>{const d=new Date(at+JST);return pad(d.getUTCHours())+':'+pad(d.getUTCMinutes());};const eventHhmm=at=>globalThis.AstroNotes.JstCal.hhmmRounded(at),eventMinute=at=>Math.round(at/60000)*60000; // 出入りは四捨五入で見せ、押した時も同じ分へ移る
 const monthDay=at=>{const d=new Date(at+JST);return (d.getUTCMonth()+1)+'/'+d.getUTCDate();};
 const degrees=v=>Number.isFinite(v)?v.toFixed(1)+'°':'—';
 const signed=v=>Number.isFinite(v)?(v>=0?'+':'−')+Math.abs(v).toFixed(1)+'°':'—';
@@ -1020,7 +1020,7 @@ function build(){
  info.addEventListener('scroll',updateInfoDots,{passive:true});
  info.addEventListener('click',e=>{if(e.target.closest('button'))return;const body=e.target.closest('[data-body]')?.dataset.body;if(body)chooseBody(body);});
  dots.firstElementChild.classList.add('on');
- for(const button of info.querySelectorAll('button.map-ws-cell:not([data-orbit])'))button.addEventListener('click',()=>{const at=+button.dataset.at;if(Number.isFinite(at)&&at)host()?.setTime(at);});
+ for(const button of info.querySelectorAll('button.map-ws-cell:not([data-orbit])'))button.addEventListener('click',()=>{const at=+button.dataset.at;if(Number.isFinite(at)&&at)host()?.setTime(button.id==='wsPass'?at:eventMinute(at));});
  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
  if(!footer.offsetHeight)return;
  view.style.setProperty('--ws-footer-h',footer.offsetHeight+'px');
@@ -1073,7 +1073,7 @@ function updateSelectedBody(h){
  const e=pass?.[side];
  $(id).querySelector('small').textContent=body==='sun'?(side==='rise'?'日の出':'日の入'):name+'の'+(side==='rise'?'出':'入');
  $(id).style.setProperty('--ws-c',(side==='rise'?RISE:SET)[body]||colour(body));
- setCell(id,e?hhmm(e.at):'—',e?degrees(e.azimuth):data?'この日は出入りなし':'',e&&AstroNotesSkyMap.dayStart(e.at)!==AstroNotesSkyMap.dayStart(s.at)?monthDay(e.at):'',e?.at);}
+ setCell(id,e?eventHhmm(e.at):'—',e?degrees(e.azimuth):data?'この日は出入りなし':'',e&&AstroNotesSkyMap.dayStart(e.at)!==AstroNotesSkyMap.dayStart(s.at)?monthDay(e.at):'',e?.at);}
  $('mapWsBodyPicker').setAttribute('aria-busy',String(!!(s.observer||targetPoint||centerPoint)&&!data&&!failed));$('mapWsBodyRetry').hidden=!failed;
  const geometryPage=$('mapWsGeometryPage');
  const skyOnly=!!(targetPoint||centerPoint);
@@ -1159,7 +1159,7 @@ function update(){
  const sun=dailyOf(h,'sun',previewSkyPoint(h)||s.eye);
  for(const [id,level,rising] of [['wsDawn',-6,true],['wsGolden',6,false],['wsDusk',-6,false]]){
   const at=sun?crossing(sun.points,level,rising):null;
-  setCell(id,at?hhmm(at):'—',at?level<0?'太陽 高度−6°':'太陽 高度6°':'','',at);
+  setCell(id,at?eventHhmm(at):'—',at?level<0?'太陽 高度−6°':'太陽 高度6°':'','',at);
  }
  $('mapWsNorth').firstElementChild.style.transform='rotate('+(-h.map.rotation())+'deg)';if(s.body!==lastBody){lastBody=s.body;$('mapWsInfo').scrollLeft=0;}
  fitTarget(h);updateHome(h);

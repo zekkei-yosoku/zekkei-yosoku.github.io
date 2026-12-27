@@ -27,6 +27,7 @@ function aimLookVisible(host) {
 const aimLookHMS = (ms) => `${S.JstCal.hhmm(ms)}:${String(new Date(ms).getUTCSeconds()).padStart(2, "0")}`;
 /// 重なる時刻からの差を短く（「重なる3分前」「重なる20秒後」）
 function aimLookRel(dt, name = "重なる") {
+  if (!name) return "";
   if (Math.abs(dt) < 1000) return `${name}時刻`;
   const s = Math.round(Math.abs(dt) / 1000);
   // 1時間を超えると秒まで読む意味が薄く、下部の日時欄にも収まらない。

@@ -1,3 +1,4 @@
+const {collectPageErrors}=require('./page-errors.cjs');
 require('./no-open-meteo.cjs');  // テストのブラウザから Open-Meteo へ出さない
 // Synthetic search windows; real app date adoption/drawing and visibility resume.
 const{chromium}=require('playwright'),fs=require('fs'),assert=require('assert/strict');
@@ -7,7 +8,7 @@ for(const width of(process.env.CANDIDATE_WIDTHS||'390').split(',').map(Number))f
 await c.addInitScript(({tools,theme})=>{sessionStorage.setItem('sorami.token',JSON.stringify({token:'synthetic-continuation',loginId:'continuation-test',role:'user',tools}));localStorage.setItem('sorami.theme',theme);},{tools,theme});
 await c.route('**/*',r=>new URL(r.request().url()).origin===new URL(base).origin?r.continue():r.abort());
 await c.route(/zekkei-api\.okayu-sorami\.workers\.dev|localhost:8787/,r=>{const path=new URL(r.request().url()).pathname;return r.fulfill({status:path.startsWith('/prediction')?503:200,json:path==='/me'?{loginId:'continuation-test',role:'user',tools}:path==='/sync'?{favorites:[],sightings:[],rev:0}:path.includes('/access')?{allowed:true,tool:'skymap',tools}:{}});});
-const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(12000);await p.goto(base);await p.waitForFunction(()=>typeof auth!=='undefined'&&auth?.loginId==='continuation-test');
+const p=await c.newPage(),errors=[];collectPageErrors(p,errors);p.setDefaultTimeout(12000);await p.goto(base);await p.waitForFunction(()=>typeof auth!=='undefined'&&auth?.loginId==='continuation-test');
 await p.evaluate(()=>{window.__searchCalls=[];window.__empty=true;window.__fail=false;aimBuildingDays=async(o,t,b,part,seq,opt)=>{window.__searchCalls.push({from:opt.from,days:opt.days});opt.onScanned(opt.from+(window.__empty?(opt.days??400):1)*86400000);if(window.__fail)throw Error('synthetic solver failure');return window.__empty?[]:[{at:opt.from+12*3600000,side:'set',intersects:true,sunAltitude:0}];};aimAirSettings.mode='standard';AstroNotesAtmosphere.configure('standard',aimAirSettings);navigationHistory.pushRoute('#/explore');});
 await p.locator('#skyMapCanvas').waitFor({state:'visible'});await p.evaluate(()=>{SkyMapUI.setObserver({name:'継続検索の合成地点',latitude:35.72,longitude:139.84,groundManualM:31,standAglM:1.5});SkyMapUI.setTarget('skytree');});
 // 2026-11-11 重なる日時は「探す」の結果（見え方）側にある。

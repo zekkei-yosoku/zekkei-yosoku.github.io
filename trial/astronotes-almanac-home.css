@@ -65,7 +65,9 @@ main:has(#almanacView:not([hidden])){max-width:1000px}
 .sky-events-controls .chip,.sky-events-day{min-width:0;min-height:44px;box-sizing:border-box;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font-size:14px}
 .sky-events-controls .chip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:0 10px}
 .sky-events-controls .chip::after{content:'⌄';margin-left:8px;color:var(--secondary)}
-.sky-events-day{width:100%;padding:6px 8px;font-family:inherit;color-scheme:inherit}
+.sky-events-day{display:block;width:100%;max-width:100%;padding:6px 8px;font-family:inherit;color-scheme:inherit;-webkit-appearance:none;appearance:none;text-align:left}
+/* 2026-12-03 iPhone で観測日欄が列より広がり横スクロールした。iOS の日付入力は中身の幅より縮まないので、外観と中身の最小幅を外す */
+.sky-events-day::-webkit-date-and-time-value{min-width:0;text-align:left}
 .sky-events-section{margin-bottom:18px}
 .sky-events-section h2{font-size:17px;line-height:1.4;margin:0 0 8px;font-weight:600}
 .sky-tonight-items{display:grid;grid-template-columns:minmax(0,1fr);border-bottom:1px solid var(--line)}

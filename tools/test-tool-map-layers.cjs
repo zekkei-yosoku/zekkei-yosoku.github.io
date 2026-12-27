@@ -162,8 +162,14 @@ async function run(browserName, browser, width, height) {
     assert.notEqual(after,before);
     assert.match(await page.locator('#issStatus').innerText(),new RegExp(after));
 
+    // 目盛りで選んだ日時より前にしか太陽の候補が無ければ、日時を保って件数だけ示す（2026-12-23）
+    const chosenAt=await page.evaluate(()=>issUi.at);
     await page.locator('#issSun').click();
-    await page.waitForFunction(()=>issUi.state==='ready'&&iss.standsDone&&!!issSelected()?.mapTrack);
+    await page.waitForFunction(()=>issUi.state==='ready'&&iss.standsDone);
+    assert.equal(await page.evaluate(()=>issUi.at),chosenAt);
+    assert.match(await page.locator('#issStatus').innerText(),/この日は太陽を横切る候補がありません（候補に\d+件）/);
+    await page.evaluate(()=>issChooseEvent(0));
+    await page.waitForFunction(()=>!!issSelected()?.mapTrack);
     assert.match(await page.locator('#issStatus').innerText(),/太陽を横切る/);
     assert(await page.evaluate(()=>issUi.orbit.length>2));
     await page.evaluate(()=>{

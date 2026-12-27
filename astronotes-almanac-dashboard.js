@@ -11,7 +11,8 @@ function enter(){view.manual=false;view.pick=true;if(view.live){view.day=null;vi
 // 2026-10-20 ユーザー「月を見てて今日を押すと太陽に移る。月を見てるんだから月でしょ。ここまで自動化しないで」：今日は日時だけ戻し、見ている天体はそのまま（自動切替を止める）
 function today(){view.manual=true;view.live=true;view.minute=null;view.day=null;view.wallMinute=null;}
 function preferredBody(at,p,astro){try{const h=astro.sun(at,{latitude:p.latitude,longitude:p.longitude,elevation:0}).upperLimbAltitude;return Number.isFinite(h)?h>=0?'sun':'moon':null;}catch{return null;}}
-const date=T.date,time=T.time,num=v=>Number.isFinite(v)?v.toFixed(1):'—',NAMES={sun:'太陽',moon:'月',venus:'金星'};
+// 出入り・薄明・月相などの「起きる時刻」は eventTime（分に四捨五入）。今の時刻（バー・グラフの縦線）は time のまま
+const date=T.date,time=T.time,eventTime=T.timeRounded,num=v=>Number.isFinite(v)?v.toFixed(1):'—',NAMES={sun:'太陽',moon:'月',venus:'金星'};
 // 金星はまず試用版だけに出す。本番へ出すときは条件を外す
 const bodyTabs=()=>[['sun','太陽','☀'],['moon','月','☾'],...(/\/trial\//.test(g.location?.pathname||'')?[['venus','金星','♀\uFE0E']]:[])];
 // 金星の輝いている側の向き。見ている方向の真上から時計回りの角度
@@ -111,7 +112,7 @@ function render(root,day,p,events,astro,options={}){
  const times=el('div','alm-event-pair');
  const riseName={sun:'日の出',moon:'月の出',venus:'金星の出'}[body],setName={sun:'日の入',moon:'月の入',venus:'金星の入'}[body];
  for(const[kind,label]of [['rise',riseName],['set',setName]]){const item=el('div','alm-event'),hits=info.events.filter(e=>e.kind===kind);item.dataset.kind=kind;
- item.append(el('span','alm-event-label',`${kind==='rise'?'↑':'↓'} ${label}`),el('strong','alm-event-time',hits.length?hits.map(e=>time(e.at)).join(' / '):'なし'),el('span','alm-event-direction',hits.length?hits.map(e=>`${dir16(e.azimuth)} ${num(e.azimuth)}°`).join(' / '):'この日はありません'));
+ item.append(el('span','alm-event-label',`${kind==='rise'?'↑':'↓'} ${label}`),el('strong','alm-event-time',hits.length?hits.map(e=>eventTime(e.at)).join(' / '):'なし'),el('span','alm-event-direction',hits.length?hits.map(e=>`${dir16(e.azimuth)} ${num(e.azimuth)}°`).join(' / '):'この日はありません'));
  times.append(item);}root.append(times);
  // 2026-10-20 ユーザー「ホームからの予測・構図・地図・記録への連携、リンクを置くだけならいらない」→「消そう」：道具へのボタンは置かない（移動はメニュー）
  const chart=panel('空をたどる',`${name}の1日の高さと方向。0°が地平線、背景はその時刻の空の色です。`,'SKY PATH');
@@ -160,7 +161,7 @@ function render(root,day,p,events,astro,options={}){
   }
   // 時刻と高度・方位は「空をたどる」の図の中だけに出す（2026-10-20 同じ値が上の欄と下の2か所に出ていた）。上は月の満ち欠けの出来事だけ
   moment.textContent='';
-  if(lunar?.event){const e=lunar.event,zone=T.zone()==='Asia/Tokyo'?'':' '+T.zoneLabel(e.at);moment.textContent=`${['新月','上弦','満月','下弦'][e.kind]} ${time(e.at)}${zone}`;}
+  if(lunar?.event){const e=lunar.event,zone=T.zone()==='Asia/Tokyo'?'':' '+T.zoneLabel(e.at);moment.textContent=`${['新月','上弦','満月','下弦'][e.kind]} ${eventTime(e.at)}${zone}`;}
   moment.hidden=!moment.textContent;
   const values=body==='moon'?[num(lunar?.age??state.synodicAge),`${(state.illuminatedFraction*100).toFixed(1)}%`,`${Math.round(state.distanceKm/1000).toLocaleString('ja-JP')}万km`]:body==='venus'?[`${(state.illuminatedFraction*100).toFixed(1)}%`,`${state.diameterArcsec.toFixed(0)}″`,
   `${state.magnitude.toFixed(1).replace('-','−')}等`]:[duration(d.daylight)];
@@ -193,7 +194,7 @@ function render(root,day,p,events,astro,options={}){
  const week=panel('これから7日間',`${name}の時刻を比較（${T.zone()==='Asia/Tokyo'?'日本時間':T.zone()}）。`,'NEXT 7 DAYS'),table=el('table','alm-table'),thead=el('thead'),tr=el('tr');
  for(const label of ['日付',riseName,setName,body==='sun'?'昼の長さ':'輝面']){const th=el('th','',label);th.scope='col';tr.append(th);}thead.append(tr);table.append(thead);const tbody=el('tbody');
  for(let n=0;n<7;n++){const dayAt=T.addDays(day,n);if(date(dayAt)>'2030-12-31')break;const row=el('tr'),th=el('th','',date(dayAt).slice(5).replace('-','/'));th.scope='row';row.append(th);let ev=null;try{ev=events(body,dayAt,p);
- }catch{/* no events and unavailable remain distinct */}for(const kind of ['rise','set']){const hits=ev?.filter(e=>e.kind===kind);row.append(el('td','',ev===null?'取得不能':hits.length?hits.map(e=>time(e.at)).join(' / '):'なし'));}let extra='取得不能';
+ }catch{/* no events and unavailable remain distinct */}for(const kind of ['rise','set']){const hits=ev?.filter(e=>e.kind===kind);row.append(el('td','',ev===null?'取得不能':hits.length?hits.map(e=>eventTime(e.at)).join(' / '):'なし'));}let extra='取得不能';
  try{extra=body!=='sun'?`${(stateOf(body,T.atHour(dayAt,12),d.observer,astro).illuminatedFraction*100).toFixed(1)}%`:ev?duration(daylight(dayAt,d.observer,ev,astro)):'取得不能';}catch(e){globalThis.AstroNotesErrors?.note('almanac.dayRow',e);}row.append(el('td','',extra));tbody.append(row);
  }table.append(tbody);week.append(table);if(body!=='sun')week.append(el('p','alm-caption alm-week-note',`表の輝面は各日の正午。上の${name}は下のバーで選んだ日時の${name}です。`));root.append(week);
  const detail=el('details','alm-about');detail.append(el('summary','','表示について'));
@@ -225,7 +226,7 @@ function twilightLines(day,d,astro){
  const obs=d.observer,alt=at=>astro.sun(at,obs).geometricAltitude;
  // 隣の点のあいだで高さ h を横切る時刻を、二分法で1分より細かく求める
  const cross=(h,rising)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if((a.alt-h)*(b.alt-h)>0||a.alt===b.alt)continue;if((b.alt>a.alt)!==rising)continue;let lo=a.at,hi=b.at;for(let k=0;k<20;k++){const m=(lo+hi)/2;((alt(m)-h)*(a.alt-h)>0)?lo=m:hi=m;}return (lo+hi)/2;}return null;};
- const range=(a,b)=>a!==null&&b!==null?`${time(a)}–${time(b)}`:'—';
+ const range=(a,b)=>a!==null&&b!==null?`${eventTime(a)}–${eventTime(b)}`:'—';
  const legend=el('div','alm-tw-legend');
  for(const[label,v]of [['ゴールデンアワー',`${range(cross(-4,true),cross(6,true))} / ${range(cross(6,false),cross(-4,false))}`],['ブルーアワー',`${range(cross(-6,true),cross(-4,true))} / ${range(cross(-4,false),cross(-6,false))}`]]){const row=el('p','alm-tw-row');row.append(el('b','',label),el('span','',v));
  legend.append(row);}

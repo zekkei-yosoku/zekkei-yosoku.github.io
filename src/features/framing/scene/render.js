@@ -591,7 +591,7 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
     cur = v;
     out.innerHTML = `${S.JstCal.sameDay(p.at,spec.at) ? "" : p.at < spec.at ? "前日 " : "翌日 "}${aimLookHMS(p.at)}<span class="sub-line">${esc(aimLookRel(p.at - spec.at, spec.atName))}</span>`;
     cv.setAttribute("aria-label", `${spec.title || "ここから"}見た${visibleTargets.map(x => x.item.target.name).join("、") || t.name}と${AstroNotesBodies.definition(body).name}の動き。`
-      + `${aimLookHMS(spec.at)}に${spec.atName || "重なる"}。いまの図は${aimLookHMS(p.at)}` + (hiddenText ? `。${hiddenText}` : ""));
+      + (spec.atName === null ? "" : `${aimLookHMS(spec.at)}に${spec.atName || "重なる"}。`) + `いまの図は${aimLookHMS(p.at)}` + (hiddenText ? `。${hiddenText}` : ""));
     layerStats.frames++;layerStats.ms+=(typeof performance==='undefined'?Date.now():performance.now())-started;
   };
   let cur = i0;
@@ -612,7 +612,7 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
     return lo + (ms - path[lo].at) / Math.max(1, path[hi].at - path[lo].at);
   };
   const uiState = host._uiTime = {
-    day: frameDay, reference: spec.at, name: spec.atName || '重なる', current: selectedAt,
+    day: frameDay, reference: spec.at, name: spec.atName === null ? '選んだ時刻' : spec.atName || '重なる', current: selectedAt,
     async updateDay(ms,isCurrent) {
       const day=S.JstCal.startOfDay(ms),current=()=>host._lookSeq===seq&&isCurrent();
       if(!current()||!await warmLookEphemeris(host,body,eyeObs,day,current))return false;

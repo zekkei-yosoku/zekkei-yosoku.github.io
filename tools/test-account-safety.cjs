@@ -1,3 +1,4 @@
+const {collectPageErrors}=require('./page-errors.cjs');
 require('./no-open-meteo.cjs');  // テストのブラウザから Open-Meteo へ出さない
 // Whose data is whose. Drives the real login and logout screens and observes only storage and requests, so it stays
 // valid whatever the script packaging is. Passwords are synthetic and all API traffic is local.
@@ -25,7 +26,7 @@ async function scene(browser,{session=null,storage={},server:init={}}){
   if(m==='POST'&&/login/.test(P)){const b=r.request().postDataJSON();const id=b.loginId||b.id||b.login_id;return r.fulfill({json:{token:'synthetic-'+id,loginId:id,tools}});}
   return r.fulfill({json:{loginId:who,role:'user',tools,allowed:true,tool:'skymap',credentials:[],hasPassword:true,recoveryCodes:10}});
  });
- const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const p=await c.newPage(),errors=[];collectPageErrors(p,errors);
  const stored=k=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),k);
  const ids=async k=>((await stored(k))||[]).map(x=>x.id).sort();
  const settled=async n=>{await p.waitForFunction(()=>document.readyState==='complete');const start=Date.now();while(server.gets<n&&Date.now()-start<15000)await p.waitForTimeout(100);await p.waitForTimeout(700);};

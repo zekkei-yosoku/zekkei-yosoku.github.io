@@ -464,6 +464,33 @@ $("forecastTabs").onkeydown=e=>{
   selectForecastTab(results);$(results?'resultsTab':'forecastTab').focus();
 };
 
+function renderPlaceHeading() {
+  $("placeName").textContent = place.name;
+  const subParts = [];
+  if (place.subtitle) subParts.push(place.subtitle);
+  const elev = place.elevation ?? bundle?.home.grid.elevation;
+  if (elev !== null && elev !== undefined) subParts.push(`標高 ${Math.round(elev)}m`);
+  // 展望台の上に立っているなら、そう書く。**地平線も月の出も変わる**ので黙らない
+  const agl = place.eyeHeightAGL;
+  if (Number.isFinite(agl) && agl > 2) {
+    const deck = (place.decks || []).find((d) => d.aglM === agl);
+    subParts.push(deck
+      ? `${AstroNotesTerrain.deckLabel(deck.name, place.name)} 地上${agl}m`
+      : `立つ高さ 地上${agl}m`);
+  }
+  // 時刻はすべて【その地点の現地時間】。端末の時差と違うときは、そう書かないと
+  // 「今日 18:44」を自分の時計の時刻だと読んでしまう。
+  if (bundle && bundle.utcOffsetSeconds !== null && bundle.utcOffsetSeconds !== undefined) {
+    const deviceOffset = -new Date().getTimezoneOffset() * 60;
+    const diffHours = (bundle.utcOffsetSeconds - deviceOffset) / 3600;
+    if (Math.abs(diffHours) >= 0.5) {
+      const h = Math.abs(diffHours) % 1 === 0 ? Math.abs(diffHours) : Math.abs(diffHours).toFixed(1);
+      subParts.push(`時刻は現地時間（お使いの端末より${h}時間${diffHours > 0 ? "先" : "前"}）`);
+    }
+  }
+  $("placeSub").textContent = subParts.join(" ・ ");
+  renderDeckRow();
+}
 function render() {
   forecastSummary ||= (function createForecastSummary({ document, host, context }) {
   // The list keeps its horizontal position and focused cell across a visit to the detail.
@@ -512,35 +539,11 @@ function render() {
   forecastSummary.capture();
   if (!routeFromHash() || routeFromHash().id || (viewState.answers && toolAllowed("records"))) void savedRoundClient.ensure(place, () => render());
   const now = Date.now();
-  $("placeName").textContent = place.name;
-  const subParts = [];
-  if (place.subtitle) subParts.push(place.subtitle);
-  const elev = place.elevation ?? bundle?.home.grid.elevation;
-  if (elev !== null && elev !== undefined) subParts.push(`標高 ${Math.round(elev)}m`);
-  // 展望台の上に立っているなら、そう書く。**地平線も月の出も変わる**ので黙らない
-  const agl = place.eyeHeightAGL;
-  if (Number.isFinite(agl) && agl > 2) {
-    const deck = (place.decks || []).find((d) => d.aglM === agl);
-    subParts.push(deck
-      ? `${AstroNotesTerrain.deckLabel(deck.name, place.name)} 地上${agl}m`
-      : `立つ高さ 地上${agl}m`);
-  }
-  // 時刻はすべて【その地点の現地時間】。端末の時差と違うときは、そう書かないと
-  // 「今日 18:44」を自分の時計の時刻だと読んでしまう。
-  if (bundle && bundle.utcOffsetSeconds !== null && bundle.utcOffsetSeconds !== undefined) {
-    const deviceOffset = -new Date().getTimezoneOffset() * 60;
-    const diffHours = (bundle.utcOffsetSeconds - deviceOffset) / 3600;
-    if (Math.abs(diffHours) >= 0.5) {
-      const h = Math.abs(diffHours) % 1 === 0 ? Math.abs(diffHours) : Math.abs(diffHours).toFixed(1);
-      subParts.push(`時刻は現地時間（お使いの端末より${h}時間${diffHours > 0 ? "先" : "前"}）`);
-    }
-  }
-  $("placeSub").textContent = subParts.join(" ・ ");
+  renderPlaceHeading();
 
   // **メニューはどの画面でも出す。** 描き直しのたびに見直しておけば、
   // ログインの復帰がいつ終わっても、画面を移っても、取りこぼさない
   renderTools();
-  renderDeckRow();
   const best = pickHighlight(Object.fromEntries(Object.entries(weeks).filter(([id]) => id !== "rainbow" && id !== "capCloud")), now);
   // 並び: 見られる見込みのあるものが先 → あとは PHENOMENA.order（似たものが隣）。
   //
@@ -730,4 +733,4 @@ function wireAlignmentJump(root) {
   }
 }
 export {blendBodyState,currentView,forecastSummary,fujiAlign,groundAt,iconFor,kickExtras,lightTimingText,moonGlyphAt,moonHorizon,moonObs,moonVisibility,observerHere,phaseNameFor,redrawDayDetail,
-render,requestMoonDetails,sortMode,startFujiAlign,upcoming};
+render,renderPlaceHeading,requestMoonDetails,sortMode,startFujiAlign,upcoming};

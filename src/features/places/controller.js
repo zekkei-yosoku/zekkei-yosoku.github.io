@@ -174,7 +174,7 @@ function renderSheet() {
   const shown = favorites.map((f, i) => ({ f, i }))
     .filter(({ f }) => !filter || (f.phenomena || []).includes(filter));
   $("favList").innerHTML = !favorites.length
-    ? `<p class="tiny">地点名の横の ☆、または「＋ いまの地点を登録」から追加できます。<br>
+    ? `<p class="tiny">地点を選び、地点名の横の ☆ を押すと追加できます。<br>
         現象・地形・メモを付けておくと、自分だけの絶景スポット帳になります。</p>`
     : !shown.length ? `<p class="tiny">この現象で登録した地点はありません</p>`
     : shown.map(({ f, i }) => {

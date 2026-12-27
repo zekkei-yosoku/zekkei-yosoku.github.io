@@ -238,9 +238,9 @@ async function planeApply({keepMap = false} = {}) {
   if (!plane.seq.current(seq) || !toolAllowed("plane")) return;
   const measuredSpots = AstroNotesRoutes.SPOTS.map((spot,i)=>({...spot,elevationM:spotGrounds[i]})).filter(spot=>Number.isFinite(spot.elevationM));
   const known = Number.isFinite(ground) ? [here,...measuredSpots] : measuredSpots;
-  const spots = paths.length ? AstroNotesPlane.rankSpots(plane.dayMs,paths,known,{stepMin:2,limit:8,activeAt}) : [];
+  const spots = paths.length ? AstroNotesPlane.rankSpots(plane.dayMs,paths,known,{stepMin:2,limit:known.length,activeAt}) : [];
   const moon = AstroNotesAstro.moon(plane.at,{latitude:P.latitude,longitude:P.longitude,elevation:Number.isFinite(ground)?ground+agl:0});
-  plane.result = {spots,paths,spans,missingSpots:AstroNotesRoutes.SPOTS.length-measuredSpots.length,illuminated:moon.illuminatedFraction};
+  plane.result = {spots:planeOrderSpots(spots, plane.dayMs, Date.now()).slice(0, 8),paths,spans,missingSpots:AstroNotesRoutes.SPOTS.length-measuredSpots.length,illuminated:moon.illuminatedFraction};
   plane.pick = -1; planeRender();
   planeUpdateMap();
 }
@@ -252,6 +252,23 @@ function planeExpect(n) {
   if (!(n > 0)) return "通る機はまれ";
   if (n < 1) return `便数の目安 ${n.toFixed(1)}機`;
   return `便数の目安 ${n.toFixed(1)}機`;
+}
+
+/// 今日の候補は、これから重なる場所を先に並べる。代表の時刻・便数・順位も、終わった回を除いて決める
+function planeOrderSpots(spots, dayMs, now) {
+  const windowsOf = (sp) => sp.windows.map((w) => ({ ...w, ended: false,
+    routes: [...new Set(sp.crossings.filter((c) => c.at >= w.from && c.at <= w.to).map((c) => c.path.split("｜")[0]))] }));
+  if (S.Cal.startOfDay(now) !== dayMs) return spots.map((sp) => ({ ...sp, windows: windowsOf(sp), ended: false }));
+  const over = (c) => c.at + (c.windowMin || 0) * 30000 < now;
+  const rows = spots.map((sp) => {
+    const left = sp.crossings.filter((c) => !over(c));
+    if (!left.length) return { ...sp, windows: windowsOf(sp), ended: true };
+    const quality = AstroNotesPlane.quality, planes = left.reduce((n, c) => n + c.planes, 0);
+    const best = left.reduce((a, b) => (quality(b) > quality(a) ? b : a));
+    return { ...sp, best, planes: Math.round(planes * 10) / 10, score: planes * quality(best), ended: false,
+      windows: windowsOf(sp).map((w) => ({ ...w, ended: w.to < now })) };
+  });
+  return [...rows.filter((sp) => !sp.ended).sort((a, b) => b.score - a.score || b.planes - a.planes), ...rows.filter((sp) => sp.ended)];
 }
 
 function planeRender() {
@@ -295,16 +312,17 @@ function planeRender() {
   $("planeInfo").innerHTML = (esc(missed) + lit).replace(/。$/, "");
   $("planeList").innerHTML = r.spots.map((sp, i) => {
     const when = sp.windows.map((w) => (w.from === w.to
-      ? S.JstCal.hhmm(w.from) : `${S.JstCal.hhmm(w.from)}〜${S.JstCal.hhmm(w.to)}`)).join("、");
+      ? S.JstCal.hhmm(w.from) : `${S.JstCal.hhmm(w.from)}〜${S.JstCal.hhmm(w.to)}`)
+      + (w.routes.length ? ` ${w.routes.join("・")}` : "") + (w.ended ? "（終了）" : "")).join("、");
     const sun = sp.best.sunAltitude;
     const light = sun < -6 ? "夜" : sun < 0 ? "薄明" : "昼";
     return `<button class="al-row jump" data-spot="${i}" aria-pressed="${i===plane.pick}">
-      <span class="al-w"><strong>${i===0?'おすすめ ・ ':''}${i + 1}. ${esc(sp.spot.name)}</strong>
-        <span class="muted">${S.JstCal.hhmm(sp.best.at)}に重なる ・ ${when} ・ ${light} ・ ${planeExpect(sp.planes)}</span>
+      <span class="al-w"><strong>${i===0&&!sp.ended?'おすすめ ・ ':''}${i + 1}. ${esc(sp.spot.name)}${sp.ended?'（終了）':''}</strong>
+        <span class="muted">${S.JstCal.hhmm(sp.best.at)}に重なる ・ ${light} ・ ${planeExpect(sp.planes)}</span>
+        <span class="muted">${esc(when)}</span>
         <span class="muted">${esc(lightTimingText(sp.best.at, sp.spot))}</span>
         <span class="muted">機まで ${sp.best.planeKm.toFixed(1)}km（高度 ${Math.round(sp.best.altitudeM)}m）
-        ・${moonGlyphAt(sp.best.at, sp.spot)} 月 方位${Math.round(sp.best.moonAz)}°・高さ${Math.round(sp.best.moonAlt)}°
-        ・${esc(sp.paths.join("・"))}</span>
+        ・${moonGlyphAt(sp.best.at, sp.spot)} 月 方位${Math.round(sp.best.moonAz)}°・高さ${Math.round(sp.best.moonAlt)}°</span>
         <span class="muted">${esc(sp.spot.note)}</span>
       </span>
       <span class="tiny" data-plane-map-label>${i===plane.pick?'表示中':'地図に表示'}</span>

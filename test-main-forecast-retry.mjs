@@ -17,7 +17,7 @@ function harness({cache=false}={}){
   Date:class extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}},
   setTimeout(fn,delay){const id=++next;timers.set(id,{fn,at:now+delay,delay});return id;},clearTimeout:id=>timers.delete(id),
   $:node,place:{id:'fixture',name:'合成地点',latitude:35,longitude:139,elevation:10,eyeHeightAGL:1.5,terrain:null},
-  extrasRetry:{reset(){}},routeFromHash:()=>route,forecastSummary:{waiting(){}},renderSkeleton:()=>'',
+  extrasRetry:{reset(){}},routeFromHash:()=>route,forecastSummary:{waiting(){}},renderPlaceHeading(){},renderSkeleton:()=>'',
   store:{get:(key,fallback)=>copy(data.get(key)??fallback),set:(key,value)=>data.set(key,copy(value))},collectObservations:()=>({cloud:30}),
   restoreSharedPlan:()=>null,viewState:{},almanacPlayback:null,almanacTimeline:null,aim:{},SkyMapUI:null,clearAdminView(){},loadPhotos(){},render(){},
   currentView:'list',window:{scrollY:0,scrollTo(){}},picked:null,listScrollY:0,selectedDay:{},nextAimCustomRequest(){},setAlmanacDay(){},

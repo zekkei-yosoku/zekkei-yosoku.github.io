@@ -196,7 +196,8 @@ function renderTools() {
   let shown = 1; // The local astronomical almanac is available without a protected API.
   for (const el of $("toolsMenu").querySelectorAll("[data-id]")) {
     // どれか1つでも許されていれば出す（富士山に重ねるは、ダイヤモンド富士かパール富士のどちらか）
-    const on = el.dataset.id.split(" ").some((id) => allowed.includes(id));
+    // 探すだけは未ログインでも入口を見せ、開いた画面でログインを案内する（2026-12-27 フィードバック）。使えるかの判定は変えない
+    const on = el.dataset.id.split(" ").some((id) => allowed.includes(id)) || el.id === "mapMenu" && !auth?.token;
     el.hidden = !on;
     if (on) shown++;
   }
@@ -251,5 +252,5 @@ function markToolsCurrent() {
     else el.removeAttribute("aria-current");
   }
 }
-export {API,TOKEN_KEY,accessCheckedAt,accessState,accountFail,allowedTools,apiTransport,askReauth,auth,authStorage,clearAuth,closeTools,dataOwner,lastLoginId,loginIsStale,markToolsCurrent,migrationPlan,openTools,
-pendingAccountPanels,pushQueue,refreshRestrictedTools,renderToolAccess,renderTools,screenAllowed,syncError,syncInfo,takeAccountReturn,toolAllowed,toolsAnim,withPendingAction};
+export {API,TOKEN_KEY,accessCheckedAt,accessState,accountFail,allowedTools,apiTransport,askReauth,auth,authStorage,clearAuth,closeTools,dataOwner,lastLoginId,loginIsStale,markToolsCurrent,
+migrationPlan,openTools,pendingAccountPanels,pushQueue,refreshRestrictedTools,renderToolAccess,renderTools,screenAllowed,syncError,syncInfo,takeAccountReturn,toolAllowed,toolsAnim,withPendingAction};

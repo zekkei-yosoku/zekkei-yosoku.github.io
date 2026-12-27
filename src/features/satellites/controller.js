@@ -105,7 +105,10 @@ async function issApply() {
   const name = issSatName();
   issUi.timeline.stop();
   issUi.moving = false;
+  // 自動で移した時刻は利用者が選んだ日時ではないので、次の計算も元の日時から探す
+  if (issUi.at !== issUi.autoAt) issUi.anchor = issUi.at;
   issUi.beforeResults = issUi.at;
+  issUi.autoRow = null;
   issUi.from = Date.now();
   issUi.state = "loading";
   issUi.site = null;
@@ -186,9 +189,16 @@ async function issApplyTransits(seq, sat, tle, P) {
   iss.standsDone = true;
   iss.pick = iss.result.indexOf(picked);
   issRender();
-  if (picked && iss.pick < 0 && !issUi.moving) issSelectAt(issUi.at);
+  if (picked && iss.pick < 0 && !issUi.moving) {
+    // 自動で移した先が水の上だけの回だったら、選んでいた日時へ戻して次の候補から選び直す
+    if (picked === issUi.autoRow) { issUi.at = issUi.beforeResults = issUi.anchor; issSelectInitial(); }
+    else issSelectAt(issUi.at);
+  }
   else {
-    if (!issUi.moving && picked?.stand && picked.at === issUi.at) issUi.at = picked.stand.at;
+    if (!issUi.moving && picked?.stand && picked.at === issUi.at) {
+      if (issUi.at === issUi.autoAt) issUi.autoAt = picked.stand.at;
+      issUi.at = picked.stand.at;
+    }
     issRefreshSelection();
   }
 
@@ -331,6 +341,8 @@ const issDir16 = (az) => ISS_DIR16[Math.round(az / 22.5) % 16];
 const issHms = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(11, 19);
 const issHm = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(11, 16);
 const issDayMs = 86400000;
+// 地点を変えると同じ通過でも時刻が数分ずれる。この幅の中は同じ回とみなす
+const ISS_SAME_PASS = 600000;
 const issUi = { at: Date.now(), from: Date.now(), state: "loading", mode: "time", timeline: null, layout: null, site: null, tle: null, orbit: [] };
 const issEventAt = row => row.stand?.at ?? row.at;
 const issSelected = () => iss.result[iss.pick];
@@ -356,10 +368,10 @@ function issRefreshSelection() {
   else if (issUi.state==="unavailable") status.textContent="軌道要素を取れませんでした";
   else if (issUi.state==="orbit") { /* The scrubber updates the readout for each instant. */ }
   else if (row) {
-    status.textContent=`${body}を横切る ${issHms(site?.at ?? row.at)} ・ ${(site?.durationS ?? row.durationS).toFixed(1)}秒${site ? ` ・ ${site.name}` : "（帯の基準点）"}`;
+    status.textContent=`${row===issUi.autoRow && issEventAt(row) > issUi.anchor + ISS_SAME_PASS ? `次の候補 ${S.JstCal.monthDay(issEventAt(row))} ・ ` : ""}${body}を横切る ${issHms(site?.at ?? row.at)} ・ ${(site?.durationS ?? row.durationS).toFixed(1)}秒${site ? ` ・ ${site.name}` : "（帯の基準点）"}`;
   } else if (AstroNotesSkyMap.dayStart(issUi.at)+issDayMs<=issUi.from ||
              AstroNotesSkyMap.dayStart(issUi.at)>=issUi.from+7*issDayMs) status.textContent="予報の範囲外です";
-  else status.textContent=`この日は${body}を横切る候補がありません`;
+  else status.textContent=`この日は${body}を横切る候補がありません${iss.result.length ? `（候補に${iss.result.length}件）` : ""}`;
   for (const button of $("issList").querySelectorAll("[data-iss]")) {
     button.setAttribute("aria-current",String(Number(button.dataset.iss)===iss.pick));
   }
@@ -397,6 +409,7 @@ function issRequestMapTrack(row) {
 function issChooseSite(point, recenter) {
   if (!point) return;
   issUi.site=point;
+  issUi.autoRow = issUi.autoAt = null;
   issUi.timeline.stop();
   issUi.moving=false;
   issUi.at=point.at;
@@ -405,6 +418,7 @@ function issChooseSite(point, recenter) {
 }
 
 function issSelectAt(at) {
+  issUi.autoRow = issUi.autoAt = null;
   issUi.moving = false;
   issUi.at = at;
   if (issUi.state !== "ready") { issRefreshSelection(); return; }
@@ -421,16 +435,18 @@ function issSelectAt(at) {
 function issSelectInitial() {
   if (issUi.moving) { issRefreshSelection(); return; }
   if (issUi.at !== issUi.beforeResults) { issSelectAt(issUi.at); return; }
-  const rows = iss.result;
-  if (rows.length) {
-    issUi.at = issEventAt(rows[0]);
-    issSelect(0, true);
-  } else issRefreshSelection();
+  // 選んでいた日時より前の候補へは戻さない。日時を動かしたときは issRefreshSelection が「次の候補」と書く
+  const index = iss.result.findIndex(row => issEventAt(row) >= issUi.anchor - ISS_SAME_PASS);
+  if (index < 0) { issSelectAt(issUi.anchor); return; }
+  issUi.at = issUi.autoAt = issEventAt(iss.result[index]);
+  issUi.autoRow = iss.result[index];
+  issSelect(index, true);
 }
 
 function issChooseEvent(index) {
   const row = iss.result[index];
   if (!row) return;
+  issUi.autoRow = issUi.autoAt = null;
   issUi.timeline.stop();
   issUi.moving = false;
   issUi.at = issEventAt(row);

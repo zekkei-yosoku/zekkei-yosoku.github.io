@@ -2170,7 +2170,7 @@ async function transferExport(){
   if(!transferCurrent(state))return;save.disabled=true;
   try{await AstroNotesAssets.ensureModels();if(!transferCurrent(state))return;const live=transferPlaces();if([...chosen].some(id=>!live.some(p=>p.id===id)))throw Error('撮影地点が変更されました。開き直してください');
    const data=transferPolicy().exportPlaces({favorites,observations:load(),shapes:shapeData(),placeIds:[...chosen]}),blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),link=document.createElement('a');link.href=URL.createObjectURL(blob);
-   link.download='AstroNotes-撮影地点-'+new Date().toISOString().slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);transferMessage(chosen.size+'地点をエクスポートしました。');
+   link.download='AstroNotes-撮影地点-'+AstroNotes.Jst.date(Date.now())+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);transferMessage(chosen.size+'地点をエクスポートしました。');
   }catch(e){if(transferCurrent(state))transferMessage(e.message||'保存できませんでした',true);}finally{if(transferCurrent(state))sync();}
  };
 }
@@ -3525,14 +3525,19 @@ function opportunitySet(patch){
  if(!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)||date<'1900-01-01'||date>'2100-12-31'||opportunityDateAt(opportunityBounds(date)[0])!==date){if(opportunityDom)opportunityDom.date.value=opportunityFilters.date;return;}
  opportunityDateChosen=true;opportunityOpenSeq.cancel();opportunityNotice='';opportunityFilters={...opportunityFilters,...patch,date};opportunityCancel();renderOpportunities();
 }
+// 今日の一覧だけ、終わった候補を「（終了）」としてこれからの候補の後ろへ回す
+function opportunityEnded(row,now=Date.now()){
+ const at=row.spatialWindow?.toAt??row.event.at;
+ return at<now&&S.JstCal.sameDay(at,now);
+}
 function opportunityRenderRows(box,rows,job,confirmed){
  job.rowRequest={rows,confirmed};if(job.rendering)return;
  job.rendering=true;opportunityDom.host.setAttribute('aria-busy','true');
  const current=()=>opportunityCurrent(job)&&box.isConnected;
  async function flushOpportunityRows(){
   try{while(current()&&job.rowRequest){const request=job.rowRequest;job.rowRequest=null;
-   await AstroNotesCandidatePicker.renderRecorded(box,request.rows,null,{current,context:true,rowClass:'record-opportunity-row',rowId:r=>r.id,heightRows:job.pairs,
-    heading:r=>dayText(r.spatialWindow?.fromAt??r.event.at)+(request.confirmed.has(r)?'':job.verify?.get(r.id)?.state==='unknown'?'（大気差未確認）':'（確認中）'),select:r=>openOpportunity(r,job),
+   await AstroNotesCandidatePicker.renderRecorded(box,request.rows,null,{current,context:true,rowClass:'record-opportunity-row',last:opportunityEnded,rowId:r=>r.id,heightRows:job.pairs,
+    heading:r=>dayText(r.spatialWindow?.fromAt??r.event.at)+(opportunityEnded(r)?'（終了）':'')+(request.confirmed.has(r)?'':job.verify?.get(r.id)?.state==='unknown'?'（大気差未確認）':'（確認中）'),select:r=>openOpportunity(r,job),
     // 地点の一覧では地点名・住所・種類は見出しで分かるので、行は「天体 × 対象」と時刻を主にする
     // 2026-11-25 仰角と通過する部位は1行にまとめて詰める（ユーザー「余白を詰めて」）
     decorate:(button,row)=>{const meta=button.querySelector('[data-candidate-meta]'),passage=button.querySelector('[data-candidate-passage]');if(meta&&passage&&passage.parentElement!==meta)meta.append(passage);

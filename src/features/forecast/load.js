@@ -1,6 +1,6 @@
 import {$,S} from '../../ui/presentation-helpers.js';
 import {createForecastRetry,extrasRetry,place} from '../../app/browser-state.js';
-import {forecastSummary} from './view.js';
+import {forecastSummary,renderPlaceHeading} from './view.js';
 import {applyRoute,routeFromHash} from '../../app/navigation.js';
 import {renderSkeleton} from './detail.js';
 import {keepRounds} from '../results/controller.js';
@@ -64,7 +64,7 @@ async function load(force, retry = null) {
 <div class="note-progress" id="predictionProgressBar" role="progressbar" aria-label="予測の進捗" aria-valuemin="0" aria-valuemax="100" data-indeterminate><span class="note-progress-fill" id="predictionProgressFill" aria-hidden="true"></span></div></div></div>`;
   $("bestNote").hidden = true;
   // 最初の1回だけ骨組みを出す。地点を変えたときは、前の表を残したほうが落ち着く
-  if (!bundle) { forecastSummary?.waiting(); $("cards").innerHTML = renderSkeleton(Date.now()); }
+  if (!bundle) { renderPlaceHeading(); forecastSummary?.waiting(); $("cards").innerHTML = renderSkeleton(Date.now()); }
   try {
     // 光害はその地点の素質なので予報と並行に取得する。取れなくても致命的ではない。
     const prediction = await AstroNotesPrediction.fetch(forPlace,S,{onProgress:progress=>renderPredictionProgress(progress,seq)});
@@ -116,7 +116,7 @@ async function load(force, retry = null) {
       + `${navigator.onLine === false ? "通信が切れているようです" : "予測に失敗しました"}</p>`
       + `<button id="retry" class="fav-btn primary">再試行</button>`;
     $("retry").onclick = () => load(true);
-    $("placeName").textContent = place.name;
+    renderPlaceHeading();
   } finally {
     if (loadSeq.current(seq)) activePredictionKey = null;
   }

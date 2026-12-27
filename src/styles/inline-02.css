@@ -913,7 +913,7 @@
   .aim-k { display: inline-block; width: 22px; height: 0; margin-right: 5px; vertical-align: middle;
            border-top: 3px solid var(--ray-sun); border-radius: 2px; }
   #aimView.moon .aim-k { border-top-color: var(--ray-moon); }
-  .aim-k.rise, .aim-k.dash { border-top-style: dashed; }
+  .aim-k.rise { border-top-style: dashed; }
   /* 地図の中心が線からどれだけ離れているか。**動かしながら合わせるための数字** */
   .aim-tab { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 0.75rem;
              font-variant-numeric: tabular-nums; }
@@ -925,9 +925,6 @@
                 border-top: 3px solid var(--ray-sun); border-radius: 2px; margin-right: 6px; }
   #aimView.moon .aim-tab .k { border-top-color: var(--ray-moon); }
   .aim-tab .k.rise { border-top-style: dashed; }
-  .aim-k.sun { border-top-color: var(--ray-sun); }
-  /* 太陽と月は**色で分ける**。点線は「稜線の裏」の意味に取ってあるので、ここでは使わない */
-  .aim-k.moon { border-top-color: var(--ray-moon); }
   /* 検索結果の高さの印。展望台かどうかは、その場で分からないと選べない */
   .tag-lookout { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px;
                  font-size: 0.69rem; font-weight: 700; vertical-align: middle;
@@ -1016,7 +1013,7 @@
                           .cell.next:hover { box-shadow: inset 0 0 0 1.5px var(--accent); } }
   .cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
   .mxlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.63rem;
-              color: var(--tertiary); padding: 8px 2px 0; }
+              color: var(--tertiary); padding: 0 2px 8px; }
   .mxlegend .ramp { display: inline-flex; align-items: center; gap: 5px; }
   .mxlegend .ramp i { display: block; width: 76px; height: 12px; border-radius: 3px; }
   .mxlegend .ramp b { font-weight: 600; color: var(--secondary); }

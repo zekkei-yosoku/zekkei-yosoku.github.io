@@ -144,6 +144,8 @@ function openPlaceSheet(mode = null, { focusSearch = false } = {}) {
   aimRenderSheetCands();
   try { recentHistory.open(); } catch { /* Keep the existing location picker available. */ }
   showSheet($("placeSheet"));
+  // 閉じる時に結果は片付く。入力が残っていれば、端末内の候補を出し直す（外部の検索はボタンか Enter だけ）
+  if ($("searchBox").value.trim()) $("searchBox").dispatchEvent(new Event("input"));
   // お気に入りを選べるよう、通常はシートへ焦点を置いたままにする。
   // 検索は入力欄をタップして始める。明示的な検索専用入口だけfocusSearchで指定できる。
   if (focusSearch) { $("searchBox").focus(); $("searchBox").select(); }
@@ -624,6 +626,8 @@ function wireSearchBox(boxId, resultsId, onPick, onCoord, options = {}) {
   // **確定の拾い方は2通り持つ。** iOS のキーボードの「検索」では keydown の Enter が
   // 届かないことがあり、`input[type=search]` の `search` イベントでしか拾えない。
   // 同じ語で二重に走らないよう、直前の語を憶えておく。
+  // 外部まで調べ終えた結果。閉じて開き直した時、同じ語なら調べ直さずに出す
+  let kept = null;
   let last = null, seq = AstroNotesLibrary.gate(), lastTimer = 0, localTimer = 0;
   const box = $(boxId), results = $(resultsId);
   const searchNear = () => options.near ? options.near() : boxId === "mapSearch" ? MapPick.center() : placeSheetFor && PLACE_PICKERS[placeSheetFor] ? PLACE_PICKERS[placeSheetFor].point() || place : place;
@@ -639,6 +643,7 @@ function wireSearchBox(boxId, resultsId, onPick, onCoord, options = {}) {
   results.setAttribute("aria-live", "polite");
   box.addEventListener("input", () => {
     invalidate();const q = box.value.trim(), ticket = seq.ticket();
+    if (q && kept?.q === q) { renderSearchResults(results, kept.found, r => pick(r, ticket)); return; }
     if (q.length < 2 || AstroNotesTerrain.parseLatLon(q) || AstroNotesPlusCode.parse(q) || /^https?:/.test(q)) return;
     // 入力中は端末内の候補だけ。外部の地名APIは検索ボタン/Enterで呼ぶ。
     localTimer = setTimeout(async () => {
@@ -719,7 +724,7 @@ function wireSearchBox(boxId, resultsId, onPick, onCoord, options = {}) {
     results.insertAdjacentHTML("beforeend", `<p class="tiny" role="status">検索中…</p>`);
     try {
       const found = await searchPlaces(q, {near: searchNear()});
-      if (current()) renderSearchResults(results, found, r => pick(r, ticket));
+      if (current()) { kept = found.length && !found.searchFailed ? {q, found} : null; renderSearchResults(results, found, r => pick(r, ticket)); }
     } catch { if (current()) results.innerHTML = `<p class="warn" role="status">検索できませんでした。もう一度検索するか、地図で選んでください。</p>`; }
     finally {if (current()) results.removeAttribute("aria-busy");}
   };
@@ -733,6 +738,7 @@ function wireSearchBox(boxId, resultsId, onPick, onCoord, options = {}) {
 }
 
 wireSearchBox("searchBox", "searchResults", (r) => {
+  $("searchBox").value = "";   // 選び終えた語は残さない
   if (r.savedPlace) { choosePlace(r.savedPlace); return; }
   // **展望台を選んだら、その高さを地点に持たせる。**
   // 公表値があればそれ（東京タワーのメインデッキ 150m など）。

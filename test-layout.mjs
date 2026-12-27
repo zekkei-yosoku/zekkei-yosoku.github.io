@@ -32,10 +32,12 @@ console.log("== sticky が別の要素へ被らない ==");
 // スクロールで週間の行が記録カードの上に描画された事故（551点中361点が被覆）から来ている。
 // 守るべきはその事故であって、sticky という手段そのものではない。
 // 同じ事故が起きない条件を直接検査する。
-const stickyUses = [...code.matchAll(/([.#][\w-]+)[^{]*\{[^}]*position:\s*sticky/g)].map((m) => m[1]);
+// 2026-12-20 前の規則と混ざらないよう、選択子は直前の } から数える（色の #0003 を拾っていた）
+const stickyUses = [...code.matchAll(/(?:^|[}\s,])([.#][\w-]+)[^{}]*\{[^}]*position:\s*sticky/g)].map((m) => m[1]);
 // 2026-10-12 E183: スカイマップをページ化。日時はページ内の固定欄とし、シート用sticky例外を撤去。
-ok(stickyUses.every((sel) => [".mxrail", ".preview-tabs"].includes(sel)),
-  "sticky はマトリクス列・撮影確認タブのみ", stickyUses.join(" "));
+// 2026-12-05 月丼の全画面地図（試用版から本番へ）: 下のシートの見出し（#planeView .plane-sheet-head）はシートの中だけで止まる
+ok(stickyUses.every((sel) => [".mxrail", ".preview-tabs", "#planeView"].includes(sel)),
+  "sticky はマトリクス列・撮影確認タブ・月丼のシート見出しのみ", stickyUses.join(" "));
 // 記録画面では一覧ごと隠すので、sticky な要素が記録カードへ被る経路が無い。
 // **出す画面は1つ**なので、記録を出せば一覧は自動で隠れる（VIEWS の表）。
 ok(/for \(const v of VIEWS\) \$\(v\.el\)\.hidden = v\.id !== view/.test(html),
@@ -112,7 +114,7 @@ ok(!/ログインし直せば戻ります/.test(html), "消える話も書かな
 // E186: authenticated private UI behavior is covered by API/UI runtime tests; no private implementation in public HTML.
 // E186: authenticated private UI behavior is covered by API/UI runtime tests; no private implementation in public HTML.
 // **どの画面でも出す。** 画面を移ったり、ログインの復帰が遅れたりしても消えない
-ok(/renderTools\(\);\s*\n\s*renderDeckRow\(\)/.test(html), "描き直しのたびに見直す");
+ok(/\n  renderPlaceHeading\(\);[\s\S]{0,300}?\n  renderTools\(\);/.test(html) && /textContent = subParts\.join\(" ・ "\);\s*\n\s*renderDeckRow\(\)/.test(html), "描き直しのたびに見直す");
 // A bounded access request is created after rendering the saved session.
 {const restore=sourceDeclaration("restoreSession");ok(restore.indexOf('renderAuthButton();')<restore.indexOf('await apiTransport("GET", "/me"'), "/me を待たずに出す");}
 ok(/aria-haspopup="true"/.test(html) && /role="dialog" aria-modal="true"/.test(html),
@@ -221,7 +223,7 @@ ok(/\$\("deckPick"\)\.onchange/.test(html), "選ぶと地点に反映する");
 // ---- 月丼。**名前のある場所から選ぶ**（格子で探すと東京湾の真ん中が上位に来る）
 ok(/id="planeView"/.test(html), "月丼のページがある");
 ok(/hash === "#\/plane"/.test(html), "#/plane のルートがある");
-ok(/AstroNotesPlane\.rankSpots\(plane\.dayMs, paths, \[here, \.\.\.AstroNotesRoutes\.SPOTS\]/.test(html),
+ok(/const known = Number\.isFinite\(ground\) \? \[here,\.\.\.measuredSpots\] : measuredSpots;/.test(html) && /AstroNotesPlane\.rankSpots\(plane\.dayMs,paths,known,/.test(html),
   "いまの地点＋定番の場所の中から選ぶ");
 // 運用は**羽田の**風で、**時刻ごと**に決める（2026-09-28）。以前は地点の予報を流用し、
 // 12〜21時の風向を数字で平均していたので、350°と10°の北風が180°＝南風運用に化けた。
@@ -231,7 +233,7 @@ ok(!/mean\("wind_direction_10m"/.test(html + code), "風向を数字で平均し
 ok(/activeAt/.test(html), "その時刻に使われている経路だけで重なりを数える");
 ok(/id="planePick"/.test(html), "「今日はここ」を先に出す");
 // 展望台からも狙える。いま選んでいる地点（展望台かもしれない）も候補に入れる
-ok(/id: "here", name: `\$\{P\.name\}（撮影地点）`/.test(html), "撮影地点（撮影地点）も候補に入れる");
+ok(/const here = \{id:"here",name:`\$\{P\.name\}（撮影地点）`/.test(html), "撮影地点（撮影地点）も候補に入れる");
 // **観測点の作り方は1か所にまとめる。** 画面ごとに書くと、展望台を見る画面と
 // 見ない画面ができる（2026-09-28 実際にそうなっていた）
 ok((html.match(/function observerHere\(/g) || []).length === 1, "観測点をまとめる関数がある（1つだけ）");
@@ -270,7 +272,7 @@ ok(/place\.eyeHeightAGL \?\? 1\.5\)\s*\};/.test(html), "そこで展望台の高
   ok(/\$\("aimTargetCard"\)\.hidden = true;/.test(html) && /\$\("aimCustomRow"\)\.hidden = true;/.test(html),
     '共通対象入力の下に従来の場所カードを重複表示しない');
   for (const [what, re] of [["検索の結果", /choosePlace\(\{ id: `search:/], ["現在地", /async \(pos\) => \{[\s\S]{0,800}choosePlace\(\{ id: `geo:[^\n]*\n\s+name: "現在地", subtitle: area,/],
-      ["地図で選ぶ・緯度経度", /choosePlace\(\{ id: `map:\$\{lat\.toFixed\(5\)\}/], ["お気に入り", /el\.onclick = \(\) => choosePlace\(favorites\[/]]) {
+      ["地図で選ぶ・緯度経度", /choosePlace\(\{ \.\.\.saved, id: saved\?\.id \|\| `map:\$\{lat\.toFixed\(5\)\}/], ["お気に入り", /el\.onclick = \(\) => choosePlace\(favorites\[/]]) {
     ok(re.test(html), `地点の画面の「${what}」も、開いた目的の方へ渡す`);
   }
   ok(/addEventListener\("close", \(\) => \{\s+(?:if \(\$\("placeSheet"\)\.open\) return;\s+)?(?:geoRequest\+\+;\s+)?favUndo = \[\];[\s\S]{0,200}placeSheetFor = null;/.test(html), "閉じたらAstroNotesの地点の画面に戻す（次に地点カードから開いたときに撮影地点を決めない）");
@@ -321,7 +323,7 @@ ok(/place\.eyeHeightAGL \?\? 1\.5\)\s*\};/.test(html), "そこで展望台の高
   ok(areaOf({ detail: "本町, 甲府市, 山梨県, 日本" }) === "山梨県甲府市", "町名より市を先に取る");
   ok(areaOf({ detail: "国土地理院の地名情報" }) === "", "住所が無ければ書かない");
 }
-ok(/deckM: agl/.test(html), "その地点の立つ高さを渡す");
+ok(/eyeHeightAGL:agl/.test(html), "その地点の立つ高さを渡す");
 // 雲海は**見下ろせるか**なので目の高さで判定する（霧氷・ダイヤは地面の標高のまま）
 ok(/eyeHeightAGL:p\.eyeHeightAGL/.test(predictionSrc), "目の高さを非公開採点の条件へ渡す");
 ok(/AstroNotesPrediction\.fetch\(forPlace(?:,|\))/.test(html) && !/evaluateWeek\(/.test(html), "独自採点はサーバーで行い、結果で表示する");
@@ -349,7 +351,7 @@ ok(/AstroNotesTerrain\.parseMapLink\(body\.url\)/.test(html),
   "座標の取り出しは画面側の parseMapLink（規則を2か所に置かない）");
 ok(!/\.aim-k\.moon \{[^}]*dashed/.test(html),
   "凡例の月は実線（点線は「稜線の裏」に取ってある）");
-ok(/if \(!bundle\) \{ forecastSummary\?\.waiting\(\); \$\("cards"\)\.innerHTML = renderSkeleton/.test(html),
+ok(/if \(!bundle\) \{ renderPlaceHeading\(\); forecastSummary\?\.waiting\(\); \$\("cards"\)\.innerHTML = renderSkeleton/.test(html),
   "骨組みは最初の1回だけ（地点を変えたときは前の表を残す）");
 // 2026-09-07: 行を枠で囲う形は一度やって外した。大枠の中に小さい箱が並んで見える。
 // 区切りは線1本で、現象名の列の下まで伸ばす（セルの側だけに線が出ると、
@@ -442,7 +444,7 @@ console.log("== 使われていない見た目の決まりを残さない ==");
 // 「重なる日」シートの決まりが43行、未使用の .notice / .spot-cat とともに残っていた。
 {
   // 変数で組み立てる名前（`class="dhead ${cls}"` の today/sat など）は静的に追えない。
-  const INTERPOLATED = ["today", "sat", "bands"];
+  const INTERPOLATED = ["today", "sat", "sun", "bands"]; // sat・sun は予報の日付見出しの曜日（detail.js で組み立てる）
   const blocks = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)];
   const css = blocks.map((b) => b[1]).join("");
   let rest = html;
@@ -531,14 +533,16 @@ ok(/aria-label="先端の高さ（地上から・メートル）"/.test(html) &&
   "推定の高さも地上からで入れ、憶えるのは海面から");
 
 // ユーザー「月丼の運用について、風から決めるはいらなくない？今の運用を自動で選択させたらいい」
-ok(!/>風から決める</.test(html) && /\$\("planeOp"\)\.options\[0\]\.textContent = covered \? `予報：\$\{planeOpLabel\(/.test(html),
+ok(!/>風から決める</.test(html) && /\$\("planeOp"\)\.options\[0\]\.textContent = covered \|\| observed \? `\$\{kind\}：\$\{planeOpLabel\(/.test(html),
   "月丼: 運用の欄は「風から決める」でなく、予報から決まる運用を選んだ形で出す");
-ok(/function planeOpAt\(at, \{ auto = false \} = \{\}\) \{\s+if \(plane\.op && !auto\) return plane\.op;/.test(html), "月丼: 計算は今までどおり時刻ごとに切り替える（手で選べば上書き）");
+ok(/function planeOpAt\(at, \{ auto = false \} = \{\}\) \{[\s\S]{0,260}if \(plane\.op && !auto\) return AstroNotesRoutes\.operationChoice\(plane\.op, hour\);/.test(html), "月丼: 計算は今までどおり時刻ごとに切り替える（手で選べば上書き）");
 {
   const src = /function planeOpLabel\(ops\) \{[\s\S]*?\n\}/.exec(html)?.[0] || "";
   const OPS = { north: { name: "北風運用" }, south: { name: "南風運用（都心上空）" }, southBay: { name: "南風運用（湾側）" } };
   const label = new Function("AstroNotesRoutes", `${src}; return planeOpLabel;`)({ OPERATIONS: OPS });
-  ok(label(["north"]) === "北風運用" && label(["southBay", "south"]) === "南風運用（湾側・都心上空）", "月丼: 南風の日は「南風運用（湾側・都心上空）」とまとめる", label(["southBay", "south"]));
+  // 2026-11-25 羽田は国交省の10運用になり、湾側・都心上空の2つをまとめる形はやめた。重ねずに出てくる順で並べる
+  ok(label(["north"]) === "北風運用" && label(["north", "southBay", "north", "south"]) === "北風運用・南風運用（湾側）・南風運用（都心上空）" && label(["nope"]) === "",
+    "月丼: 一日のうちに入れ替わる運用は重ねずに出てくる順で並べる", label(["north", "southBay", "north", "south"]));
 }
 
 // ユーザー「その他の対象って自分でその建物の高さを入力する…海抜足さなくていいんだよね」「建物の高さがわかるなら自動で入力がいいな」
@@ -642,7 +646,7 @@ ok(/太陽は必ず減光フィルターを付けて見てください。/.test(
 
 console.log("== 引き出しのスワイプ・地図のつまみ（2026-10-01） ==");
 // ユーザー「メニューについて左からスワイプで開くようにできたりしない？」
-ok(/const SWIPE_EDGE_PX = 28;/.test(html) && /t\.clientX > SWIPE_EDGE_PX \|\| \(!previewBack && isMenuPage\(\) && \$\("toolsButton"\)\.hidden\) \|\| document\.querySelector\("dialog\[open\]"\)/.test(html),
+ok(/const SWIPE_EDGE_PX = 28;/.test(html) && /t\.clientX > SWIPE_EDGE_PX \|\| \(!detailBack && isMenuPage\(\) && \$\("toolsButton"\)\.hidden\) \|\| document\.querySelector\("dialog\[open\]"\)/.test(html),
   "左の端からだけ（☰ が無い・シートが開いているときは開かない）");
 ok(/e\.target\.closest\("\.mapwrap, canvas, input, select:not\(#sortSelect\), textarea, \.preview-footer-track"\)/.test(html), "地図・3D・入力欄・下部の時間バーの上からは始めない（横に動かす部品と取り合わない）");
 ok(/menu\.style\.transform = `translateX\(\$\{\(swipe\.p - 1\) \* 100\}%\)`;/.test(html), "引き出しは指に付いてくる");
@@ -740,7 +744,8 @@ console.log("== 同じ名前の関数を2つ置かない・観測点は1つ（20
   const bay = run({ id: "search:35.5,139.8", name: "東京湾", latitude: 35.5, longitude: 139.8, elevation: null }, "sea");
   await bay.measureGroundHere();
   ok(bay.observerHere().groundM === 400, "標高APIが海（-----）と返す所も、これまでどおり予報の格子の標高");
-  ok(!/elevationFromTile\(/.test(html) && (html.match(/await groundAt\(/g) || []).length === 3,
+  ok(!/elevationFromTile\(/.test(html) && (html.match(/await groundAt\(/g) || []).length === 2
+    && /\?\? groundAt\(lat, lon\),/.test(html) && /Promise\.all\(\[groundAt\(c\.latitude, c\.longitude\)/.test(html),
     "立つ場所の地面（地点・地図で選んだ点・写真）は国土地理院の標高API（最も精度の高いDEM）。10mメッシュのタイル z13 に戻さない（2026-10-05）");
   // まとめて引く標高（地形の地平線・見通し・山の稜線）は、観測点を渡して近い点ほど細かく読む。建物の足もとは標高API（2026-10-05）
   ok(/elevations: \(pts\) => AstroNotesTerrain\.elevations\(pts, \{ from: c\.stand \}\)/.test(html)
@@ -797,7 +802,7 @@ ok(/\$\("aimListBox"\)\.hidden = true/.test(html), "構図の旧定番スポッ�
 }
 ok(/map: \{ key: "pale", ext: "png", maxZ: 18/.test(html), "標準地図を国土地理院タイルの最大ズームまで使う");
 ok(/const maxViewZoom = \(\) => maxZoom\(\) \+ 2;/.test(html)
-  && /const zoomBy = \(d\) => \{ view\.zoom = Math\.max\(MIN_Z, Math\.min\(maxViewZoom\(\), view\.zoom \+ d\)\)/.test(html)
+  && /const zoomBy = \(d\) => \{ view\.zoom = Math\.max\(minViewZoom, Math\.min\(maxViewZoom\(\), view\.zoom \+ d\)\)/.test(html)
   && /pinch\.baseZoom \+ Math\.log2\(dist \/ pinch\.base\)\)\);\s+schedule\(\);/.test(html),
   "＋釦とピンチで配信タイル上限より2段階先まで拡大できる");
 ok(/const z = Math\.max\(MIN_Z, Math\.min\(maxZoom\(\), Math\.round\(view\.zoom\)\)\);[\s\S]{0,180}const scale = 2 \*\* \(view\.zoom - z\);/.test(html),
@@ -882,38 +887,44 @@ console.log("== ねらう・ISS・月丼の並びをそろえる（2026-10-01）
 // ユーザー「月丼とかISSとかのレイアウトも統一感あるようにしよう」。題名の右に主な切り替え、その下に撮影地点（地点カードと同じ形）
 for (const [view, title, seg, prefix, label] of [["planeView", "月丼", null, "planeFrom", "撮影地点"], ["issView", "人工衛星", "太陽か月", "issFrom", "どこの近くで探すか"]]) {
   const v = new RegExp(`<div id="${view}" hidden>[\\s\\S]*?\\n  </div>`).exec(html)[0];
-  // 人工衛星（2026-10-21）: 太陽／月は「月・太陽の前」のときだけ出すので、題名の行に hidden 付きで置く
-  ok(seg ? new RegExp(`<div class="section-h aim-head"><h2>${title}</h2>\\s*<div class="aim-seg" role="group" aria-label="${seg}"( id="issBodySeg" hidden)?>`).test(v)
-    : new RegExp(`<div class="section-h aim-head"><h2>${title}</h2></div>`).test(v), `${title}: ${seg ? "題名の右に主な切り替え" : "題名の行（切り替えなし・同じ高さ）"}`);
-  ok(new RegExp(`<div class="place-row aim-place-card">\\s*<button class="place-pick" id="${prefix}Button"`).test(v), `${title}: 撮影地点は地点カードと同じ形`);
+  // 2026-11-24・27 月丼・人工衛星は全画面地図（試用版、2026-12-05 本番）。題名の行はやめ、条件は地図の上の釦にそろえる
+  ok(/class="mapwrap[^"]*tool-map-surface"/.test(v) && /class="[^"]*\btool-map-action\b/.test(v), `${title}: 地図を画面いっぱいに置き、条件は地図の上の釦`);
+  // 人工衛星の探す基準は地図の中心で、初期は東京周辺（保存した地点は継承しない。2026-11-27）。地点カードは月丼だけ
+  ok(new RegExp(`<div class="place-row aim-place-card">\\s*<button class="place-pick" id="${prefix}Button"`).test(v) === (prefix === "planeFrom"),
+    `${title}: ${prefix === "planeFrom" ? "撮影地点は地点カードと同じ形" : "地点カードは置かない（探すのは地図の中心）"}`);
   // 月丼は天体を重ねると同じく、条件（運用）を先に、立つ場所を最後に「〇〇から重ねる」（2026-10-06）。ISS は探す範囲の中心なので見出しのまま
   ok(prefix === "planeFrom"
     ? /<span class="aim-say-v" id="planeFromLabel">から重ねる<\/span>/.test(v) && v.indexOf('id="planeOp"') < v.indexOf('id="planeFromButton"')
-    : new RegExp(`<p class="fav-l" id="${prefix}Label">${label}</p>`).test(v), `${title}: 地点の欄は「${prefix === "planeFrom" ? "〇〇から重ねる」（運用の下）" : label + "」"}`);
+    : !new RegExp(`id="${prefix}Label"`).test(v), `${title}: 地点の欄は「${prefix === "planeFrom" ? "〇〇から重ねる」（運用の下）" : label + "」の欄を置かない"}`);
   // ISS は立つ点を先に決められない（帯は幅数kmで回ごとに動く）。中心を名前付きで残す意味が薄いので ☆ は付けない
   ok(new RegExp(`<button id="${prefix}Fav" class="tap aim-from-fav"`).test(v) === (prefix === "planeFrom"), `${title}: ☆ は${prefix === "planeFrom" ? "付ける" : "付けない（立つ点ではない）"}`);
-  ok(v.indexOf(`id="${prefix}Button"`) < v.indexOf('class="mapwrap"'), `${title}: ${label}は地図より上`);
+  // 月丼の撮影地点は地図の上の釦から開く下のシートの中（2026-11-24 ユーザー「月丼は全面地図にしてボタンで色々変えられるようにして」）
+  if (prefix === "planeFrom") ok(v.indexOf('id="planeSheet"') >= 0 && v.indexOf('id="planeSheet"') < v.indexOf(`id="${prefix}Button"`), `${title}: ${label}は地図の上の釦から開くシートの中`);
   // 月丼の地図は経路を見て立つ点を選ぶ（ピンと「ここから重ねる」）。ISS の地図は帯を見るためのもので、点は選ばない
   ok(/<div class="mappin" aria-hidden="true"><\/div>/.test(v) === (prefix === "planeFrom"), `${title}: 地図の中心ピンは${prefix === "planeFrom" ? "ある" : "置かない（帯を見る地図）"}`);
   ok(!/<span class="muted"( id="issSub")?>(月と飛行機を重ねる|ISS × 月)<\/span>/.test(v), `${title}: 題名の添え書きは出さない`);
 }
-ok(/<button id="issSun" aria-pressed="false" aria-label="太陽" title="太陽">☀️<\/button>\s*<button id="issMoon" aria-pressed="true" aria-label="月" title="月">/.test(html),
-  "ISS: 太陽／月は絵文字だけ・ねらうと同じ順");
+// 2026-12-06 Q-10: 月は月齢の絵、太陽はホームの太陽の絵（初期の文字は描くまでの代わり）。月が先（初めは月）
+ok(/<button type="button" id="issMoon" aria-pressed="true" aria-label="月" title="月">月<\/button>\s*<button type="button" id="issSun" aria-pressed="false" aria-label="太陽" title="太陽">太陽<\/button>/.test(html)
+  && /\$\("issMoon"\)\.innerHTML = moonGlyphAt\(/.test(html) && /\$\("issSun"\)\.innerHTML = `<img class="astro-icon sun-portrait"/.test(html),
+  "ISS: 太陽／月は絵で出し、月が先");
 // ユーザー「月丼って着陸、離陸の両方狙うし、どっちかしか狙わないことってあんまりないよね」
-ok(/const kind = \{ landing: true, takeoff: true \};/.test(html) && !/plane\.kind|id="planeLand"|id="planeTake"/.test(html), "月丼: 着陸と離陸を分けず、両方の経路で数える");
-ok(/if \(path\.kind === "takeoff"\) ctx\.setLineDash\(\[7, 6\]\);/.test(html) && /<i class="aim-k moon dash"><\/i>離陸/.test(html), "月丼: 地図では離陸を破線（凡例も）");
+ok(/AstroNotesPlane\.pathsFor\(op, \{ landing: true, takeoff: true \}\)/.test(html) && !/plane\.kind|id="planeLand"|id="planeTake"/.test(html), "月丼: 着陸と離陸を分けず、両方の経路で数える");
+ok(/ctx\.setLineDash\(path\.kind==='takeoff'\?\[12,9\]:\[\]\);/.test(html) && /k==='takeoff'\?' stroke-dasharray="6 4"':''/.test(html), "月丼: 地図では離陸を破線（凡例も）");
 ok(/・着陸 \$\{o\.landing\.join\("・"\)\}・離陸 \$\{o\.takeoff\.join\("・"\)\}/.test(html), "月丼: 運用の説明に着陸と離陸の滑走路を両方書く");
 ok(/iss: \{ title: "どこの近くで探すか",/.test(html) && /plane: \{ title: "撮影地点",/.test(html), "ISS・月丼も同じ「地点」の画面で選ぶ");
 // ユーザー「ISSに関してはどこから見るかは自分で選べなくない？その日見れる場所を地図見て自分で探すんだよね」
 ok(!/どこから見るか<\/p>|title: "どこから見るか"|>ここから見る</.test(html), "ISS: 「どこから見るか」とは書かない（決めるのは探す範囲の中心）");
-ok(/renderPointCard\("issFrom", P, null, \{ elevation: false \}\);/.test(html), "ISS: 探す範囲の中心には標高を書かない（そこに立つわけではない）");
-ok(/立つ場所の例：/.test(html), "ISS: 一覧の立つ場所は例（帯の中なら見える）");
-ok(/function issFromPoint\(\) \{ return iss\.from \|\| inheritedPoint\(\); \}/.test(html) && /function planeFromPoint\(\) \{ return plane\.from \|\| inheritedPoint\(\); \}/.test(html),
-  "ISS・月丼もAstroNotesの地点を引き継ぐ");
+ok(/iss\.from = p \? \{ name: "地図の中心", latitude: p\.latitude, longitude: p\.longitude \} : null;/.test(html), "ISS: 探す範囲の中心には標高を持たない（そこに立つわけではない）");
+// 2026-11-27 人工衛星は観測候補（公園等と帯が交わる点）を地図のピンと一覧に出す
+ok(/<span class="coord-label">観測候補<\/span>/.test(html), "ISS: 立つ場所は観測候補（帯の中なら見える）");
+// 2026-11-27 人工衛星の初期は東京周辺。保存した撮影地点の名称・座標は継承しない（月丼は引き継ぐ）
+ok(/function issFromPoint\(\) \{ return iss\.from \|\| ISS_DEFAULT_AREA; \}/.test(html) && /function planeFromPoint\(\) \{ return plane\.from \|\| inheritedPoint\(\); \}/.test(html),
+  "月丼はAstroNotesの地点を引き継ぎ、人工衛星は東京周辺から");
 ok(!/id="issPickHere"/.test(html) && /id="planePickHere"[^>]*>ここから重ねる<\/button>/.test(html), "月丼だけ地図のすぐ下に「ここから重ねる」（ISS は帯を見て自分で探す）");
 ok(/\.aim-place-card \.place-pick \{ min-height: 54px; \}/.test(html), "地点のカードは住所が無くても同じ高さ（押す所 44px 以上・下が動かない）");
-// 2026-10-21: 通過の地図は数千kmの通り道を見るので、いちばん広い縮尺（5）。月・太陽の前は従来どおり 8
-ok(/function issSetFrom\(p\) \{[\s\S]{0,250}IssMap\.open\(\{ latitude: P\.latitude, longitude: P\.longitude \}, iss\.tab === "pass" \? 5 : 8\);/.test(html), "ISS: 中心を替えたら地図もそこへ");
+// 2026-11-27 探す中心は「候補」の「この周辺を探す」で替え、地図は探す半径に合う縮尺でそこへ
+ok(/function issCenterSearch\(\) \{[\s\S]{0,250}const zoom = 8 - Math\.round\(Math\.log2\(iss\.rangeKm \/ 150\)\);\s+IssMap\.open\(point, zoom\);/.test(html), "ISS: 中心を替えたら地図もそこへ");
 ok(/"他の対象（\$\{t\.name\}）" : "他の対象"/.test(html.replace(/`/g, '"')) || /`他の対象（\$\{t\.name\}）` : "他の対象"/.test(html), "「自分で置く」は「他の対象」（ユーザーが候補から選んだ）");
 ok(!/"自分で置く"|`自分で置く/.test(html), "「自分で置く」の字を画面に出さない");
 
@@ -939,7 +950,7 @@ ok(/let h = Number\.isFinite\(p\.heightM\) && p\.heightM >= 0 \? p\.heightM/.tes
 console.log("== 道具ごとに撮影地点の書き方をそろえる（2026-10-01） ==");
 ok(/const g = !elevation \? null : shooting \? groundM : f && f\.inherited \? place\.elevation \?\? bundle\?\.home\.grid\.elevation \?\? groundM : groundM;/.test(html),
   "撮影地点の標高は観測標高と同じDEM、他道具の継承表示は維持");
-ok(/const missed = r\.spots\.some\(\(sp\) => sp\.spot\.id === "here"\) \? "" : `\$\{P\.name\}からは、この日は重なりません。`;/.test(html),
+ok(/const missed = r\.spots\.some\(\(sp\) => sp\.spot\.id === "here"\) \? "" : Number\.isFinite\(plane\.observer\?\.groundM\) \? `\$\{P\.name\}からは対応時間帯の候補がありません。` : "撮影地点の標高が不明です。";/.test(html),
   "月丼: 撮影地点から重ならない日はそう言う");
 
 console.log("== 撮影地点を水の上に置かない（2026-10-01） ==");
@@ -949,21 +960,22 @@ ok(/const AIM_STAND_ON_WATER_OK = new Set\(\["橋", "桟橋"\]\);/.test(html), "
 ok(/return water === true \? aimMoveToLand\(c, lines, opts\) : water === false \? c : null;/.test(html), "ねらう: 水の上なら陸へ動かす（動かせなければ外す）");
 ok(/const hit = AstroNotesAlign\.crossingNear\(\{ latitude: pt\.latitude, longitude: pt\.longitude, elevation: ground \}/.test(html),
   "ねらう: 動かした点で重なりを解き直す");
-ok(/const water = await AstroNotesTerrain\.waterAt\(picks\);\s+check\(\);\s+const onLand = picks\.filter\(\(n, i\) => water\[i\] !== true\);/.test(html),
+ok(/const water = await AstroNotesTerrain\.waterAt\(picks\);\s+check\(\);[\s\S]{0,200}if \(water\[i\] === true\) continue;/.test(html),
   "ISS: 立つ場所は水の上を外す（橋も外す）");
 ok(/iss\.result = rows\.filter\(\(r\) => r\.stand !== null\);/.test(html), "ISS: 帯が水の上だけを通る回は並べない");
 ok(/海や湖の上だけを通る回（\$\{iss\.overWater\}回）は除外/.test(html), "ISS: 外した回の数は一言で書く");
-ok(/if \(on && r\.stand\) \{\s+const \[sx, sy\] = project\(r\.stand\.latitude, r\.stand\.longitude\);/.test(html),
+ok(/const chosen=issStandPoint\(\), keep=\[\];\s+for \(const p of \[chosen,\.\.\.\(row\.sites\|\|\[\]\)\]\) \{\s+if \(!p\) continue;\s+const \[x,y\]=project\(p\.latitude,p\.longitude\);/.test(html),
   "ISS: 地図の印は立つ場所に（中心線のいちばん近い点には付けない）");
 
 console.log("== ISS の月面通過（2026-09-30） ==");
 // 2026-10-21 ユーザー「ISSを衛星を探す系のページにしたい」→ 名前を「人工衛星」に。道 #/iss と権限 iss はそのまま
 ok(/data-tool="#\/iss" data-id="iss"><b>(<svg[^>]*>.*?<\/svg>)?人工衛星<\/b>/.test(html), "メニューに 人工衛星 がある");
-ok(/role="tablist" aria-label="人工衛星の表示"[^>]*><button type="button" role="tab" id="issPassTab" aria-selected="true" aria-controls="issPassPanel">通過<\/button><button type="button" role="tab" id="issTransitTab" aria-selected="false" aria-controls="issTransitPanel" tabindex="-1">月・太陽の前<\/button>/.test(html),
-  "人工衛星: 通過／月・太陽の前を切り替える（初めは通過）");
+// 2026-11-27 人工衛星を月・太陽の横切り撮影に絞り、「空を通る」と空の方角図は外した。月・太陽とも切ると地上軌跡だけ
+ok(!/id="issPassTab"|id="issTransitTab"/.test(html) && /function issToggleBody\(body\)/.test(html),
+  "人工衛星: 月・太陽の横切りに絞る（通過の切り替えは無い）");
 // 2026-10-21 ユーザー「なんで衛星の中で選択できないの？ジャンル分けして検索も」→ 選択欄をやめ、地点と同じ形のカード＋「衛星を選ぶ」シート
-ok(/<button class="place-pick" id="issSatButton" aria-describedby="issSatLabel">/.test(html) && /\[25544, "ISS（国際宇宙ステーション）"\]/.test(html) && !/id="issSat"/.test(html),
-  "人工衛星: 衛星は地点と同じ形のカードで選ぶ（初めは ISS）");
+ok(/<button type="button" class="tool-map-action" id="issSatButton" aria-haspopup="dialog"><span id="issSatName">ISS<\/span>/.test(html) && /\[25544, "ISS（国際宇宙ステーション）"\]/.test(html) && !/id="issSat"/.test(html),
+  "人工衛星: 衛星は地図の上の釦から選ぶ（初めは ISS）");
 // 2026-10-21 ユーザー「検索画面はもうページにする？」→ 衛星を選ぶはページ（戻る操作が効く・入力と位置は保つ）
 // 2026-10-21 ユーザー（本番画面）: 衛星を選ぶの「← 人工衛星に戻る」をやめ、ほかと同じページの形。初めは「すべて」、☆でお気に入り
 ok(/<dialog class="sheet" id="issPickSheet"/.test(html) && !/id="issPickPage"/.test(html) && /id="issPickQuery"[^>]*type="search"/.test(html) && /id="issPickGroups" role="group" aria-label="ジャンル"/.test(html),
@@ -988,13 +1000,8 @@ ok(/gp\.php\?NAME=\$\{encodeURIComponent\(q\)\}&FORMAT=TLE/.test(html), "人工�
 ok(/https:\/\/celestrak\.org\/NORAD\/elements\/gp\.php\?CATNR=\$\{Number\(catnr\)\}&FORMAT=TLE/.test(html), "人工衛星: 選んだ衛星の番号で軌道要素を取る");
 ok(/gp\.php\?GROUP=\$\{encodeURIComponent\(g\)\}&FORMAT=TLE/.test(html) && /\$\("issPickVisible"\)\.onclick = \(\) => issPickFindVisible\(\);/.test(html) && !/issBrightRun/.test(html),
   "人工衛星: ジャンルは押したときだけ取り、今夜見えるも押したときだけ解く");
-ok(/\$\("issBodySeg"\)\.hidden = pass; \$\("issTransitRange"\)\.hidden = pass;\s+issPlaceDetail\(\);/.test(html), "人工衛星: 太陽／月と探す範囲は月・太陽の前だけ");
-// 2026-10-21 ユーザー「情報量が多くない？」→ 通過の行は2段、方角図と地図は押した回の行のすぐ下にだけ開く
-ok(/<div id="issPassDetail" hidden[^>]*>\s*<div id="issSkyWrap"/.test(html) && /row\.after\(\$\("issPassDetail"\)\);/.test(html) && /aria-expanded="\$\{open\}"/.test(html),
-  "人工衛星: 方角図と地図は押した回の下にだけ開く");
-// 2026-10-21 確認中に踏んだ: 回を開いたまま衛星を替えると「計算しています…」で一覧を書き換え、行の下にあった地図ごと消えていた
-ok(/issParkDetail\(\);[^\n]*\n(?:\s*\/\/[^\n]*\n)?\s*if \(pass\) \{ iss\.passes = \[\]; iss\.passPick = -1;[^\n]*\n\s+\$\(pass \? "issPassList" : "issList"\)\.innerHTML = `<p class="tiny">計算しています…<\/p>`;/.test(html),
-  "人工衛星: 一覧を書き換える前に方角図と地図を退避し、前の衛星の回を捨てる");
+// 2026-11-27 通過の一覧・方角図・その退避（issPassDetail・issParkDetail）は「空を通る」と一緒に外した
+ok(/\$\("issSuggestionsOpen"\)\.hidden = !iss\.body;/.test(html) && !/issPassDetail|issParkDetail/.test(html), "人工衛星: 候補は月か太陽を選んだときだけ");
 // 2026-10-21 ユーザー「連打すると順番が変わる」: 一緒に飛ぶ機体（1秒未満の差）の前後が押すたびに入れ替わっていた
 ok(/found\.sort\(\(a, b\) => Math\.floor\(a\.pass\.visible\.start\.at \/ 60000\) - Math\.floor\(b\.pass\.visible\.start\.at \/ 60000\)\s+\|\| rank\(a\.tle\) - rank\(b\.tle\) \|\| a\.tle\.catnr - b\.tle\.catnr\);/.test(html),
   "人工衛星: 今夜見えるの並びは分→よく見る→日本語名→番号で固定");
@@ -1021,12 +1028,12 @@ ok(/found\.sort\(\(a, b\) => Math\.floor\(a\.pass\.visible\.start\.at \/ 60000\)
   ok(/t\.clientX <= 24/.test(html) && /edge\.dx > Math\.min\(120, innerWidth \* 0\.3\)/.test(html), "左の縁から内側へスワイプしてページを閉じる");
   ok(/dialog\.sheet\.as-page > \.sheet-head > \[data-page-close\] \{ display: none !important; \}/.test(html), "隠した右上の×が残らない（観測地点で残っていた）");
   const tui = fs.readFileSync(new URL("./astronotes-target-ui.js", import.meta.url), "utf8").replace(/\\\n/g, ""); // 行継続（\+改行）は文面に含めない
-  ok(/<span class="page-actions" data-target-head-actions><button type="button" class="chip" data-target-clear aria-label="選択を解除">解除<\/button><button type="button" class="chip my-add-point" data-target-new aria-label="対象を追加"/.test(tui)
+  ok(/<span class="page-actions" data-target-head-actions><button type="button" class="chip" data-target-clear aria-label="選択を解除">解除<\/button>\s*<button type="button" class="chip" data-target-new><svg[^>]*><path d="M12 5v14M5 12h14"\/><\/svg><span>対象を登録<\/span>/.test(tui)
     && !/＋ 対象を追加/.test(tui), "対象を選ぶ: 解除と＋（記録と同じ）は上の右");
 }
 ok(/if \(g\) g\.with\.push\(f\.tle\); else merged\.push\(\{ \.\.\.f, minute, with: \[\] \}\);/.test(html) && /ほか\$\{others\.length\}機が一緒に通る/.test(html),
   "人工衛星: 同じ分・同じ方角・同じ高さで通る機体は1行にまとめる");
-ok(!/等級/.test(new RegExp('function issRenderPasses[\\s\\S]*?\\n}').exec(html)[0]), "人工衛星: 出典の無い明るさ（等級）は出さない");
+ok(!/等級/.test(new RegExp('function issRender\\(\\)[\\s\\S]*?\\n}').exec(html)[0]), "人工衛星: 出典の無い明るさ（等級）は出さない");
 ok(/hash === "#\/iss"/.test(html), "#/iss の道がある");
 ok(/\{ id: "iss",\s+el: "issView"/.test(html), "画面の表に1行足した");
 ok(/https:\/\/celestrak\.org/.test(html), "軌道要素は CelesTrak から（CSP に足した）");
@@ -1072,11 +1079,18 @@ ok(!/TOOL_NAMES = \{/.test(html), "名前を書き写さない");
   ok(new Set(menu).size === 7, "メニューの許可は7つ（独立スカイマップを含む）", menu.join("・"));
   ok(/data-tool="#\/aim\/tower" data-id="diamond pearl tower"/.test(html) && /data-tool="#\/skymap" data-id="skymap"/.test(html), "構図と地図の権限をそれぞれの入口へ割り当てる");
   ok(/el\.dataset\.id\.split\(" "\)\.some\(\(id\) => allowed\.includes\(id\)\)/.test(html), "どちらかの許可があればメニューに出す");
-  const api = fs.readFileSync(new URL("../api/src/index.js", import.meta.url), "utf8");
-  const tools = /const TOOLS = \[([^\]]+)\]/.exec(api)[1].match(/"([a-z]+)"/g).map((s) => s.replace(/"/g, ""));
   ok(/const aimSceneExtrasAllowed = \(\) => toolAllowed\("multiscene"\)/.test(html), "複数対象は構図内の権限として検査する");
-  ok(JSON.stringify([...new Set([...menu,"multiscene"])].sort()) === JSON.stringify(tools.slice().sort()),
-    "メニューと構図内の複数対象を合わせて Worker の道具一覧と一致する", `${menu.join("・")} / ${tools.join("・")}`);
+  // API のソースは非公開で、GitHub の CI には無い。照合はその1件だけにし、ほかの検査は CI でも回す（2026-12-20。
+  // 以前はファイルごと CI から外していたため、12/5 以降の 42 件の不一致に誰も気づかなかった）。
+  // 古い ../api（10/27）を先に読むと道具一覧が古いので、test-access-table.mjs と同じく public-api を先にする
+  const apiPath = [process.env.ASTRONOTES_API_SRC, "../public-api/src/index.js", "../api/src/index.js"].filter(Boolean)
+    .map((p) => (p.startsWith("/") ? new URL("file://" + p) : new URL(p, import.meta.url))).find((u) => fs.existsSync(u));
+  if (apiPath) {
+    const api = fs.readFileSync(apiPath, "utf8");
+    const tools = /const TOOLS = \[([^\]]+)\]/.exec(api)[1].match(/"([a-z]+)"/g).map((s) => s.replace(/"/g, ""));
+    ok(JSON.stringify([...new Set([...menu,"multiscene"])].sort()) === JSON.stringify(tools.slice().sort()),
+      "メニューと構図内の複数対象を合わせて Worker の道具一覧と一致する", `${menu.join("・")} / ${tools.join("・")}`);
+  } else console.log("  skip Worker の道具一覧との照合（API のソースが無い）");
 }
 
 console.log("== 並び替えは表の左上に入れる ==");
@@ -1115,7 +1129,8 @@ ok(/\$\("homeLink"\)\.onclick = \(\) => \{ closeTools\(\);[^\n]*navigationHistor
   const mast = /<div class="masthead">[\s\S]*?\n  <\/div>/.exec(html)[0];
   ok(!/id="backLink"/.test(mast), "題名の帯（☰・題名・ログイン）には足さない");
   ok(/<\/div>\n(?:  <!--[\s\S]*?-->\n)?  <div class="backbar" id="backBar" hidden>\n    <button id="backLink"/.test(html), "「← 戻る」は題名の帯のすぐ下");
-  ok(/aria-hidden="true"><path d="M13 8H3\.5M7\.5 3\.5 3 8l4\.5 4\.5"[^>]*\/><\/svg>戻る<\/button>/.test(html), "文字は「← 戻る」");
+  // 2026-11-27 山形と「戻る」は共通部品（data-back-control に矢印を付ける）
+  ok(/<button id="backLink" class="tap" aria-label="前の画面へ戻る" data-back-control>戻る<\/button>/.test(html) && /button\.matches\('\.page-back,\.panel-back,\[data-back-control\]'\)\)decorate\(button,'back'\)/.test(html), "文字は「← 戻る」");
   ok(!/#backLink \{[^}]*(background|border)/.test(code), "囲わない（地も枠も付けない）");
   ok(/\$\("backBar"\)\.hidden = isMenuPage\(\);/.test(html), "メニューの主要ページでは戻るを隠す");
   ok(/\$\("backLink"\)\.onclick = \(\) => \{ closeTools\(\); navigationHistory.goBack\(\); \}/.test(html), "ひとつ前の画面へ戻る");
@@ -2570,7 +2585,8 @@ ok(/scrollbar-gutter: stable/.test(html), "止めた瞬間に横幅が変わら�
 // 「ねらう」「空の見え方」「月丼」はポップアップではなく**ページ**にした
 // 2026-10-12 E184: スカイマップ本体は独立ページ。地図で置く目標の必須高さ入力シートを追加して9つ。
 // 2026-10-21: 人工衛星の「衛星を選ぶ」を、ほかの選ぶ画面と同じページの形（dialog＋PAGE_DIALOGS）にして11
-ok((html.match(/<dialog class="sheet(?: tool-date-calendar)?"/g) || []).length === 11, "目標物の高さ入力・衛星を選ぶを含めシートは11個",
+// 2026-11-27: 人工衛星の「候補」（issSuggestions）を足して12
+ok((html.match(/<dialog class="sheet(?: tool-date-calendar)?"/g) || []).length === 12, "目標物の高さ入力・衛星を選ぶ・人工衛星の候補を含めシートは12個",
   String((html.match(/<dialog class="sheet(?: tool-date-calendar)?"/g) || []).length));
 
 console.log("== 登録した直後に、パスキーの登録へ進める ==");
@@ -2933,7 +2949,7 @@ ok(/\$\("photoPick"\)\.onclick = \(\) => openPhotoSheet\(null\)/.test(html), "�
   ok(/\$\("photoClose"\)\.onclick = \(\) => \{ if \(!photoSaving\) \$\("photoSheet"\)\.close\(\); \};/.test(html), "閉じるで閉じる");
   // 開いたとき最初の釦を選んだ状態（青い枠）にしない（ユーザー「青くなって選択状態で開くのが気に入らない」）
   const sheets = html.match(/<dialog class="sheet(?: tool-date-calendar)?"[^>]*>/g) || [];
-  ok(sheets.length === 11 && sheets.every((d) => / tabindex="-1">$/.test(d)), "シートはそのものに焦点を置ける", sheets.join(" "));
+  ok(sheets.length === 12 && sheets.every((d) => / tabindex="-1">$/.test(d)), "シートはそのものに焦点を置ける", sheets.join(" "));
 }
 {
   // 座標をコピー・地図アプリで開く（2026-10-02 ユーザー「詳細な緯度経度が欲しい」「座標コピーのボタンと地図アプリで開くのボタン。
@@ -2945,7 +2961,7 @@ ok(/\$\("photoPick"\)\.onclick = \(\) => openPhotoSheet\(null\)/.test(html), "�
   // ボタンが余白多いしでかい（2026-10-02 ユーザー）→ 字の幅の丸い釦。見た目 34px・押せる所は 44px
   ok(/\.chip \{[^}]*min-height: 34px;[^}]*border-radius: 999px;/.test(html) && /\.chip::before \{ content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; \}/.test(html),
     "地図の下の釦は小さな丸い釦（押せる所は 44px）");
-  ok(/id="aimPick" class="chip"/.test(html) && /id="planePickHere" class="chip"/.test(html), "ここから重ねるも同じ丸い釦");
+  ok(/id="aimPick" class="chip"/.test(html) && /id="planePickHere" class="chip(?: [\w-]+)*"/.test(html), "ここから重ねるも同じ丸い釦");
   ok(/row\.querySelector\("\[data-map-app-label\]"\)\.textContent = app \? MAP_APPS\[app\]\.chipLabel : "地図アプリ";/.test(html), "覚えたアプリの名前を釦に短く出す（Google・Apple）");
   ok((html.match(/<button class="chip chip-more" data-map-app-change aria-label="開くアプリを変える" hidden>/g) || []).length === 3
     && /row\.querySelector\("\[data-map-app-open\]"\)\.classList\.toggle\("split", !!app\);/.test(html), "覚えたら、地図アプリの釦の右端の ▾ で選び直す（「変更」で1行を使わない）");
@@ -2980,15 +2996,15 @@ ok(/\$\("photoPick"\)\.onclick = \(\) => openPhotoSheet\(null\)/.test(html), "�
   ok(/class="map-ctl map-layers-btn" aria-label="地図の種類" aria-haspopup="true"/.test(html) && /role="menuitemradio" data-layer=/.test(html), "右上の釦で種類の一覧を開く");
   ok(/insertAdjacentHTML\("afterbegin", `<button class="map-locate" aria-label="現在地">/.test(html), "現在地の釦は右下（＋の上）");
   ok(/if \(st && st\.state === "granted"\) locateMe\(\{ quiet: true \}\);/.test(html), "許可済みなら開いたときから現在地の点（許可は釦を押したときだけ聞く）");
-  ok(/drawMyPos\(ctx, project, view\);/.test(html) && /ctx\.fillStyle = "#1a73e8"/.test(html), "現在地は青い点");
+  ok(/drawMyPos\(ctx, projectFrame, view\);/.test(html) && /ctx\.fillStyle = "#1a73e8"/.test(html), "現在地は青い点");
   ok(!/id="mapHere"/.test(html), "地図で選ぶの「現在地へ」は地図の上の釦にまとめた");
   ok(/if \(myPos && Date\.now\(\) - myPos\.at < 120000\) return;/.test(html), "現在地は2分より古ければ取り直す");
   ok(/const ready = \(\) => row\.querySelector\("\.coord"\)\.textContent !== "—" && !!center\(\);/.test(html)
     && (html.match(/if \(!ready\(\)\) return;/g) || []).length === 2, "座標がまだ出ていなければ、コピーも地図アプリも何もしない");
-    ok(/if \(remember\) store\.set\("sorami\.mapLayer", next\);/.test(html) && /setLayer\(store\.get\("sorami\.mapLayer", "map"\)\);/.test(html),
+    ok(/const MAP_LAYER_KEY = "sorami\.mapLayer";/.test(html) && /if \(remember\) \{\s+store\.set\(MAP_LAYER_KEY, next\);/.test(html) && /setLayer\(store\.get\(MAP_LAYER_KEY, DEFAULT_MAP_LAYER\)\);/.test(html),
     "選んだ種類はどの地図でも次から使う");
   ok(!/const AimMap = createMapView/.test(html) && /coord: "planeCoord"/.test(html) && !/coord: "issCoord"/.test(html), "構図の撮影地マップを廃止し、月丼とISSの用途別地図は維持する");
-  ok(/<div class="coord-row" data-map="iss" hidden>[\s\S]{0,120}立つ場所の例/.test(html) && /function issCoordUpdate\(\)/.test(html), "ISS は選んでいる回の立つ場所の例");
+  ok(/<div class="coord-row" data-map="iss" hidden>[\s\S]{0,120}観測候補/.test(html) && /function issCoordUpdate\(\)/.test(html), "ISS は選んでいる回の観測候補");
   // 地図アプリの選び方・覚え方は外部アプリの持ち主（AstroNotesPlan.createExternalApps、test-external-apps.mjs）へ移した。
   ok(/const MAP_APPS=AstroNotesPlan\.externalApps\.mapApps;/.test(html) && /const savedMapApp=\(\)=>AstroNotesPlan\.externalApps\.get\('map'\);/.test(html)
     && /const coordText=c=>c\.latitude\.toFixed\(5\)\+', '\+c\.longitude\.toFixed\(5\);/.test(html), "地図アプリは外部アプリの持ち主から受け取り、座標は小数第5位（約1m）");

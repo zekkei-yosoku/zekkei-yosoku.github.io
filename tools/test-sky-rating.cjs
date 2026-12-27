@@ -1,3 +1,4 @@
+const {collectPageErrors}=require('./page-errors.cjs');
 require('./no-open-meteo.cjs');  // テストのブラウザから Open-Meteo へ出さない
 // 写真の評価の送信（2026-10-28）。隔離した新しいAPI（wrangler dev --local・ローカルD1）と実Chromeで、
 // ログイン復帰・割当・途中再開・送信の成功/失敗/再送・答え直し・アカウント切替・他人の割当・期限切れ・
@@ -19,7 +20,7 @@ async function call(method,p,token,body){const r=await fetch(API+p,{method,heade
 async function user(name){const id=name+stamp;sql(`INSERT OR REPLACE INTO allowed_signups(login_id,note,created_at)VALUES('${id}','sky-rating-e2e',0);DELETE FROM auth_attempts;`);assert.equal((await call('POST','/signup',null,{loginId:id,password:PW})).status,200);const t=(await call('POST','/login',null,{loginId:id,password:PW})).data.token;return{id,token:t};}
 const set=id=>rows(`SELECT s.* FROM sky_rating_sets s JOIN users u ON u.id=s.user_id WHERE u.login_id='${id}'`)[0];
 const draftKey=id=>'astronotes.sky-ratings.v2:'+encodeURIComponent(id);
-async function page(ctx){const p=await ctx.newPage(),errors=[],posts=[];p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(r.method()!=='GET'&&r.method()!=='OPTIONS'&&!r.url().startsWith(ORIGIN))posts.push(r.method()+' '+new URL(r.url()).pathname);});return{p,errors,posts};}
+async function page(ctx){const p=await ctx.newPage(),errors=[],posts=[];collectPageErrors(p,errors);p.on('request',r=>{if(r.method()!=='GET'&&r.method()!=='OPTIONS'&&!r.url().startsWith(ORIGIN))posts.push(r.method()+' '+new URL(r.url()).pathname);});return{p,errors,posts};}
 async function context(b,opts={}){const c=await b.newContext({viewport:{width:390,height:850},...opts});await c.route('**/*',r=>{const u=new URL(r.request().url());return u.origin===ORIGIN||u.origin===API?r.continue():r.abort();});return c;}
 const ready=async p=>{await p.waitForFunction(()=>!document.getElementById('choices').disabled);await p.waitForTimeout(300);};
 async function rateAll(p,pick=i=>i%5){for(let i=0;i<10;i++){if(await p.locator('#finish').isVisible())break;await ready(p);const n=await p.evaluate(()=>Number(document.getElementById('progressText').textContent.split(' ')[0])-1);if(n===4)await p.locator('#skip').click();else await p.locator(`[data-value="${pick(n)}"]`).click();}await p.locator('#finish').waitFor();}

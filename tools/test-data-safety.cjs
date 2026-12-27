@@ -1,3 +1,4 @@
+const {collectPageErrors}=require('./page-errors.cjs');
 require('./no-open-meteo.cjs');  // テストのブラウザから Open-Meteo へ出さない
 // User data must survive every structural change. Drives the real page and observes only storage, requests and the
 // download, never app internals, so the same test stays valid whatever the script packaging is. All API traffic is local.
@@ -28,7 +29,7 @@ const row=(o,rev)=>({id:o.id,body:JSON.stringify(o),updated_at:1,deleted:false,r
   if(u.pathname.startsWith('/prediction'))return r.fulfill({status:503,json:{}});
   return r.fulfill({json:{loginId:login,role:'user',tools,allowed:true,tool:'skymap',credentials:[],hasPassword:true,recoveryCodes:10}});
  });
- const p=await c.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const p=await c.newPage(),errors=[];collectPageErrors(p,errors);
  const stored=k=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),k);
  const ids=async k=>(await stored(k)).map(x=>x.id).sort();
  const settled=async n=>{await p.waitForFunction(()=>document.readyState==='complete');const start=Date.now();while(server.gets<n&&Date.now()-start<15000)await p.waitForTimeout(100);await p.waitForTimeout(600);};

@@ -115,7 +115,7 @@ function renderMatrix(order, now) {
 
   // 凡例はセルと同じ式から作る。凡例と実物が違う色だと照合できない。
   const legend = `<div class="mxlegend">`
-    + `<span class="ramp"><i style="background:${rampGradient()}"></i>`
+    + `<span class="ramp">点数<i style="background:${rampGradient()}"></i>`
       + `<b>期待薄</b><span>→</span><b>絶景</b></span>`
     + `<span><span class="g-inline">A</span>/<span class="g-inline">B</span>/<span class="g-inline">C</span> は信頼度</span></div>`;
 
@@ -128,9 +128,10 @@ function renderMatrix(order, now) {
     : "";
 
   return `<div class="card" style="padding:14px 0 12px">
+    <div style="padding:0 16px">${legend}</div>
     <div class="mxscroll"><div class="mxstack" style="--days:${dayList.length}">
       <div class="mxhead">${head}</div>${rows}</div></div>
-    <div style="padding:0 16px">${legend}${out}</div></div>`;
+    <div style="padding:0 16px">${out}</div></div>`;
 }
 
 /**
@@ -785,7 +786,7 @@ function renderWeek(id, entries, sel, now) {
          差し替わらないので、選んだ日に合わせると食い違ったまま残る。
          選んだ日の月相は、すぐ下の詳細の見出しに出る。 -->
     <div class="ph-head"><span class="ic">${iconFor(id, now)}</span>
-      <h2>${S.PHENOMENA[id].name}・週間</h2></div>
+      <h2>${S.PHENOMENA[id].name}・${entries.length}日間</h2></div>
     <div class="days" aria-label="詳細を見る日を選ぶ">${renderDays(id, entries, now, sel.dayMs)}</div>
   </div>`;
 }

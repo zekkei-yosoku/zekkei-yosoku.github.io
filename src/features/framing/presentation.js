@@ -185,7 +185,9 @@ let resetAimCalSwipe = () => {};
   if(frameSelect){frameSelect.value=aimLens.on?'show':'hide';frameSelect.onchange=()=>{if((frameSelect.value==='show')!==aimLens.on)look.querySelector('[data-lens-on]').click();};}
   uiVisualChoices(orientation,'orientation');uiVisualChoices(look.querySelector('[data-lens-grid]'),'grid');
   const focalValue=look.querySelector('[data-focal-value]');if(focalValue&&focalInput){const t=`${aimLens.mode==='auto'?'約':''}${Math.round(+focalInput.value*10)/10}mm`;const entry=focalValue.querySelector('[data-preview-focal-input]');
-  if(entry&&document.activeElement!==entry){entry.value=String(Math.round(+focalInput.value*10)/10);entry.setCustomValidity('');}const approx=focalValue.querySelector('[data-focal-approx]');if(approx)approx.hidden=aimLens.mode!=='auto';}
+  if(entry&&document.activeElement!==entry){
+   // 自動の画角は目安なので、100mm以上は整数で見せる（手で入れた値はそのまま）
+   entry.value=String(aimLens.mode==='auto'&&+focalInput.value>=100?Math.round(+focalInput.value):Math.round(+focalInput.value*10)/10);entry.setCustomValidity('');}const approx=focalValue.querySelector('[data-focal-approx]');if(approx)approx.hidden=aimLens.mode!=='auto';}
   const focalRange=look.querySelector('[data-focal-range]');if(focalRange&&focalInput){if(document.activeElement!==focalRange)focalRange.value=String(1000*Math.log(Math.max(8,Math.min(2000,+focalInput.value))/8)/Math.log(250));focalRange.oninput=()=>{look._pendingFocal=+focalRange.value;
   if(look._focalRaf)return;look._focalRaf=requestAnimationFrame(()=>{look._focalRaf=null;focalInput.value=String(Math.round(8*Math.pow(250,look._pendingFocal/1000)*10)/10);focalInput.onchange();});};
   for(const button of look.querySelectorAll('[data-focal-preset]'))button.onclick=()=>{focalInput.value=button.dataset.focalPreset;focalInput.onchange();const sheet=button.closest('dialog');if(sheet?.open)sheet.close();};}

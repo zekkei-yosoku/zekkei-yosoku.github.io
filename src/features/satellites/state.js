@@ -33,7 +33,7 @@ function issRenderSatCard() {
   const en = (ex && ex.name) || (w && w.en) || "";
   $("issSatSub").textContent = [p || w ? en : "", `衛星番号 ${iss.catnr}`].filter(Boolean).join(" ・ ");
 }
-/// ISS の探す範囲の中心。替えていなければAstroNotesの地点。**観測地点ではない**（立つ場所は回ごとに帯の中から選ぶ）
+/// ISS の探す範囲の中心。替えていなければ東京周辺（保存した撮影地点は継承しない。2026-11-27）。**観測地点ではない**（立つ場所は回ごとに帯の中から選ぶ）
 function issFromPoint() { return iss.from || ISS_DEFAULT_AREA; }
 function issSetFrom(p) {
   iss.from = p ? { name: "地図の中心", latitude: p.latitude, longitude: p.longitude } : null;

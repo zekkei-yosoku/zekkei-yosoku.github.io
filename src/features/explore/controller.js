@@ -892,7 +892,7 @@ async function paint(force=false,timeOnly=false){
   aimAirEnsure(aim.from,aim.dayMs);
   await AstroNotesAssets.ensureModels();await AstroNotesBodies.ensure(s.body);
   if(!plan.current(run)||!resultActive()||mode!=='scene'||!plan.matches(key))return;
-  const spec={obs:{latitude:s.observer.latitude,longitude:s.observer.longitude,elevation:s.observer.groundManualM??s.ground??0},eyeM:s.eyeM,at:s.at,observerName:s.observer.name,title:'',sub:'',light:''};
+  const spec={obs:{latitude:s.observer.latitude,longitude:s.observer.longitude,elevation:s.observer.groundManualM??s.ground??0},eyeM:s.eyeM,at:s.at,observerName:s.observer.name,title:'',sub:'',light:'',atName:null};
   look._uiRequestedTime=null;look._lookAt=null;
   await aimLookRender(look,spec);
   if(!plan.current(run)||!resultActive()||mode!=='scene'||!plan.matches(key))return;

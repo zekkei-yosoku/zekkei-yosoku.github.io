@@ -98,7 +98,7 @@ function renderAlmanac() {
         row.style.cssText='display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)';
         const title=document.createElement('strong');title.textContent=label;
         const result=document.createElement('span');result.style.fontVariantNumeric='tabular-nums';
-        result.textContent=hits.length?hits.map(e=>{const t=T.time(e.at);return `${t} ・ 方位 ${e.azimuth.toFixed(1)}°`;}).join(' / '):'この日はありません';
+        result.textContent=hits.length?hits.map(e=>{const t=T.timeRounded(e.at);return `${t} ・ 方位 ${e.azimuth.toFixed(1)}°`;}).join(' / '):'この日はありません';
         row.append(title,result);card.append(row);
       }
     }catch{

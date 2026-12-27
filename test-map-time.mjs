@@ -34,7 +34,7 @@ test('予測の取得中に天体へ移動すると先に開き、後着の通�
  const Library=createRequire(import.meta.url)('./astronotes-library.js'),nodes=new Map(),draws=[];let route=null,rejectRequest,requests=0;
  const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,innerHTML:'',textContent:'',setAttribute(){}});return nodes.get(id);};
  const x=vm.createContext({AstroNotesLibrary:Library,AstroNotesSavedRounds:createRequire(import.meta.url)('./astronotes-saved-rounds.js'),AstroNotesPrediction:{fresh:()=>false,fetch(){requests++;return new Promise((resolve,reject)=>{rejectRequest=reject;});}},
-  place:{name:'合成地点',latitude:35,longitude:139},routeFromHash:()=>route,$:node,S:{},forecastSummary:null,renderSkeleton:()=>'',extrasRetry:{reset(){}},
+  place:{name:'合成地点',latitude:35,longitude:139},routeFromHash:()=>route,$:node,S:{},forecastSummary:null,renderPlaceHeading(){},renderSkeleton:()=>'',extrasRetry:{reset(){}},
   restoreSharedPlan:()=>null,viewState:{},almanacPlayback:null,almanacTimeline:null,aim:{},SkyMapUI:{leave(){},open(){}},clearAdminView(){},
   currentView:'list',window:{scrollY:0,scrollTo(){}},picked:null,listScrollY:0,selectedDay:{},nextAimCustomRequest(){},localStorage:{setItem(){}},
   render(){x.currentView=x.viewState.skyMap?'skyMap':'list';draws.push(x.currentView);},
