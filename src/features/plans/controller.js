@@ -83,7 +83,7 @@ function planSnapshot(button) {
   }
   if(payload.timelapse){s.start=payload.at;s.end=payload.at+Math.max(1000,Math.ceil((payload.timelapse.count-1)*payload.timelapse.interval)*1000);}
   if(payload.timelapse&&!s.rows.some(r=>r[0]==='タイムラプス')){const q=payload.timelapse;s.rows.push(['タイムラプス',`${q.interval}秒間隔 / ${q.count}枚 / ${q.fps}fps / 動画 ${(q.count/q.fps).toFixed(2)}秒`]);}
-  s.url=AstroNotesPlan.link(payload);s.mapUrl=AstroNotesPlan.mapLink(s.observer);globalThis.AstroNotesTrialOverlap?.annotate?.(kind,s,payload);s.payload=payload;
+  globalThis.AstroNotesTrialOverlap?.annotate?.(kind,s,payload);s.url=AstroNotesPlan.link(payload);s.mapUrl=AstroNotesPlan.mapLink(s.observer);s.payload=payload;
   return s;
 }
 let planRestoredFragment=null;
@@ -117,7 +117,7 @@ function restoreSharedPlan(recent = null, options = {}) {
   AstroNotesAtmosphere.configure(p.air,aimAirSettings);if(options.persist!==false)store.set('sorami.aimAir',aimAirSettings);aimAirSync();
   if(arguments.length&&options.persist!==false){store.set('sorami.aimFrom',aim.from);store.set('sorami.lens',aimLens);}
   $('aimDate').value=AstroNotes.Jst.date(p.at);
-  aim.pendingPlan=p;globalThis.AstroNotesTrialOverlap?.restore?.(p);
+  aim.pendingPlan=p;globalThis.AstroNotesTrialOverlap?.restore?.(p,aim.planOwned=!!arguments.length);
 }
 // NOTEBOOK の予定（2026-10-20）。値は履歴の「重ねる条件」と同じ形。アカウントごとに分けて保存し、ログイン中は RecordSync でサーバーと同期する
 let scheduleStore=null,notebookTab='points';
@@ -151,7 +151,7 @@ function renderNotebook(){
     const b=document.createElement('button');b.type='button';b.className='list-item';
     const when=document.createElement('span');when.className='schedule-when';const d=day(r.start)-day(now);
     when.textContent=globalThis.AstroNotesJourney?AstroNotesJourney.dayLabel(r,now):isPast?'済':d<=0?'今日':d===1?'明日':d<100?`あと${d}日`:`${new Date(r.start+32400000).getUTCFullYear()}年`;
-    const title=document.createElement('strong');title.textContent=r.title||`${v.t.name} × ${AstroNotesBodies.definition(v.body)?.name||v.body}`;
+    const title=document.createElement('strong');title.textContent=(v.ov?r.title.replace(' × 全て（',' × いずれか（'):r.title)||`${v.t.name} × ${AstroNotesBodies.definition(v.body)?.name||v.body}`;
     const sub=document.createElement('span');sub.className='tiny sub-line';sub.textContent=`${AstroNotesPlan.dateTime(r.start)} ・ ${AstroNotesPlan.expandPoint(v.o).name}`;
     const text=document.createElement('span');text.className='schedule-text';text.append(title,sub);b.append(when,text);
     b.setAttribute('aria-label',`${title.textContent}、${sub.textContent}。構図で開く`);

@@ -33,7 +33,7 @@
     return next.value;
   }
   async function finishStepsAsync(steps, { isCurrent = () => true,
-    yieldTask = () => new Promise(resolve => setTimeout(resolve, 0)), clock = () => performance.now() } = {}) {
+    yieldTask = () => new Promise(resolve => setTimeout(resolve, 0)), clock = () => performance.now(), onProgress } = {}) {
     const check = () => { if (!isCurrent()) { const error = Error('calculation-cancelled'); error.name = 'AbortError'; throw error; } };
     let deadline = clock() + 8;
     try {
@@ -42,6 +42,7 @@
         const next = steps.next();
         check();
         if (next.done) return next.value;
+        if (next.value !== undefined) onProgress?.(next.value);
         if (clock() >= deadline) { await yieldTask(); check(); deadline = clock() + 8; }
       }
     } finally { steps.return(); }
@@ -178,7 +179,7 @@
     const flush = function* () { if (run) { const t = yield* refine(sat, rec, body, run, center, radiusKm, minAltDeg); if (t) out.push(t); run = null; } };
     let step = 0;
     for (let t = fromMs; t <= fromMs + hours * 3600000; t += coarseS * 1000) {
-      if (++step % 32 === 0) yield;
+      if (++step % 32 === 0) yield (t - fromMs) / (hours * 3600000);   // 走査の進み具合（0〜1）
       const S = satEcef(sat, rec, t);
       const g = S && groundPoint(A.bodyEcef(body, t), S);
       const p = g && ecefToGeodetic(g);

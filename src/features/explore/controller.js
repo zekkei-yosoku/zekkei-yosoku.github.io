@@ -927,13 +927,13 @@ function render(){
  menu();if(viewState.skyMap&&eligible()){layout.mount();aimView.hidden=false;renderAimAccess();sync();}
  else{leaveSearchFlow();layout.unmount();promote();}
 }
-// Permission changes also render the current route. Promote once without requiring a navigation or reload.
+// Permission changes also render the current route: promote once.
 function promote(){
  if(!viewState.aim||!eligible()||routing)return;
  routing=true;const desiredMode=transferMode||'scene';transferMode=null;const generation=accessState.generation,loginId=auth?.loginId,hash=location.hash,preset=routeFromHash()?.preset,restored=aim.pendingPlan;
  // Session renewal rotates the token without changing this authenticated account's generation.
  AstroNotesAssets.ensureModels().then(()=>{if(generation!==accessState.generation||loginId!==auth?.loginId||hash!==location.hash||!viewState.aim||!eligible())return;openAim(preset||null);if(restored){aim.pendingPlan=restored;flowOwner=loginId;flowGeneration=generation;resultRequested=true;
- }mode=desiredMode;SkyMapUI.enter(true,restored?.at);}).finally(()=>{routing=false;if(transferMode&&viewState.aim&&eligible())routeChanged();});
+ /* A link opened cold is parsed before the overlap unit loads. */globalThis.AstroNotesTrialOverlap?.restore?.(restored,aim.planOwned);}mode=desiredMode;SkyMapUI.enter(true,restored?.at);}).finally(()=>{routing=false;if(transferMode&&viewState.aim&&eligible())routeChanged();});
 }
 function routeChanged(){render();}
 function sceneDraw(host,at){

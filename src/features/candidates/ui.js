@@ -515,7 +515,7 @@ function mount(){
   if(includeRoads)range.textContent+='・道路含む';
   summary.append(range);
  }
- const description=document.createElement('p');description.className='tiny';description.textContent=(p?.overlapMembers?'全ての対象を合わせた輪郭に重なる地点を探します。':p?.extraTargets?.length?'重ねる対象で探します。ほかの対象は見え方で一緒に確認できます。 ':'')
+ const description=document.createElement('p');description.className='tiny';description.textContent=(p?.overlapMembers?'選んだ対象のいずれかに重なる地点を探します。':p?.extraTargets?.length?'重ねる対象で探します。ほかの対象は見え方で一緒に確認できます。 ':'')
   +'選択した天体と登録対象の位置・高さから撮影する地域を逆算し、展望台・展望スペース・公園・高台・広場・河川敷を探します。'+(includeRoads?'道路などの地点も含めます。':'')+'建物は近くを通る構図も含みます。見え方で確認できます。';
  if(!main)evidence.append(description);
  const distanceLabel=document.createElement('label');distanceLabel.className='tiny';distanceLabel.textContent='対象からの距離 ';

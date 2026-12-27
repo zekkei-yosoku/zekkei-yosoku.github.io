@@ -90,7 +90,7 @@ function mount(deps){
   }
   const empty=q('[data-target-empty]');
   empty.hidden=count>0;
-  empty.textContent=s.options.manage&&!available.some(t=>t.favId)?'登録した対象はまだありません。':'見つかりませんでした。';
+  empty.textContent=s.options.manage&&!available.some(t=>t.favId)?'登録した対象はまだありません。最初から選べる対象は、登録しなくても使えます。一覧に無い建物や山をここに追加します。':'見つかりませんでした。';
   q('[data-target-done]').hidden=!s.options.multiple;
   q('[data-target-clear]').hidden=s.options.manage||s.options.multiple||![...s.source.options].some(o=>o.value==='');
   q('[data-target-done]').textContent=s.options.doneLabel||'選択を適用';

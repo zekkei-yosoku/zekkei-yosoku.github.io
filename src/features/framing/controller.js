@@ -112,7 +112,8 @@ function aimFavTarget(f) {
 // 対象の複数選択。先頭が主の対象で、残りを見え方に一緒に描く。
 const aimSceneExtrasKey = () => "sorami.sceneExtras:" + encodeURIComponent(auth?.loginId || "guest");
 function aimSceneExtras() {
-  const ids = store.get(aimSceneExtrasKey(), []);
+  // 共有リンクの対象（aim.sharedOverlap）は、本人が選び直すまで保存しない
+  const ids = aim.sharedOverlap?.ids ?? store.get(aimSceneExtrasKey(), []);
   return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
 }
 function aimSetSceneExtras(ids) { store.set(aimSceneExtrasKey(), ids); }

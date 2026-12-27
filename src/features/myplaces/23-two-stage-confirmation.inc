@@ -143,7 +143,7 @@ function opportunityDraw(job){
  }else{
   job.progressUi=null;d.status.textContent=!job.pairs.length?(!opportunityFilters.allTargets&&!opportunityFilters.targets.length?'対象を選び直してください。':job.unavailable?(job.policyUnavailable?'撮影地点の高さや重ね方を確認してください。':job.accessUnavailable===job.unavailable?'現在の権限では、この組み合わせを確認できません':'対象の登録を確認してください。'):
   job.excluded?.length?`${[...new Set(job.excluded.map(p=>AstroNotesBodies.definition(p.body).name))].join('・')}の軌道が対象に届く範囲にないため、重なる日はありません。`:
-  'この組み合わせで確認できる記録がありません'):
+  'この組み合わせで確認できる記録がありません。撮影地点に対象を登録すると表示します。'):
   failures?(s.failures.length?'確認できなかった組み合わせがあります':job.accessUnavailable===job.unavailable?'現在の権限では確認できない組み合わせがあります':'対象の登録を確認してください。'):
   airPending?'大気差を確認しています…':airFailed?'大気差を確認できなかった日があります':
   rows.length?'':'確認した期間に重なる組み合わせはありません';

@@ -54,7 +54,7 @@ const widths=(process.env.MANAGE_WIDTHS||'320,390').split(',').map(Number);
      await tabs.getByRole('tab',{name:'撮影地点',exact:true}).press('ArrowRight');
      await page.waitForFunction(()=>document.activeElement.id==='notebookTargetsTab');
      const list=page.getByRole('tabpanel',{name:'対象',exact:true});
-     await list.getByText('登録した対象はまだありません。',{exact:true}).waitFor();
+     await list.getByText(/^登録した対象はまだありません。/).waitFor();
      assert.equal(await list.locator('[data-target-key], [data-target-edit]').count(),0);
      assert(!(await list.getByRole('button',{name:'選択を適用',exact:true}).isVisible()));
      for(const name of ['重なる日','予定']){

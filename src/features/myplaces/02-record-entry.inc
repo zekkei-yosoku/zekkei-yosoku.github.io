@@ -77,6 +77,8 @@ function renderRecordsHub() {
   // Favorites are location candidates, not records. Keep historical records
   // and explicitly saved line/area locations visible without adding bare favorites.
   const recordedPlaces=registeredRecordPlaces(records,placeShape);
+  edit.disabled=!recordedPlaces.length;
+  if(notebookEdit&&!recordedPlaces.length){notebookEdit=null;notebookGeneration.cancel();return renderRecordsHub();}
   if(recordsFilterOwner!==auth.token){recordsFilterOwner=auth.token;recordsTargetFilter='';recordsBodyFilter='';}
   if(notebookEdit){const ids=new Set(recordedPlaces.map(f=>f.id));for(const id of notebookEdit.ids)if(!ids.has(id))notebookEdit.ids.delete(id);}
   if(notebookEdit)el('notebookCount').textContent=notebookEdit.ids.size+'地点を選択中';
@@ -114,9 +116,12 @@ function renderRecordsHub() {
    host.append(bar);
    if(state.error){const error=document.createElement('p');error.id='notebookBulkError';error.className='warn';error.setAttribute('role','status');error.textContent=state.error;host.insertBefore(error,list);}
   }
+  filters.hidden=!recordedPlaces.length;
   let matches=0;
-  if (!recordedPlaces.length) { const empty = document.createElement('p'); empty.className = 'tiny'; empty.textContent = '撮影地点はまだありません。まず撮りたい場所と対象を探せます。'; list.append(empty);if(screenAllowed('framing')&&screenAllowed('skymap')){const find=document.createElement('button');find.type='button';
-  find.className='chip';find.textContent='撮影機会を探す';find.onclick=()=>navigationHistory.pushRoute('#/explore');list.append(find);} }
+  if (!recordedPlaces.length) { const empty=document.createElement('div'),title=document.createElement('strong'),how=document.createElement('p'),canFind=screenAllowed('framing')&&screenAllowed('skymap');
+   empty.className='answer-empty';title.textContent='撮影地点はまだありません';how.className='tiny';
+   how.textContent=(canFind?'探すで見つけた地点を記録すると、ここに並びます。':'')+'場所が決まっていれば「追加」から登録できます。';empty.append(title,how);list.append(empty);
+   if(canFind){const find=document.createElement('button');find.type='button';find.className='fav-btn primary';find.textContent='撮影機会を探す';find.onclick=()=>navigationHistory.pushRoute('#/explore');empty.append(find);} }
   for (const f of sortRecordPlaces(recordedPlaces)) {
     const active=activeFor(f);
     const matching=active.filter(r=>!recordsTargetFilter||r.target.key===recordsTargetFilter);

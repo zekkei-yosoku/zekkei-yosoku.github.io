@@ -2,7 +2,7 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const API=location.hostname==='localhost'||location.hostname==='127.0.0.1'?'http://localhost:8787':'https://zekkei-api.okayu-sorami.workers.dev';
-const TOKEN_KEY='sorami.token',LOGIN_KEY='astronotes.rating.login',RETURN_KEY='astronotes.rating.return',LEGACY_KEY='astronotes.trial.sky-ratings.v1';
+const TOKEN_KEY='sorami.token',LOGIN_KEY='astronotes.rating.login',LEGACY_KEY='astronotes.trial.sky-ratings.v1';
 const DRAFT_PREFIX='astronotes.sky-ratings.v2:',VERSION='sky-rating/2',SET='sky-rating-v1',SCALE='sky-colour-strength/1',CATALOG='sky-rating-ui/1';
 let catalog=null,account=null,draft=null,server=null,serverState='idle',orphan=false,unreadable=false,sending=false;
 let index=0,locked=false,imageReady=false,imageEpoch=0,loadFailed=false,readyAfter=0;
@@ -207,11 +207,7 @@ $('withdraw').onclick=async()=>{
 $('legacyDownload').onclick=()=>{try{const raw=localStorage.getItem(LEGACY_KEY);if(raw){download(raw,'AstroNotes-写真評価の控え_以前の試用版.json');setStatus('dataStatus','以前の回答の控えのダウンロードを開始しました。');}}catch{setStatus('dataStatus','控えを保存できませんでした。',true);}};
 $('legacyClear').onclick=()=>{try{localStorage.removeItem(LEGACY_KEY);}catch{setStatus('dataStatus','以前の回答を消せませんでした。',true);return;}$('legacyConfirm').hidden=true;syncManage();setStatus('dataStatus','以前の試用版の回答を消しました。');};
 
-// Back returns to the page in this app that opened the rating (root or trial), never elsewhere.
-const base=location.pathname.replace(/[^/]*$/,'');
-try{const previous=sessionStorage.getItem(RETURN_KEY);if(previous&&previous.startsWith(base)&&/^(?:index\.html)?(?:#\/[A-Za-z0-9/_-]*)?$/.test(previous.slice(base.length))){$('back').href=previous;$('finishBack').href=previous;}}catch{}
-$('back').onclick=e=>{try{const r=new URL(document.referrer);if(r.origin===location.origin&&(r.pathname===base||r.pathname===base+'index.html')&&history.length>1){e.preventDefault();history.back();}}catch{}};
-
+// Both back links are fixed to the opening list of this deployment; history may hold the login screen instead.
 document.addEventListener('touchstart',e=>{if(e.touches.length>1)e.preventDefault();},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
 window.addEventListener('storage',e=>{

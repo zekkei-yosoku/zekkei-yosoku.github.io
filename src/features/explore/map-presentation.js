@@ -75,7 +75,7 @@ import {UI_ICONS} from '../../ui/visual-primitives.js';
  const currentState=()=>session.dailies?.[session.body]?skyState(session.body,session.at,session.eye):null;
  function save(){if(!hasAccess()||timelineMoving)return;
  store.set(skyStoreKey(),{body:session.body,at:session.at,observer:session.observer,sharedTarget:session.sharedTarget||null,targetId:session.target?.id||'',partId:session.partId,limb:session.limb,matchMode:session.matchMode,alignmentPolicy:1,showSun:session.showSun,showMoon:session.showMoon,
- extraBody:session.extraBody,primaryBody:session.primaryBody,scrubMode:session.scrubMode,custom:session.custom||null,mapCenter:map.center(),zoom:map.zoom()});}
+ sharedOverlap:aim.sharedOverlap||null,extraBody:session.extraBody,primaryBody:session.primaryBody,scrubMode:session.scrubMode,custom:session.custom||null,mapCenter:map.center(),zoom:map.zoom()});}
  const COLOURS={sun:'#ff981f',moon:'#aad8ff',extra:'#8ce5b0'};
  const extraIds=['sirius','mercury','venus','mars','jupiter','saturn'].filter(id=>AstroNotesBodies.definitions.some(d=>d.id===id));
  const bodiesSheet=el('skyMapBodiesSheet');
@@ -407,7 +407,7 @@ ctx.lineWidth=1;
   const resume=suspended?.token===auth?.token&&suspended?.loginId===auth?.loginId?suspended:null;suspended=null;
   const saved=store.get(skyStoreKey(),null)||(store.get('sorami.owner',null)===auth?.loginId?store.get('sorami.skyMap',null):null);
   const draft=(pending?.owner===auth?.loginId&&pending?.generation===accessState.generation?pending:null)||saved;pending=null;
-  const sharedTarget=validPoint(draft?.sharedTarget)&&draft.sharedTarget.parts?.length?draft.sharedTarget:null;
+  if(saved&&draft===saved)aim.sharedOverlap??=saved.sharedOverlap||null;const sharedTarget=validPoint(draft?.sharedTarget)&&draft.sharedTarget.parts?.length?draft.sharedTarget:null;
   const list=mapTargets().filter(t=>!sharedTarget||t.id!==sharedTarget.id).concat(sharedTarget?[sharedTarget]:[]).filter(validPoint);
   const custom=draft?.custom||null,customTarget=custom?{id:'custom',name:custom.name,...custom,parts:[{id:'tip',name:'てっぺん',m:custom.topM}]}:null;
   const target=customTarget&&draft?.targetId==='custom'?customTarget:list.find(t=>t.id===draft?.targetId)||null;

@@ -70,7 +70,7 @@ test('late transit and pass replies after leaving or changing conditions do not 
  const state={iss:true},iss={tab:'transit',body:'moon',rangeKm:300,result:['old'],passes:['old'],seq:{current:n=>n===generation}};
  let generation=1,release,renders=0,stands=0;
  const deps={iss,viewState:state,toolAllowed:()=>true,AstroNotesISS:{transitsAsync:()=>new Promise(r=>release=r),passesAsync:()=>new Promise(r=>release=r)},
-  issStand:async()=>{stands++;return [];},issRender:()=>renders++,issUi:{from:0,at:0,moving:false},issSelectInitial(){},issRefreshSelection(){},issSelectAt(){},IssMap:{open(){}},requestAnimationFrame(){},Date};
+  issStand:async()=>{stands++;return [];},issRender:()=>renders++,issShowProgress(){},issUi:{from:0,at:0,moving:false},issSelectInitial(){},issRefreshSelection(){},issSelectAt(){},IssMap:{open(){}},requestAnimationFrame(){},Date};
  const current=extract(controller,'const issCalculationCurrent =','async function issApplyTransits(');
  const transit=makeFunction(current+extract(controller,'async function issApplyTransits(', '\n/**\n * ISS の帯'), 'issApplyTransits',deps);
  const p=transit(1,sat,tle,center);state.iss=false;release([{at:1,center}]);await p;

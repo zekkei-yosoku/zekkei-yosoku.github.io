@@ -409,6 +409,4 @@ if(typeof document!=='undefined')document.addEventListener('visibilitychange',()
  if(viewState.almanac)globalThis.AstroNotesAlmanacDashboard?.refresh();
  if(skyEventActive())renderSkyEventsRoute();
 });
-function openSkyRating(){try{sessionStorage.setItem("astronotes.rating.return",location.pathname+location.hash.split("?")[0]);}catch{/* 保存できない端末では覚えないだけ */}location.href="sky-rating.html";}
-document.querySelector("#skyRatingInvite a").onclick=e=>{e.preventDefault();openSkyRating();};
 export {almanacPlayback,almanacTimeline,prepareSkyEventsEntry,renderAlmanac,renderSkyEventsRoute};

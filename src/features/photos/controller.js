@@ -414,14 +414,13 @@ function renderPhotos() {
       ${p.tile
         ? `<img src="${esc(p.tile)}" alt="${esc(name)} ${p.score}点" loading="lazy">`
         : `<div class="ph-blank" aria-hidden="true">${S.PHENOMENA[p.phenomenon] ? iconFor(p.phenomenon, p.taken_at || undefined, { observer: Number.isFinite(p.latitude) && Number.isFinite(p.longitude) ? p : null }) : "・"}</div>`}
-      <button class="tap ph-del" data-photo-del="${esc(p.id)}" aria-label="この写真を消す">✕</button>
-      <div class="ph-tag"><span>${esc(name)}</span><span>${p.score}点</span></div>
-      ${when ? `<div class="ph-tag" style="bottom:auto;top:0"><span>${esc(when)}</span></div>` : ""}
+      <div class="ph-tag"><span>${esc(when)}</span><span>${esc(name)}</span><span>${p.score}点</span></div>
+      <button class="ph-del" data-photo-del="${esc(p.id)}" aria-label="${esc(`${when} ${name}`.trim())}の写真を削除">削除</button>
     </div>`;
   }).join("");
   for (const el of host.querySelectorAll("[data-photo-del]")) {
     el.onclick = async () => {
-      if (!confirm("この写真の記録を消します。よろしいですか？")) return;
+      if (!confirm(`「${el.getAttribute("aria-label").replace("を削除", "")}」と点数の記録を削除しますか？\n元に戻せません。`)) return;
       try { await apiTransport("POST", "/photos/delete", { id: el.dataset.photoDel }); await loadPhotos(); }
       catch (err) { alert(err.message || "消せませんでした"); }
     };

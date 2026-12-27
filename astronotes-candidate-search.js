@@ -5581,7 +5581,7 @@ function mount(){
   if(includeRoads)range.textContent+='・道路含む';
   summary.append(range);
  }
- const description=document.createElement('p');description.className='tiny';description.textContent=(p?.overlapMembers?'全ての対象を合わせた輪郭に重なる地点を探します。':p?.extraTargets?.length?'重ねる対象で探します。ほかの対象は見え方で一緒に確認できます。 ':'')
+ const description=document.createElement('p');description.className='tiny';description.textContent=(p?.overlapMembers?'選んだ対象のいずれかに重なる地点を探します。':p?.extraTargets?.length?'重ねる対象で探します。ほかの対象は見え方で一緒に確認できます。 ':'')
   +'選択した天体と登録対象の位置・高さから撮影する地域を逆算し、展望台・展望スペース・公園・高台・広場・河川敷を探します。'+(includeRoads?'道路などの地点も含めます。':'')+'建物は近くを通る構図も含みます。見え方で確認できます。';
  if(!main)evidence.append(description);
  const distanceLabel=document.createElement('label');distanceLabel.className='tiny';distanceLabel.textContent='対象からの距離 ';
@@ -5903,7 +5903,7 @@ const P=(function createOverlapPolicy(){
 })();
 const state={notice:'',noticeOwner:'',lastAccent:null};
 // Classic-script globals of the inline document (lexical bindings are reachable by name, not via globalThis).
-const G={auth:()=>typeof auth==='undefined'?null:auth,store:()=>typeof store==='undefined'?null:store,aimSceneExtrasAllowed:()=>typeof aimSceneExtrasAllowed==='undefined'?null:aimSceneExtrasAllowed,aimIsMountain:()=>typeof aimIsMountain==='undefined'?null:aimIsMountain,aimSceneExtraTargets:()=>typeof aimSceneExtraTargets==='undefined'?null:aimSceneExtraTargets,aimSetSceneExtras:()=>typeof aimSetSceneExtras==='undefined'?null:aimSetSceneExtras,aimTargetList:()=>typeof aimTargetList==='undefined'?null:aimTargetList};
+const G={aim:()=>typeof aim==='undefined'?null:aim,auth:()=>typeof auth==='undefined'?null:auth,store:()=>typeof store==='undefined'?null:store,aimSceneExtrasAllowed:()=>typeof aimSceneExtrasAllowed==='undefined'?null:aimSceneExtrasAllowed,aimIsMountain:()=>typeof aimIsMountain==='undefined'?null:aimIsMountain,aimSceneExtraTargets:()=>typeof aimSceneExtraTargets==='undefined'?null:aimSceneExtraTargets,aimSetSceneExtras:()=>typeof aimSetSceneExtras==='undefined'?null:aimSetSceneExtras,aimTargetList:()=>typeof aimTargetList==='undefined'?null:aimTargetList};
 const ref=name=>G[name]();
 const owner=()=>ref('auth')?.loginId||'guest';
 const storeKey=()=>'sorami.sceneOverlap:'+encodeURIComponent(owner());
@@ -5915,21 +5915,22 @@ function members(s=current()){
  for(const t of typeof f==='function'?f(s.target.id):[])if(t&&!out.some(x=>x.id===t.id))out.push(t);
  return out;
 }
-const flag=()=>{const v=ref('store')?.get(storeKey(),null);return v?.all===true;};
-function setFlag(all){ref('store')?.set(storeKey(),{all:!!all});}
+const flag=()=>{const shared=ref('aim')?.sharedOverlap;if(shared)return shared.all;const v=ref('store')?.get(storeKey(),null);return v?.all===true;};
+// A shared link stays in aim.sharedOverlap; the owner's own next choice saves its targets and scope together.
+function setFlag(all){const a=ref('aim'),ids=a?.sharedOverlap?.ids;if(a)a.sharedOverlap=null;if(ids)ref('aimSetSceneExtras')?.(ids);ref('store')?.set(storeKey(),{all:!!all});}
 const usable=(s,list)=>typeof toolAllowed!=='function'||!globalThis.AstroNotesAccess?.canFrame||list.every(t=>AstroNotesAccess.canFrame(toolAllowed,t.id,s?.body));
 function isAll(s=current()){const list=members(s);return list.length>=2&&flag()&&usable(s,list);}
 function key(s=current()){return isAll(s)?JSON.stringify(['all',members(s).map(t=>[t.id,t.latitude,t.longitude,t.groundM,t.parts,t.widthM])]):null;}
-function label(s=current()){return isAll(s)?'全てに重なる':null;}
+function label(s=current()){return isAll(s)?'いずれかに重なる':null;}
 const memberEntry=t=>({target:t,partId:P.wholePart(t,isMountain),profile:isMountain(t)?'summit-contact':'building-near'});
 function searchPlan(s=current()){return isAll(s)?{overlapMembers:members(s).map(memberEntry),composition:null,compositionInvalid:false}:null;}
 function notify(){document.dispatchEvent(new Event('astronotes-composition-change'));globalThis.TrialExplore?.invalidate?.();SkyMapUI?.render?.();}
 function setNotice(text){state.notice=text;state.noticeOwner=owner();}
 // Called from the target picker: keep the overlap target if it is still shown.
 function chooseMain(ids,previous){
- const r=P.chooseMain(ids,previous);
+ const r=P.chooseMain(ids,previous);setNotice('');
  if(r.fallback)setNotice('重ねる対象を外したため「'+(ref('aimTargetList')?.().find(t=>t.id===r.main)?.name||r.main)+'」に重ねます');
- if(new Set(ids).size<2&&flag())setFlag(false);
+ const many=new Set(ids).size>=2;if(ref('aim')?.sharedOverlap||!many&&flag())setFlag(many&&flag());
  return r.main||null;
 }
 // A custom (map-placed) target shown as an extra must be the Explore session's own geometry.
@@ -5968,12 +5969,12 @@ function sync(){
   const host=ensureField();const s=current(),list=members(s);
   if(state.noticeOwner!==owner())state.notice='';
   if(!host)return;
-  host.hidden=list.length<2;
+  host.hidden=list.length<2&&!(state.notice&&list.length);select.hidden=select.nextElementSibling.hidden=list.length<2;
   if(list.length>=2){
    const all=isAll(s),sig=JSON.stringify(list.map(t=>[t.id,t.name]));
-   if(select.dataset.sig!==sig){select.dataset.sig=sig;select.replaceChildren(...list.map(t=>new Option(t.name,t.id)),new Option('全て','__all'));}
+   if(select.dataset.sig!==sig){select.dataset.sig=sig;select.replaceChildren(...list.map(t=>new Option(t.name,t.id)),new Option('いずれか','__all'));}
    const value=all?'__all':s.target.id;if(select.value!==value)select.value=value;
-   select.setAttribute('aria-label','重ねる対象：'+(all?'全て（'+list.map(t=>t.name).join('、')+'）':s.target.name));
+   select.setAttribute('aria-label','重ねる対象：'+(all?'いずれか（'+list.map(t=>t.name).join('、')+'）':s.target.name));
    if(all&&s.matchMode!=='overlap')SkyMapUI.setAlignment('__whole','center','overlap');
   }
   noticeNode.textContent=state.notice;noticeNode.hidden=!state.notice||list.length<1;
@@ -6029,15 +6030,16 @@ function accent(ctx,{scene,t,shape,sceneBottom}){
 function annotate(kind,s,payload){
  const sel=current();if(!payload||payload.kind!=='aim'||!isAll(sel)||payload.t?.id!==sel.target.id)return;
  const list=members(sel);if(list.length>16)throw Error('共有できる対象は16件までです');const names=list.map(t=>t.name).join('、');payload.ov=P.payloadExt(list);
- s.title=s.title.replace(/ × .*$/,' × 全て（'+names+'）');
- for(const row of s.rows||[]){if(row[0]==='対象・重ね方')row[1]='全て（'+names+'） / 全体 / 全ての対象を合わせた輪郭に重なる';else if(row[0]==='重ね方')row[1]='全て（'+names+'）を合わせた輪郭に重なる';}
+ s.title=s.title.replace(/ × .*$/,' × いずれか（'+names+'）');
+ for(const row of s.rows||[]){if(row[0]==='対象・重ね方')row[1]='いずれか（'+names+'）に重なる';else if(row[0]==='重ね方')row[1]='いずれか（'+names+'）に重なる';}
 }
-function restore(p){
- if(p?.kind!=='aim')return;const ext=P.parseExt(p.ov),list=ref('aimTargetList')?.()||[];
- if(!ext){setFlag(false);return;}
+function restore(p,persist=false){
+ if(p?.kind!=='aim')return;const ext=P.parseExt(p.ov),list=ref('aimTargetList')?.()||[],a=ref('aim');setNotice('');if(a)a.sharedOverlap=null;
+ const apply=(all,ids=null)=>{if(!persist&&a){a.sharedOverlap={all,ids};return;}if(ids)ref('aimSetSceneExtras')?.(ids);setFlag(all);};
+ if(!ext){apply(false);return;}
  const anchor=ext.find(m=>m.id===p.t.id),others=ext.filter(m=>m.id!==p.t.id),resolved=anchor?P.resolveMembers(others,list):null;
- if(!resolved||resolved.length!==ext.length-1){setFlag(false);setNotice('共有された「全て」の対象の一部をこの端末で表示できないため、'+p.t.name+'に重ねます');return;}
- ref('aimSetSceneExtras')?.(resolved.map(t=>t.id));setFlag(true);setNotice('');
+ if(!resolved||resolved.length!==ext.length-1){apply(false,persist?null:[]);setNotice('共有された「いずれか」の対象の一部をこの端末で表示できないため、'+p.t.name+'に重ねます');return;}
+ apply(true,resolved.map(t=>t.id));setNotice('');
 }
 // Recording 全て registers every member at this place with 全体; a partial
 // failure is reported, never presented as a complete save.

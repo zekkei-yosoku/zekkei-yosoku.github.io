@@ -49,7 +49,7 @@ async function onLoggedIn(res, remember = wantsRemember(), { keepOpen = false } 
     // **別の人のデータ。渡さないし、見せない。** 送信待ちも巻き添えで消す
     clearAdminView();
     aim.from=null; aim.plannerTransfer=null; aim.candPick=null;
-    aim.sharedTarget=null; aim.pendingPlan=null; aim.wantSpot=null; aim.spot=null;
+    aim.sharedTarget=null; aim.sharedOverlap=null; aim.pendingPlan=null; aim.wantSpot=null; aim.spot=null;
     store.set("sorami.aimFrom",null); store.set("sorami.aimCustom",null);
     favorites = []; sightings = []; pushQueue = [];
     store.set("sorami.favorites", []); store.set("sorami.sightings", []);

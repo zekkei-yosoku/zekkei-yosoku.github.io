@@ -115,7 +115,8 @@ async function issApply() {
   if (issUi.orbitCatnr!==iss.catnr) { issUi.tle=null; issUi.orbit=[]; issUi.orbitCatnr=iss.catnr; }
   iss.result = []; iss.pick = -1;
   $("issTle").hidden = true;
-  $("issList").innerHTML = `<p class="tiny">計算しています…</p>`;
+  issShowProgress("軌道要素を読み込んでいます…");
+  $("issList").innerHTML = "";
   issRenderSatCard();
   $("issSatName").textContent = name;
   $("issMoon").setAttribute("aria-pressed", String(iss.body === "moon"));
@@ -133,6 +134,7 @@ async function issApply() {
   if (!issCalculationCurrent(seq)) return;
   if (!sat || !tle) {
     issUi.state = "unavailable";
+    issShowProgress("");
     $("issList").innerHTML = `<p class="tiny">${esc(name)}の軌道要素を取れませんでした。時間をおいて開き直してください。落下や運用終了で軌道要素が配られていない衛星もあります。</p>`;
     issRefreshSelection();
     return;
@@ -148,6 +150,7 @@ async function issApply() {
   issBuildOrbit();
   if (!iss.body) {
     issUi.state = "orbit";
+    issShowProgress("");
     issRefreshSelection();
     return;
   }
@@ -155,25 +158,46 @@ async function issApply() {
 }
 
 /// 月・太陽の前を横切る回（2026-09-30 からの計算をそのまま、選んだ衛星に）
+// 地図と候補一覧に同じものを出す。読み上げは画面に1つの #issProgressLive だけで、段階（text）を入れる。数字（count）は自動で読み上げない
+function issShowProgress(text, count = "") {
+  if ($("issProgressLive").textContent !== text) $("issProgressLive").textContent = text;
+  for (const id of ["issProgress", "issListProgress"]) {
+    const [stage, number] = $(id).children;
+    $(id).hidden = !text;
+    if (stage.textContent !== text) stage.textContent = text;
+    number.textContent = count;
+  }
+}
 const issCalculationCurrent = seq => iss.seq.current(seq) && viewState.iss && toolAllowed("iss");
 async function issApplyTransits(seq, sat, tle, P) {
   const current = () => issCalculationCurrent(seq);
   if (!current()) return;
   let rows = [];
+  const scanned = part => issShowProgress("これから7日を計算しています…", `${Math.floor(part * 100)}%`);
+  scanned(0);
   try {
     rows = await AstroNotesISS.transitsAsync(sat, tle, { center: { latitude: P.latitude, longitude: P.longitude },
-      radiusKm: iss.rangeKm, fromMs: issUi.from, hours: 168, body: iss.body }, { isCurrent: current });
-  } catch (error) { if (error.name === 'AbortError' || !current()) return; rows = []; }
+      radiusKm: iss.rangeKm, fromMs: issUi.from, hours: 168, body: iss.body }, { isCurrent: current, onProgress: scanned });
+  } catch (error) {
+    if (error.name === 'AbortError' || !current()) return;
+    issUi.state = "failed";
+    issShowProgress("");
+    $("issList").innerHTML = `<p class="tiny">通過を計算できませんでした。</p><button type="button" class="chip" data-iss-retry>もう一度計算する</button>`;
+    issRefreshSelection();
+    return;
+  }
   if (!current()) return;
   // 昼の月も残す。高く昇った昼の月は見えていて、ISS の影は望遠で写る（月面通過の写真の多くは昼）。
   // 空の明るさは行に「昼・薄明・夜」で添える
   iss.result = rows; iss.overWater = 0; iss.standsDone = false;
   issUi.state = "ready";
+  issShowProgress(rows.length ? "観測候補を確認しています…" : "", rows.length ? `1/${rows.length}回` : "");
   issRender();
   issSelectInitial();
   if (!rows.length) return;
   // 立つ場所（陸の上）。地名の表と水域のタイルを読むので、行を先に出してから足す
-  for (const r of rows) {
+  for (const [i, r] of rows.entries()) {
+    issShowProgress("観測候補を確認しています…", `${i + 1}/${rows.length}回`);
     try {
       r.sites = await issStand(r, sat, tle, { isCurrent: current });
       r.stand = r.sites === null ? null : r.sites?.[0];
@@ -187,6 +211,7 @@ async function issApplyTransits(seq, sat, tle, P) {
   iss.result = rows.filter((r) => r.stand !== null);
   iss.overWater = rows.length - iss.result.length;
   iss.standsDone = true;
+  issShowProgress("");
   iss.pick = iss.result.indexOf(picked);
   issRender();
   if (picked && iss.pick < 0 && !issUi.moving) {
@@ -364,8 +389,9 @@ function issRefreshSelection() {
   const body=iss.body==="moon"?"月":"太陽";
   issCoordUpdate();
   const status=$("issStatus");
-  if (issUi.state==="loading") status.textContent="計算しています…";
+  if (issUi.state==="loading") status.textContent="";
   else if (issUi.state==="unavailable") status.textContent="軌道要素を取れませんでした";
+  else if (issUi.state==="failed") status.textContent="通過を計算できませんでした";
   else if (issUi.state==="orbit") { /* The scrubber updates the readout for each instant. */ }
   else if (row) {
     status.textContent=`${row===issUi.autoRow && issEventAt(row) > issUi.anchor + ISS_SAME_PASS ? `次の候補 ${S.JstCal.monthDay(issEventAt(row))} ・ ` : ""}${body}を横切る ${issHms(site?.at ?? row.at)} ・ ${(site?.durationS ?? row.durationS).toFixed(1)}秒${site ? ` ・ ${site.name}` : "（帯の基準点）"}`;
@@ -864,6 +890,7 @@ function openIss() {
       $("issSuggestions").close();
     };
     $("issList").onclick = e => {
+      if (e.target.closest("[data-iss-retry]")) { void issApply(); return; }
       const button = e.target.closest("[data-iss]");
       if (button) issChooseEvent(Number(button.dataset.iss));
     };

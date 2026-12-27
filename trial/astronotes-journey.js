@@ -46,7 +46,7 @@ function render(){
  const kind=anchor?'anchor':'next',key=JSON.stringify([who,row,kind,dayLabel(row)]);
  shown=row;card.hidden=false;if(key===cardKey)return;cardKey=key;
  label.textContent=anchor?'保存した予定と見比べる':dayLabel(row)+'の予定';
- title.textContent=row.title||row.value.t.name+' × '+(AstroNotesBodies.definition(row.value.body)?.name||row.value.body);
+ title.textContent=(row.value.ov?row.title.replace(' × 全て（',' × いずれか（'):row.title)||row.value.t.name+' × '+(AstroNotesBodies.definition(row.value.body)?.name||row.value.body);
  detail.textContent=AstroNotesPlan.dateTime(row.value.at)+' ・ '+row.value.o[0]+(Math.abs(row.start-row.value.at)>1000?'\n予定の開始 '+AstroNotesPlan.dateTime(row.start):'');
  resume.textContent=anchor?'保存した構図へ戻る':'予定を開く';dismiss.hidden=false;
 }

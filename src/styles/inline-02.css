@@ -948,11 +948,11 @@
   .ph-card > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
   .ph-blank { aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center;
               font-size: 1.44rem; opacity: .55; }
-  .ph-card .ph-tag { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 6px;
+  .ph-card .ph-tag { padding: 3px 6px;
                      background: rgba(0,0,0,.6); color: #fff; font-size: 0.69rem; font-weight: 700;
-                     display: flex; justify-content: space-between; gap: 4px; pointer-events: none; }
-  .ph-card .ph-del { position: absolute; top: 2px; right: 2px; min-height: 32px; min-width: 32px;
-                     color: #fff; text-shadow: 0 0 4px rgba(0,0,0,.8); z-index: 1; }
+                     display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 4px; }
+  .ph-card .ph-del { display: block; width: 100%; min-height: 44px; border: 0; background: none;
+                     font: inherit; font-size: 0.81rem; color: var(--red); cursor: pointer; }
   .maprow { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   .maprow #mapCoord { flex: 1; font-variant-numeric: tabular-nums; color: var(--secondary); }
   .maprow button { flex: none; width: auto; padding: 0 12px; min-height: 44px; }
@@ -1095,13 +1095,13 @@
 .target-search{width:100%;margin-bottom:12px;min-height:44px}
 /* 一覧の下位選択は共通chips（現象/履歴の種類で別部品にしない）。 */
 .history-pages{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}.history-pages .chip{min-height:44px}.history-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.history-heading button{min-height:44px;color:var(--accent)}
-.history-row{display:flex;align-items:center;border-bottom:1px solid var(--line)}.history-row .list-item{flex:1;min-width:0;overflow-wrap:anywhere}.history-row .history-remove{min-width:44px;min-height:44px;color:var(--secondary)}
+.history-row{display:flex;align-items:center;border-bottom:1px solid var(--line)}.history-row .list-item{flex:1;min-width:0;overflow-wrap:anywhere}.history-row .history-remove{min-width:44px;min-height:44px;color:var(--secondary)}.history-remove+.history-remove{margin-left:12px}
 .history-list .list-item strong{display:block}.history-list .list-item{font-size:15px}.history-empty{padding:12px 0}
 
 
 #aimView .preview-footer-scrub{display:flex;align-items:center;justify-content:center;gap:8px;max-width:360px;min-height:44px;margin:0 auto}
 
-.answer-empty{padding:18px 0 6px}.answer-empty strong{font-size:0.88rem}.answer-empty p{max-width:36em;line-height:1.7}.answer-history>summary{min-height:32px;cursor:pointer;font-weight:700}.answer-history>summary .tiny{font-weight:400;margin-left:6px}.answer-analysis{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}.answer-analysis>summary{cursor:pointer;font-size:0.81rem;min-height:32px}.answer-data-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#answersView .pending-row{padding:14px 0}#answersView .outcome{margin-top:10px}#answersView .outcome button{min-height:44px}
+.answer-empty{padding:18px 0 6px}.answer-empty .fav-btn{margin-top:12px}.answer-empty strong{font-size:0.88rem}.answer-empty p{max-width:36em;line-height:1.7}.answer-history>summary{min-height:32px;cursor:pointer;font-weight:700}.answer-history>summary .tiny{font-weight:400;margin-left:6px}.answer-analysis{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}.answer-analysis>summary{cursor:pointer;font-size:0.81rem;min-height:32px}.answer-data-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}#answersView .pending-row{padding:14px 0}#answersView .outcome{margin-top:10px}#answersView .outcome button{min-height:44px}
 
 #aimView:has(#aimLook[hidden]) [data-plan-source="aim"],#aimView:has(#aimLook[hidden]) #aimAir{display:none}
 .forecast-tabs{display:flex;gap:4px;padding:4px;margin:0 0 12px;border-radius:12px;background:var(--sunk)}.forecast-tabs[hidden]{display:none}.forecast-tabs [role="tab"]{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--secondary);font-size:0.88rem;font-weight:700}.forecast-tabs [aria-selected="true"]{background:var(--card);color:var(--text);box-shadow:0 1px 4px #0001}.forecast-tabs [role="tab"]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.forecast-results-count{font-size:0.69rem;font-variant-numeric:tabular-nums;background:var(--line);color:var(--text);border-radius:10px;padding:2px 6px;min-width:18px}

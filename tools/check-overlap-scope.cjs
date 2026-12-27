@@ -56,7 +56,7 @@ for(const [engine,type]of [['chrome',chromium],['webkit',webkit]].filter(([e])=>
    assert(await partField.isVisible(),'buildings still offer whole and individual parts');
    // 2件：個別名と「全て」。順序は 対象→重ねる対象→重ね方→撮影地点。
    await pick(page,['skytree','tokyotower']);const field=page.locator('#skyMapOverlapField');await field.waitFor({state:'visible'});
-   assert.deepEqual(await page.locator('#skyMapOverlapTarget option').allTextContents(),['東京スカイツリー','東京タワー','全て']);
+   assert.deepEqual(await page.locator('#skyMapOverlapTarget option').allTextContents(),['東京スカイツリー','東京タワー','いずれか']);
    const order=await page.evaluate(()=>['skyMapTargetOpen','skyMapOverlapTarget','skyMapAlignmentDetails','skyMapChoose'].map(id=>document.getElementById(id).getBoundingClientRect().top));
    assert(order.every((v,i)=>!i||v>order[i-1]),'target → overlap target → alignment → place');result.order=order.map(Math.round);
    const box=await page.locator('#skyMapOverlapTarget').boundingBox();assert(box.height>=44&&box.x+box.width<=width,'44px touch target within the viewport');
@@ -99,7 +99,7 @@ for(const [engine,type]of [['chrome',chromium],['webkit',webkit]].filter(([e])=>
    await shot('preview-all');
    // 予定・共有：全てを保持（v1 codecで無損失）。
    const saved=await page.evaluate(()=>{const b=[...document.querySelectorAll('[data-quick-save="plan"][data-plan-source="aim"]')][0];b.click();const row=schedule().list().at(-1);const back=AstroNotesPlan.decode(AstroNotesPlan.encode(row.value));return {ov:row.value.ov,back:back?.ov,title:row.title};});
-   assert.equal(saved.ov?.members?.length,2);assert.deepEqual(saved.back,saved.ov);assert.match(saved.title,/全て/);
+   assert.equal(saved.ov?.members?.length,2);assert.deepEqual(saved.back,saved.ov);assert.match(saved.title,/いずれか/);
    // 撮影地点に保存：全員を同じ地点へ全体で登録。
    const rec=await page.evaluate(()=>{const before=MyPlacesUI.load().length;const b=[...document.querySelectorAll('[data-quick-save="place"][data-plan-source="aim"]')][0];b.click();const added=MyPlacesUI.load().slice(before);return {keys:added.map(r=>r.target.key),places:[...new Set(added.map(r=>r.placeId))].length,notice:document.getElementById('quickSaveNoticeText')?.textContent};});
    assert.deepEqual(rec.keys.sort(),['skytree','tokyotower']);assert.equal(rec.places,1);assert.match(rec.notice,/登録しました/);result.record=rec;

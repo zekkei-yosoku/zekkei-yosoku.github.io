@@ -71,7 +71,7 @@ ok(P.resolveMembers(ext.members,[{id:'skytree',latitude:35.71,longitude:139.81,p
 console.log('== trial runtime（隔離VM） ==');
 const stored=new Map(),events=[];let extras=['fuji'],main={id:'skytree',name:'東京スカイツリー',latitude:35.71,longitude:139.81,parts:[{id:'tip',m:636}]};const fuji={id:'fuji',name:'富士山',latitude:35.36,longitude:138.72,parts:[{id:'summit',m:3776}]};
 const alignments=[];
-const ctx={queueMicrotask:f=>f(),console,getComputedStyle:()=>({getPropertyValue:()=>''}),
+const ctx={aim:{sharedOverlap:null},queueMicrotask:f=>f(),console,getComputedStyle:()=>({getPropertyValue:()=>''}),
  document:{addEventListener:(t)=>events.push(t),getElementById:()=>null,dispatchEvent(){},createElement:()=>({})},
  auth:{loginId:'u1',token:'t'},store:{get:(k,d)=>stored.has(k)?stored.get(k):d,set:(k,v)=>stored.set(k,v)},
  aimSceneExtrasAllowed:()=>true,aimIsMountain:t=>t.id==='fuji',aimSceneExtraTargets:id=>[main,fuji].filter(t=>extras.includes(t.id)&&t.id!==id),aimSetSceneExtras:ids=>{extras=ids;},aimTargetList:()=>[main,fuji],
@@ -92,12 +92,18 @@ ok(disc.rows.length===1&&disc.rows[0].event.partId==='__whole'&&disc.rows[0].eve
 const seen=[];await R.evaluate({overlapMembers:R.searchPlan().overlapMembers,lens:{mode:'evaluate'},composition:{x:1}},async p=>{seen.push(p);return {status:'no-overlap'};});
 ok(seen[0].composition===null&&seen[1].overlapAnchor?.target.id==='skytree'&&seen[1].extraTargets[0].id==='skytree'&&seen[0].requireAllTargets===false,'新規地点は図内位置指定を外し、全員AND条件にしない。枠は基準対象で判定');
 const payload={kind:'aim',t:{id:'skytree'}},share={title:'太陽 × 東京スカイツリー',rows:[['対象・重ね方','x']]};R.annotate('skymap',share,payload);
-ok(payload.ov?.members.length===2&&share.title.includes('全て（東京スカイツリー、富士山）')&&share.rows[0][1].startsWith('全て'),'共有・予定は全てと対象を保持し文言も全て');
-R.restore({kind:'aim',t:{id:'skytree',name:'東京スカイツリー'}});
+ok(payload.ov?.members.length===2&&share.title.includes('いずれか（東京スカイツリー、富士山）')&&share.rows[0][1].startsWith('いずれか'),'共有・予定は対象を保持し、文言は「いずれか」');
+// 共有リンクは表示中の値だけに入れ、本人の保存値は変えない。選び直した時に対象と重ね方を一緒に保存する
+extras=['own'];stored.set('sorami.sceneOverlap:u1',{all:false});R.restore({kind:'aim',t:{id:'skytree',name:'東京スカイツリー'},ov:payload.ov});
+ok(stored.get('sorami.sceneOverlap:u1').all===false&&extras.join()==='own'&&ctx.aim.sharedOverlap.all===true&&ctx.aim.sharedOverlap.ids.join()==='fuji','共有リンクは保存値を変えない');
+R.chooseMain(['skytree','fuji'],'skytree');
+ok(stored.get('sorami.sceneOverlap:u1').all===true&&extras.join()==='fuji'&&ctx.aim.sharedOverlap===null,'選び直すと対象と重ね方を一緒に保存する');
+// 履歴・予定（persist=true）は保存する
+R.restore({kind:'aim',t:{id:'skytree',name:'東京スカイツリー'}},true);
 ok(stored.get('sorami.sceneOverlap:u1').all===false,'拡張のない共有は個別として開く');
-extras=[];R.restore({kind:'aim',t:{id:'skytree',name:'東京スカイツリー'},ov:payload.ov});
-ok(stored.get('sorami.sceneOverlap:u1').all===true&&extras.join()==='fuji','全ての共有は表示集合と全てを復元');
-R.restore({kind:'aim',t:{id:'skytree',name:'東京スカイツリー'},ov:{...payload.ov,members:[payload.ov.members[0],{...payload.ov.members[1],id:'fav:x'}]}});
+extras=[];R.restore({kind:'aim',t:{id:'skytree',name:'東京スカイツリー'},ov:payload.ov},true);
+ok(stored.get('sorami.sceneOverlap:u1').all===true&&extras.join()==='fuji','いずれかの予定は表示集合と全てを復元');
+R.restore({kind:'aim',t:{id:'skytree',name:'東京スカイツリー'},ov:{...payload.ov,members:[payload.ov.members[0],{...payload.ov.members[1],id:'fav:x'}]}},true);
 ok(stored.get('sorami.sceneOverlap:u1').all===false,'受信側に無い対象を含む全ては基準対象へ戻す');
 
 console.log('== 生成物の接続 ==');
