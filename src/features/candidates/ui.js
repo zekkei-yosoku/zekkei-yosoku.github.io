@@ -295,6 +295,17 @@ evaluationBudgetStarted=true;}
 // and a fresh budget would forget what the others have used (2026-12-27).
 if(point.surveyedTargets){live.allow();try{return await model.evaluate(p,point,data,options);}finally{if(options.isCurrent())live.allow();}}
 return model.evaluate(p,point,data,options);}});
+// 前もって探した答え（prepared-answers.js）。条件が同じなら、探した結果としてそのまま一覧に出す。「候補を探し直す」はいつもここで探す。
+const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-answers/',rules:/* BUILD_SEARCH_RULES */''});
+// 10か所で止めた答えは記録の無い状態で探したもの。自分の記録の場所が混じる人には足りないので、今までどおり探す。
+const coversRecords=saved=>{const recorded=globalThis.MyPlacesUI?.savedPlaces?.()||[];return !(saved.canContinue&&saved.rows.some(row=>AstroNotesCandidatePicker.inRecords(row,recorded)));};
+async function recall(plan,isCurrent,signal){
+ try{
+  const saved=await preparedAnswers.find(key(plan),signal);if(!saved||!isCurrent()||!coversRecords(saved))return false;
+  return !!engine.prime(plan,saved);
+ }
+ catch(e){globalThis.AstroNotesErrors?.note('candidates.prepared',e);return false;}
+}
 const stop=()=>{if(autoSearchTimer!==null)clearTimeout(autoSearchTimer);autoSearchTimer=null;if(watch!==null)clearInterval(watch);watch=null;controller?.abort();controller=null;};
 // The refraction settings only: weather the view loads later for a chosen place (気象予報) must not discard the places
 // already found when going back to the list (2026-11-11, seen on the iPhone). The evaluator keys its own caches by the data.
@@ -704,7 +715,11 @@ function mount(){
    const tryAnother=main&&!rows.length&&!sourcePending&&!interrupted&&!result.paused&&!result.canContinue?
     (selected.minDistanceM||selected.maxDistanceM?' 日付を変えるか、「対象からの距離」を変えて探せます。':selected.seedBand?' 日付を変えるか、「地図の帯の中だけ」を外して探せます。':' 日付や検索範囲を変えると別の条件で探せます。'):'';
    const hunt=huntNote?.key===key(selected)?huntNote:null,note=hunt?(open.length?hunt.found:'')+hunt.missed:'';
-   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':note+summaryText+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!open.length&&!cancelled&&!next&&!note);
+   const [,preparedMonth,preparedDate]=(result.preparedOn||'').split('-').map(Number);
+   const prepared=preparedMonth?` ${preparedMonth}月${preparedDate}日に前もって探した結果です。`:'';
+   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':note+summaryText+prepared+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!open.length&&!cancelled&&!next&&!note);
+   // 候補がある時は案内の文を見せないので、いつ探した結果かは一覧の下の見出しに添える。
+   const sourcesTitle=main&&visibleCredits.querySelector('summary');if(sourcesTitle)sourcesTitle.textContent='判定の詳細'+(prepared?`（${prepared.trim().replace('です。','')}）`:'');
    const c=result.counts,unverifiedWhy=[c.nearBuilding?`立つ点のすぐ脇に建物${c.nearBuilding}`:'',c.heightUnknown?`建物の高さが分からない${c.heightUnknown}`:'',c.obstacle?`木・橋・高架${c.obstacle}`:''].filter(Boolean).join('・');
    resultNotes.textContent=`見通しを地形と建物で確かめられた地点だけを候補にしています。${c.checked}地点を確認：遮られる${c.blocked}、`
     +`見通しを確かめられない${c.unverified||0}${unverifiedWhy?`（うち${unverifiedWhy}）`:''}、重なりが見つからない${c.noOverlap||0}、構図に合わない${c.outsideFrame||0}、立つ高さが分からない${c.unknown}${c.facilityClosed?`、その時刻に入れない施設${c.facilityClosed}`:''}。`
@@ -746,12 +761,15 @@ function mount(){
   beginSearch(token,selected,node);searching=hunting=true;runningSearch=condition;renderAction();
   const label=n=>`${huntDayText(selected.at+n*DAY)}を探しています…（${n-first+1}/${HUNT_DAYS}日）`,progress=showCandidateProgress(status,label(first),!!main);
   // 読み切れずに先へ進んだ日は、全部示す。
-  let found=null;const unreadText=()=>[...unreadDays].map(n=>huntDayText(selected.at+n*DAY)).join('・');
+  let found=null,ready=false;const unreadText=()=>[...unreadDays].map(n=>huntDayText(selected.at+n*DAY)).join('・');
   try{
-   await loadModel();const ports=searchPorts(token,selected,node);
+   const ports=searchPorts(token,selected,node);
    for(let n=first;n<=last&&found===null;n++){
     const at=selected.at+n*DAY,plan={...selected,at,timeSpec:timeSpec(at)};progress(label(n));
-    const result=await engine.searchRecommended(plan,{...ports,more:unreadDay===n&&!!engine.cached(plan),targetPlaces:1,onProgress:c=>{if(ports.isCurrent())progress(label(n),c.checked);}});
+    const held=engine.cached(plan);
+    ready=held?!!held.preparedOn&&coversRecords(held):await recall(plan,()=>current(token,selected,node),ports.signal);if(!current(token,selected,node))return;
+    if(!ready)await loadModel();
+    const result=ready?engine.cached(plan):await engine.searchRecommended(plan,{...ports,more:unreadDay===n&&!!engine.cached(plan),targetPlaces:1,onProgress:c=>{if(ports.isCurrent())progress(label(n),c.checked);}});
     if(!current(token,selected,node))return;
     if(result.cancelled)throw Error('candidate-day-search-cancelled');
     if(ports.countPlaces(result.rows.filter(row=>!facilityClosedAt(row)))){found=at;unreadDays.delete(n);}
@@ -770,6 +788,8 @@ function mount(){
   // The found day is already in the cache and on the list; carry on with the rest of that day.
   const moved=uiKey(snapshot());
   huntNote={key:key(snapshot()),found:`${huntDayText(found)}に候補があります。`,missed:`${unreadDays.size?`途中の${unreadText()}は、探した時に情報を取得できず確かめきれていません。`:''}`};
+  // 前もって探した答えは1日分がそろっているので、続きを探さない。
+  if(ready)return;
   autoSearchTimer=setTimeout(()=>{autoSearchTimer=null;const latest=snapshot();
    if(!latest||uiKey(latest)!==moved||!contextActive())return;const next=document.getElementById('candidateSearchAction');
    if(next&&!next.disabled&&next.dataset.state!=='searching')next.click();},600);
@@ -787,7 +807,7 @@ function mount(){
    const completed=engine.cached(selected);if(completed)present(completed,selected,section,token,{cancelled:true}).catch(()=>{});
    return;
   }
-  const resuming=continuation;
+  const resuming=continuation,firstTime=!hasRun&&!resuming;
   if(hasRun&&!resuming&&!engine.restart(selected))return;
   // Once the inputs are accepted, keep progress and results next to the search action.
   if(main&&evidence.open)evidence.open=false;
@@ -807,6 +827,8 @@ function mount(){
    let offeredRows=publishedRows;const ports=searchPorts(token,selected,node),searchCurrent=ports.isCurrent;
    // Download the evaluator's data while the search derives its regions and
    // reads candidate places. Evaluation still awaits the complete model.
+   if(firstTime&&await recall(selected,()=>current(token,selected,node),ports.signal)){await present(engine.cached(selected),selected,node,token);return;}
+   if(!current(token,selected,node))return;
    loadModel().catch(()=>{});
    const result=await engine.searchRecommended(selected,{...ports,more:resuming,onPage:(page,places)=>{
     if(searchCurrent()&&Number.isFinite(places)&&places!==foundPlaces){foundPlaces=places;renderProgress();}

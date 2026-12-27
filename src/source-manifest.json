@@ -368,6 +368,7 @@
         "src/features/candidates/place-provider.js",
         "src/features/candidates/generic-evaluator.js",
         "src/features/candidates/generic-search.js",
+        "src/features/candidates/prepared-answers.js",
         "src/features/candidates/composition-ui.js",
         "src/features/candidates/place-labels.js",
         "src/features/candidates/recommend.js",
@@ -399,7 +400,89 @@
         "visibility/kabukicho-tower.json": "data/visibility/kabukicho-tower.json",
         "visibility/tower-terror.json": "data/visibility/tower-terror.json",
         "visibility/cinderella.json": "data/visibility/cinderella.json",
-        "visibility/tinkerbell.json": "data/visibility/tinkerbell.json"
+        "visibility/tinkerbell.json": "data/visibility/tinkerbell.json",
+        "candidate-answers/index.json": "data/candidate-answers/index.json"
+      },
+      "searchRules": {
+        "sources": [
+          "astronotes-core.js",
+          "astronotes-astro.js",
+          "astronotes-refraction.js",
+          "astronotes-atmosphere.js",
+          "astronotes-bodies.js",
+          "astronotes-city-models.js",
+          "astronotes-tower-models.js",
+          "src/features/terrain/entry.inc",
+          "src/features/align/entry.inc",
+          "src/features/candidates/building-model.js",
+          "src/features/candidates/height-grid.js",
+          "src/features/candidates/tree-heights.js",
+          "src/features/candidates/visibility-map.js",
+          "src/features/candidates/osm-places.js",
+          "src/features/candidates/terrain-model.js",
+          "src/features/candidates/live-terrain.js",
+          "src/features/candidates/scene-surface.js",
+          "src/features/candidates/scene-hulls.js",
+          "src/features/candidates/composition.js",
+          "src/features/candidates/model-evaluator.js",
+          "src/features/candidates/tower-quality.js",
+          "src/features/candidates/search.js",
+          "src/features/candidates/place-provider.js",
+          "src/features/candidates/generic-evaluator.js",
+          "src/features/candidates/generic-search.js",
+          "src/features/candidates/recommend.js",
+          "src/features/candidates/overlap-scope.js"
+        ],
+        "data": [
+          "candidate-viewpoints.json",
+          "candidate-surveyed-viewpoints.json",
+          "candidate-facility-hours.json",
+          "candidate-label-facilities.json",
+          "candidate-terrain.json",
+          "candidate-buildings.json",
+          "building-heights/index.json",
+          "osm-places/index.json",
+          "candidate-surfaces.json",
+          "candidate-sidewalks.json",
+          "visibility/skytree.json",
+          "visibility/tokyotower.json"
+        ],
+        "wiring": [
+          {
+            "path": "src/features/candidates/ui.js",
+            "sections": [
+              [
+                "const distanceChoices=",
+                "const dataTag="
+              ],
+              [
+                "const candidateFetch=",
+                "const viewTreeGround="
+              ],
+              [
+                "function loadModel(){",
+                "// 前もって探した答え（prepared-answers.js）"
+              ]
+            ]
+          },
+          {
+            "path": "src/features/candidates/candidate-picker.js",
+            "sections": [
+              [
+                "function kinds(",
+                "function accepts("
+              ],
+              [
+                "function mergeEntries(",
+                "const membersOf="
+              ],
+              [
+                "const RECORD_M=",
+                "const groups="
+              ]
+            ]
+          }
+        ]
       }
     },
     {
@@ -1201,6 +1284,13 @@
       },
       {
         "path": "src/features/candidates/generic-search.js",
+        "layer": "presentation",
+        "scope": "isolated-script",
+        "provides": [],
+        "requires": []
+      },
+      {
+        "path": "src/features/candidates/prepared-answers.js",
         "layer": "presentation",
         "scope": "isolated-script",
         "provides": [],
@@ -2069,6 +2159,7 @@
           "src/features/candidates/search.js",
           "src/features/candidates/place-provider.js",
           "src/features/candidates/generic-evaluator.js",
+          "src/features/candidates/prepared-answers.js",
           "src/features/candidates/place-labels.js",
           "src/features/candidates/recommend.js",
           "src/features/candidates/candidate-picker.js",

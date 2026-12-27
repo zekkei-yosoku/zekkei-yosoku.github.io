@@ -55,12 +55,30 @@ export function renderGeneratedAsset(asset,{directory=root,read=path=>readFileSy
  if(asset.dataFiles){
   // The bundle checks each data file it reads against the hash recorded here, and its own content version changes with the data.
   const files=Object.entries(asset.dataFiles).map(([name,path])=>[name,readFileSync(resolve(directory,path),'utf8')]),digest=v=>createHash('sha256').update(v).digest('hex');
+  if(asset.searchRules){
+   const slot="/* BUILD_SEARCH_RULES */''";if(result.html.split(slot).length!==2)throw Error('Search rules slot changed: '+asset.output);
+   result.html=result.html.replace(slot,()=>JSON.stringify(searchRules(directory)));
+  }
   if(result.html.split('/* BUILD_DATA_HASHES */{}').length!==2)throw Error('Data hash slot changed: '+asset.output);
   result.html=result.html.replace('/* BUILD_DATA_HASHES */{}',()=>JSON.stringify(Object.fromEntries(files.map(([name,text])=>[name,digest(text)]))))+'\n// data-release '+digest(files.map(([,text])=>text).join(''))+'\n';
   for(const [name,text] of files)if(asset.dataFiles[name]!=='data/'+name)data.push(['data/'+name,text]);
  }
  new vm.Script(result.html,{filename:asset.output});
  return {html:result.html,sources:result.sources,data};
+}
+// 検索の答えを決めるコードとデータの版。前もって探した答え（data/candidate-answers/）は、この版が同じ間だけ使う。
+// 画面だけの部品（searchRules に無いもの）を直しても変わらない。ui.js と candidate-picker.js は、検索の部品を組み立てる区間と場所の数え方だけを数える。
+export function searchRules(directory=root){
+ const manifest=JSON.parse(readFileSync(resolve(directory,'src/source-manifest.json'),'utf8')),asset=manifest.generatedAssets.find(a=>a.searchRules);
+ const hash=createHash('sha256'),{sources,data,wiring}=asset.searchRules;
+ for(const name of sources)hash.update(name+'\n').update(name.endsWith('.inc')?renderIndex({entry:name,directory}).html:readFileSync(resolve(directory,name)));
+ for(const name of data)hash.update(name+'\n').update(readFileSync(resolve(directory,asset.dataFiles[name])));
+ for(const {path,sections} of wiring)for(const [from,to] of sections){
+  const text=readFileSync(resolve(directory,path),'utf8');
+  const a=text.indexOf(from),b=text.indexOf(to,a);if(a<0||b<0||text.indexOf(from,a+1)>=0)throw Error('Search wiring section changed: '+from);
+  hash.update(text.slice(a,b));
+ }
+ return hash.digest('hex').slice(0,16);
 }
 // The target editor fills missing building names from this index, pinned to the current PLATEAU index.
 export function withBuildingNames(html,directory=root){

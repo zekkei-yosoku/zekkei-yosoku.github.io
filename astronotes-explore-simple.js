@@ -1139,11 +1139,11 @@ style.textContent+=`
 #skyMapView[data-explore-stage="search"] #candidateSearchAction{background:transparent;color:var(--accent);border:1px solid var(--line)}
 #skyMapView[data-explore-stage="search"] #candidateSearchAction:disabled{opacity:.5;cursor:not-allowed}
 #skyMapView[data-explore-stage="search"] .candidate-search-primary{display:grid;position:relative;gap:8px}
-#skyMapView[data-explore-stage="search"] #additionalCandidateSearch[data-results-ready]:not(:has(>details[open])){
- grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px}
+#skyMapView[data-explore-stage="search"] #additionalCandidateSearch[data-results-ready]:not(:has(>details[open])){grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px}
 #skyMapView[data-explore-stage="search"] #additionalCandidateSearch[data-results-ready]:not(:has(>details[open]))>details{grid-column:1}
-#skyMapView[data-explore-stage="search"] #additionalCandidateSearch[data-results-ready] #candidateSearchAction{
- justify-self:end;width:auto;min-height:44px;padding:6px 2px;border:0;font-size:.75rem}
+#skyMapView[data-explore-stage="search"] #additionalCandidateSearch[data-results-ready] #candidateSearchAction{justify-self:end;width:auto;min-height:44px;padding:6px 2px;border:0;font-size:.75rem}
+#skyMapView[data-explore-stage="search"] #additionalCandidateSearch[data-results-ready]:not(:has(>details[open]))>.candidate-search-primary:not([data-candidate-searching]){display:contents}
+#skyMapView[data-explore-stage="search"] #additionalCandidateSearch[data-results-ready] #candidateSearchFeedback{grid-column:1/-1}
 #skyMapView[data-explore-stage="search"] .candidate-search-primary[data-candidate-searching]{grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:4px 8px 4px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 #skyMapView[data-explore-stage="search"] .candidate-search-primary[data-candidate-searching] #candidateSearchAction{grid-column:2;grid-row:1;width:auto;min-height:44px;padding:4px 8px;border:0;background:transparent;white-space:nowrap}
 #skyMapView[data-explore-stage="search"] .candidate-search-primary[data-candidate-searching] #candidateSearchFeedback{grid-column:1;grid-row:1;min-width:0;padding:5px 0}

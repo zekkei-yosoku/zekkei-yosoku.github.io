@@ -75,7 +75,7 @@ test('the building-name index is versioned and tied to the same PLATEAU dataset'
 
 test('candidate sources share a byte stream for gzip and deflate, including buffers and offsets',async()=>{
  const bundle=baseline('astronotes-candidate-search.js');
- assert.equal([...bundle.matchAll(/\bdecompressCandidateBytes\(/g)].length,7);
+ assert.equal([...bundle.matchAll(/\bdecompressCandidateBytes\(/g)].length,8);
  assert.equal([...bundle.matchAll(/new DecompressionStream\(/g)].length,1);
  const entry=baseline('src/features/candidates/entry.inc').split('@@include:')[0];
  const decode=runInNewContext(entry+'\ndecompressCandidateBytes',{ReadableStream,DecompressionStream,Response,Uint8Array});

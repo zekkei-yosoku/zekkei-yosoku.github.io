@@ -4392,6 +4392,52 @@ api.outsideDistance=outsideDistance;api.requestKey=requestKey;api.regionsFor=reg
 if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFor,createGenericSearch,bandSeeds,distanceSeeds};
 })(globalThis);
 
+/* 前もって探した答え（data/candidate-answers/、tools/build-candidate-answers.cjs が作る）を、同じ条件の検索の結果として読み出す。
+ * 2026-12-28 ユーザー「太陽の条件も30秒以内にして」: 1日分の検索はiPhone 15で224秒かかり、計算の工夫では30秒に届かないため。
+ * 条件が1つでも違う、規則（検索に効くコードとデータ）の版が違う、読めない時は null を返し、今までどおり探す。画面・保存に触れない。 */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPreparedAnswers=api;})(globalThis,function(){
+'use strict';
+const Core=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),FORMAT=1;
+// requestKey（generic-search.js）の並び。0は利用者のIDなので空にし、11は日付なので索引の側で持つ。
+const OWNER=0,TIME=11;
+function conditions(requestKey){
+ const parts=JSON.parse(requestKey),time=parts[TIME];if(time?.kind!=='day'||!Number.isFinite(time.at))return null;
+ parts[OWNER]='';parts[TIME]={...time,at:0};
+ return {body:parts[1],targetId:parts[2]?.id,date:Core.Jst.date(time.at),key:JSON.stringify(parts)};
+}
+// visibility（見通しを確かめた光線の記録）は探した後に読む所が無く、容量の6割を占めるので配らない。
+function pack({key,result},preparedOn){
+ const {requestKey:_key,cached:_cached,...rest}=result,{key:own,date}=conditions(key);
+ return {format:FORMAT,preparedOn,key:own,date,result:{...rest,rows:result.rows.map(({requestKey:_k,visibility:_v,...row})=>row)}};
+}
+function unpack(file,requestKey){
+ const wanted=conditions(requestKey),start=Date.parse(wanted?.date+'T00:00:00+09:00');
+ if(file?.format!==FORMAT||!Array.isArray(file.result?.rows)||file.key!==wanted?.key||file.date!==wanted.date)return null;
+ if(!file.result.rows.every(row=>row.event?.at>=start&&row.event.at<start+86400000))return null;
+ return {...file.result,preparedOn:file.preparedOn,requestKey,rows:file.result.rows.map(row=>({...row,requestKey}))};
+}
+function create({load,rules,fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):null),base='data/candidate-answers/',timeoutMs=8000}={}){
+ async function read(requestKey,signal){
+  const wanted=conditions(requestKey);if(!wanted||!rules)return null;
+  const index=await load('candidate-answers/index.json');
+  if(index?.format!==FORMAT||index.rules!==rules)return null;
+  const set=index.sets?.[wanted.targetId+'-'+wanted.body],hash=set?.key===wanted.key?set.days[wanted.date]:null;if(!hash)return null;
+  const r=await fetchImpl(base+wanted.targetId+'-'+wanted.body+'/'+wanted.date+'.json.gz?v='+hash,{signal});if(!r.ok)throw Error('prepared-answer');
+  const bytes=await r.arrayBuffer();if(!(await Core.Digest.sha256Hex(bytes)).startsWith(hash))throw Error('prepared-answer-version');
+  return unpack(JSON.parse(await decompressCandidateBytes(bytes).text()),requestKey);
+ }
+ // 電波が悪い所で待たせ続けない。間に合わなければ今までどおり探す。
+ async function find(requestKey,signal){
+  const own=new AbortController(),stop=()=>own.abort();let timer;if(signal?.aborted)return null;signal?.addEventListener('abort',stop,{once:true});
+  try{return await Promise.race([read(requestKey,own.signal),new Promise(done=>{timer=setTimeout(()=>{own.abort();done(null);},timeoutMs);})]);}
+  catch(e){if(signal?.aborted)return null;throw e;}
+  finally{clearTimeout(timer);signal?.removeEventListener('abort',stop);}
+ }
+ return {find};
+}
+return {FORMAT,conditions,pack,unpack,create};
+});
+
 /* Trial-only composition draft. Canvas picks the visible surface of the existing approximate drawing model; not surveyed geometry. */
 (()=>{
 'use strict';const C=AstroNotesCandidateComposition,S=AstroNotesTrialSurface,states=new WeakMap();let ownerKey='',config={composition:null,timeWindow:{kind:'none'},compositionInvalid:false,invalidDraft:null},editing=null;
@@ -5568,7 +5614,7 @@ function distanceRange(target,composed=false){
  return {...(choice==='near'?{maxDistanceM:m}:{minDistanceM:m}),distanceChosen:choice!=='far'};
 }
 const dataTag=new URL(document.currentScript.src,location.href).searchParams.get('v')||'0';
-const dataHashes={"candidate-viewpoints.json":"f9496da00f09be194ea770c3c7e851afd84f388fe5fa388922635e53c86950c5","candidate-surveyed-viewpoints.json":"04cdbec2b777e9e2725cca737e194efb8cfcab94544cedaa62f16ed9873187ff","candidate-facility-hours.json":"acfbe6f0f37eb2897fefae237d85bc2f7168e6ff9e530ff15afea2635977895e","candidate-stations.json":"ee6c6248b7258bd02fc7df40f7cc4e6eec7e810ab0b1285285e6d9a5f1881c0e","candidate-terrain.json":"5c78165203510383eab45feb0e2195a06c6f4d8ec5f3e682db941ca705279779","candidate-buildings.json":"e4ec51ed732be60108959a7854cdd5ae8aab46a94aaa026f0d5094101e1f4c8a","building-heights/index.json":"77a390e9e8a76264d0aad3e53b60a8ed1f7efc4243abc39c1dd65e9d5994fb12","building-shapes/index.json":"0298fc54cd928ed403b637b456b0871fe984d3978a02961a40e89e07c7d6c10c","osm-places/index.json":"101f0c969fcfdf205b775f6dad761b00b99264fd4c6905a751da38de859a4bdc","candidate-surfaces.json":"de16ae6e56aa05a1d4a7d6d0fa8974a4373183f35e8282f412f7fbd7c637751f","candidate-sidewalks.json":"efc42ec01902232f52ec36e84808dc3400892d91c5ddf663d91ef34bb123e48a","candidate-label-addresses.json":"3919fc5e919863ba593174cdd805f860d41882938667055ab456b9abe33d869b","candidate-label-facilities.json":"ca92359defa9b765fe86db8bf5053cd5921182a39af1975b9324274615efdf53","candidate-towns/index.json":"5ef17e0a21bd0dbad7d4b7244b157cafa0205a07d0e088d1f1876c06435df1b1","visibility/tokyotower.json":"c84ac9ff18a62aa3441c6a7a099f94de7873e7a4c49e86c39cec7dd52d65fdc6","visibility/skytree.json":"014ae6629d51233b56fb73f8dcafdfd7df45a632070e08c030defeae75cb7630","visibility/tocho-building.json":"9d953e2b62591e2b67fafd7f841cfc8d4643ab945309bb2eb89f495e88c40458","visibility/shibuya-sky.json":"fb4c4990b1fcd55dac45d92a96cffc0062c0fb5dbaaedc14b31c466f2e3b6bc5","visibility/azabudai-hills.json":"ac28e1b2ec05a20d5e98159e19961428e2e137e70a33e1ad644c1f2c2a907a64","visibility/kabukicho-tower.json":"f237c33491c5643248c5a8e5acd40671b604b5cc559fe1f05440d4df7903c298","visibility/tower-terror.json":"8c7c0e667c8ee8699cfe44db094b40668a8596f36edd9e9558554451f07c037f","visibility/cinderella.json":"d8df5afa0b15b14d1ccfb448c4a035c3821f9f0b63f34895d6ac112dc9902201","visibility/tinkerbell.json":"4f8936733b89e0816c1146e71b1dd20f57f79e99020a1202f31fd52e005b50ac"};
+const dataHashes={"candidate-viewpoints.json":"f9496da00f09be194ea770c3c7e851afd84f388fe5fa388922635e53c86950c5","candidate-surveyed-viewpoints.json":"04cdbec2b777e9e2725cca737e194efb8cfcab94544cedaa62f16ed9873187ff","candidate-facility-hours.json":"acfbe6f0f37eb2897fefae237d85bc2f7168e6ff9e530ff15afea2635977895e","candidate-stations.json":"ee6c6248b7258bd02fc7df40f7cc4e6eec7e810ab0b1285285e6d9a5f1881c0e","candidate-terrain.json":"5c78165203510383eab45feb0e2195a06c6f4d8ec5f3e682db941ca705279779","candidate-buildings.json":"e4ec51ed732be60108959a7854cdd5ae8aab46a94aaa026f0d5094101e1f4c8a","building-heights/index.json":"77a390e9e8a76264d0aad3e53b60a8ed1f7efc4243abc39c1dd65e9d5994fb12","building-shapes/index.json":"0298fc54cd928ed403b637b456b0871fe984d3978a02961a40e89e07c7d6c10c","osm-places/index.json":"101f0c969fcfdf205b775f6dad761b00b99264fd4c6905a751da38de859a4bdc","candidate-surfaces.json":"de16ae6e56aa05a1d4a7d6d0fa8974a4373183f35e8282f412f7fbd7c637751f","candidate-sidewalks.json":"efc42ec01902232f52ec36e84808dc3400892d91c5ddf663d91ef34bb123e48a","candidate-label-addresses.json":"3919fc5e919863ba593174cdd805f860d41882938667055ab456b9abe33d869b","candidate-label-facilities.json":"ca92359defa9b765fe86db8bf5053cd5921182a39af1975b9324274615efdf53","candidate-towns/index.json":"5ef17e0a21bd0dbad7d4b7244b157cafa0205a07d0e088d1f1876c06435df1b1","visibility/tokyotower.json":"c84ac9ff18a62aa3441c6a7a099f94de7873e7a4c49e86c39cec7dd52d65fdc6","visibility/skytree.json":"014ae6629d51233b56fb73f8dcafdfd7df45a632070e08c030defeae75cb7630","visibility/tocho-building.json":"9d953e2b62591e2b67fafd7f841cfc8d4643ab945309bb2eb89f495e88c40458","visibility/shibuya-sky.json":"fb4c4990b1fcd55dac45d92a96cffc0062c0fb5dbaaedc14b31c466f2e3b6bc5","visibility/azabudai-hills.json":"ac28e1b2ec05a20d5e98159e19961428e2e137e70a33e1ad644c1f2c2a907a64","visibility/kabukicho-tower.json":"f237c33491c5643248c5a8e5acd40671b604b5cc559fe1f05440d4df7903c298","visibility/tower-terror.json":"8c7c0e667c8ee8699cfe44db094b40668a8596f36edd9e9558554451f07c037f","visibility/cinderella.json":"d8df5afa0b15b14d1ccfb448c4a035c3821f9f0b63f34895d6ac112dc9902201","visibility/tinkerbell.json":"4f8936733b89e0816c1146e71b1dd20f57f79e99020a1202f31fd52e005b50ac","candidate-answers/index.json":"5eb66171977c89e5fc337cf43326309fdaf4460341cf1ac7fa1ec99206a4a74c"};
 // The trial keeps no copy of this data: its page points at the production folder (build-preview.py).
 const dataBase=document.querySelector('meta[name="astronotes-data-base"]')?.content||'data/';
 async function readData(name,{signal,expectedHash=dataHashes[name],version=dataTag,priority}={}){
@@ -5841,6 +5887,17 @@ evaluationBudgetStarted=true;}
 // and a fresh budget would forget what the others have used (2026-12-27).
 if(point.surveyedTargets){live.allow();try{return await model.evaluate(p,point,data,options);}finally{if(options.isCurrent())live.allow();}}
 return model.evaluate(p,point,data,options);}});
+// 前もって探した答え（prepared-answers.js）。条件が同じなら、探した結果としてそのまま一覧に出す。「候補を探し直す」はいつもここで探す。
+const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-answers/',rules:"20bb3d02c654d989"});
+// 10か所で止めた答えは記録の無い状態で探したもの。自分の記録の場所が混じる人には足りないので、今までどおり探す。
+const coversRecords=saved=>{const recorded=globalThis.MyPlacesUI?.savedPlaces?.()||[];return !(saved.canContinue&&saved.rows.some(row=>AstroNotesCandidatePicker.inRecords(row,recorded)));};
+async function recall(plan,isCurrent,signal){
+ try{
+  const saved=await preparedAnswers.find(key(plan),signal);if(!saved||!isCurrent()||!coversRecords(saved))return false;
+  return !!engine.prime(plan,saved);
+ }
+ catch(e){globalThis.AstroNotesErrors?.note('candidates.prepared',e);return false;}
+}
 const stop=()=>{if(autoSearchTimer!==null)clearTimeout(autoSearchTimer);autoSearchTimer=null;if(watch!==null)clearInterval(watch);watch=null;controller?.abort();controller=null;};
 // The refraction settings only: weather the view loads later for a chosen place (気象予報) must not discard the places
 // already found when going back to the list (2026-11-11, seen on the iPhone). The evaluator keys its own caches by the data.
@@ -6250,7 +6307,11 @@ function mount(){
    const tryAnother=main&&!rows.length&&!sourcePending&&!interrupted&&!result.paused&&!result.canContinue?
     (selected.minDistanceM||selected.maxDistanceM?' 日付を変えるか、「対象からの距離」を変えて探せます。':selected.seedBand?' 日付を変えるか、「地図の帯の中だけ」を外して探せます。':' 日付や検索範囲を変えると別の条件で探せます。'):'';
    const hunt=huntNote?.key===key(selected)?huntNote:null,note=hunt?(open.length?hunt.found:'')+hunt.missed:'';
-   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':note+summaryText+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!open.length&&!cancelled&&!next&&!note);
+   const [,preparedMonth,preparedDate]=(result.preparedOn||'').split('-').map(Number);
+   const prepared=preparedMonth?` ${preparedMonth}月${preparedDate}日に前もって探した結果です。`:'';
+   setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':note+summaryText+prepared+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!open.length&&!cancelled&&!next&&!note);
+   // 候補がある時は案内の文を見せないので、いつ探した結果かは一覧の下の見出しに添える。
+   const sourcesTitle=main&&visibleCredits.querySelector('summary');if(sourcesTitle)sourcesTitle.textContent='判定の詳細'+(prepared?`（${prepared.trim().replace('です。','')}）`:'');
    const c=result.counts,unverifiedWhy=[c.nearBuilding?`立つ点のすぐ脇に建物${c.nearBuilding}`:'',c.heightUnknown?`建物の高さが分からない${c.heightUnknown}`:'',c.obstacle?`木・橋・高架${c.obstacle}`:''].filter(Boolean).join('・');
    resultNotes.textContent=`見通しを地形と建物で確かめられた地点だけを候補にしています。${c.checked}地点を確認：遮られる${c.blocked}、`
     +`見通しを確かめられない${c.unverified||0}${unverifiedWhy?`（うち${unverifiedWhy}）`:''}、重なりが見つからない${c.noOverlap||0}、構図に合わない${c.outsideFrame||0}、立つ高さが分からない${c.unknown}${c.facilityClosed?`、その時刻に入れない施設${c.facilityClosed}`:''}。`
@@ -6292,12 +6353,15 @@ function mount(){
   beginSearch(token,selected,node);searching=hunting=true;runningSearch=condition;renderAction();
   const label=n=>`${huntDayText(selected.at+n*DAY)}を探しています…（${n-first+1}/${HUNT_DAYS}日）`,progress=showCandidateProgress(status,label(first),!!main);
   // 読み切れずに先へ進んだ日は、全部示す。
-  let found=null;const unreadText=()=>[...unreadDays].map(n=>huntDayText(selected.at+n*DAY)).join('・');
+  let found=null,ready=false;const unreadText=()=>[...unreadDays].map(n=>huntDayText(selected.at+n*DAY)).join('・');
   try{
-   await loadModel();const ports=searchPorts(token,selected,node);
+   const ports=searchPorts(token,selected,node);
    for(let n=first;n<=last&&found===null;n++){
     const at=selected.at+n*DAY,plan={...selected,at,timeSpec:timeSpec(at)};progress(label(n));
-    const result=await engine.searchRecommended(plan,{...ports,more:unreadDay===n&&!!engine.cached(plan),targetPlaces:1,onProgress:c=>{if(ports.isCurrent())progress(label(n),c.checked);}});
+    const held=engine.cached(plan);
+    ready=held?!!held.preparedOn&&coversRecords(held):await recall(plan,()=>current(token,selected,node),ports.signal);if(!current(token,selected,node))return;
+    if(!ready)await loadModel();
+    const result=ready?engine.cached(plan):await engine.searchRecommended(plan,{...ports,more:unreadDay===n&&!!engine.cached(plan),targetPlaces:1,onProgress:c=>{if(ports.isCurrent())progress(label(n),c.checked);}});
     if(!current(token,selected,node))return;
     if(result.cancelled)throw Error('candidate-day-search-cancelled');
     if(ports.countPlaces(result.rows.filter(row=>!facilityClosedAt(row)))){found=at;unreadDays.delete(n);}
@@ -6316,6 +6380,8 @@ function mount(){
   // The found day is already in the cache and on the list; carry on with the rest of that day.
   const moved=uiKey(snapshot());
   huntNote={key:key(snapshot()),found:`${huntDayText(found)}に候補があります。`,missed:`${unreadDays.size?`途中の${unreadText()}は、探した時に情報を取得できず確かめきれていません。`:''}`};
+  // 前もって探した答えは1日分がそろっているので、続きを探さない。
+  if(ready)return;
   autoSearchTimer=setTimeout(()=>{autoSearchTimer=null;const latest=snapshot();
    if(!latest||uiKey(latest)!==moved||!contextActive())return;const next=document.getElementById('candidateSearchAction');
    if(next&&!next.disabled&&next.dataset.state!=='searching')next.click();},600);
@@ -6333,7 +6399,7 @@ function mount(){
    const completed=engine.cached(selected);if(completed)present(completed,selected,section,token,{cancelled:true}).catch(()=>{});
    return;
   }
-  const resuming=continuation;
+  const resuming=continuation,firstTime=!hasRun&&!resuming;
   if(hasRun&&!resuming&&!engine.restart(selected))return;
   // Once the inputs are accepted, keep progress and results next to the search action.
   if(main&&evidence.open)evidence.open=false;
@@ -6353,6 +6419,8 @@ function mount(){
    let offeredRows=publishedRows;const ports=searchPorts(token,selected,node),searchCurrent=ports.isCurrent;
    // Download the evaluator's data while the search derives its regions and
    // reads candidate places. Evaluation still awaits the complete model.
+   if(firstTime&&await recall(selected,()=>current(token,selected,node),ports.signal)){await present(engine.cached(selected),selected,node,token);return;}
+   if(!current(token,selected,node))return;
    loadModel().catch(()=>{});
    const result=await engine.searchRecommended(selected,{...ports,more:resuming,onPage:(page,places)=>{
     if(searchCurrent()&&Number.isFinite(places)&&places!==foundPlaces){foundPlaces=places;renderProgress();}
@@ -6654,4 +6722,4 @@ sync();
 })();
 
 
-// data-release 9b33a60ce0e81ff2a27d87ae1084a698e6939674b477a9ce5aff562e9dd351a0
+// data-release cb328e49f7e391e9986492bc83cf5501b2d1754d9c35ac54d3262214001856fe
