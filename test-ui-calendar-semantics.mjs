@@ -6,7 +6,7 @@ import {createRequire} from 'node:module';
 const S=createRequire(import.meta.url)('./astronotes-core.js');
 const html=sourceHtml();
 const source=sourceDeclaration("renderSkeleton");
-const render=new Function('S','sortFace','iconFor','esc',source+';return renderSkeleton;')(S,()=>'',()=>'',s=>s);
+const render=new Function('S','sortFace','iconFor','esc','railName',source+';return renderSkeleton;')(S,()=>'',()=>'',s=>s,s=>s);
 for(const [day,weekday,weekend] of [['2026-10-16','金',''],['2026-10-17','土','sat'],['2026-10-18','日','sun']])test('今日と曜日を両方保持する: '+day,()=>{
  const value=render(Date.parse(day+'T12:00:00+09:00'));
  assert.equal((value.match(/aria-current="date"/g)||[]).length,1);

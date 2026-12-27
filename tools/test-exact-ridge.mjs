@@ -27,7 +27,9 @@ test('prepared elevation retains exact arithmetic at every height and atmospheri
  }
 });
 const rawTerrain=readFileSync(new URL('../src/features/framing/scene/terrain.js',import.meta.url),'utf8');
-const lookRidge=text=>{const start=text.indexOf('async function aimLookRidge('),end=text.indexOf('  return task;\n}',start)+'  return task;\n}'.length;return text.slice(start,end);};
+// 関数の終わりは行頭の }。現行は途中取消を共有する aimTerrainTask を使うので、ある版では一緒に取り出す
+const cut=(text,head)=>{const start=text.indexOf(head);return start<0?'':text.slice(start,text.indexOf('\n}',start)+2)+'\n';};
+const lookRidge=text=>cut(text,'function aimTerrainTask(')+cut(text,'async function aimLookRidge(');
 const original=lookRidge(beforePromotion('src/features/framing/scene/terrain.js')),patched=lookRidge(rawTerrain);
 function ridge(code,{holes=false,fail=false}={}){
  const state={calls:0,destinations:0,preparedDirections:0,angles:0,preparedAngles:0,air:7/6,samples:null};

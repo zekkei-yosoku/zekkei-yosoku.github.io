@@ -1325,7 +1325,7 @@ ok(coreMod.PHENOMENA.capCloud.icon === coreMod.PHENOMENA.fuji.icon,
 ok(coreMod.PHENOMENA.capCloud.name !== coreMod.PHENOMENA.fuji.name,
   "名前は違う（絵文字が同じなので名前で見分ける）");
 ok(/S\.longNameOf\(id\)/.test(html), "詳細の見出しと見どころで長い名前を使う");
-ok(/class="nm">\$\{esc\(meta\.name\)\}/.test(html), "一覧の列は短い名前のまま");
+ok(/class="nm">\$\{railName\(meta\.name\)\}/.test(html), "一覧の列は短い名前のまま");
 ok(coreMod.PHENOMENA.capCloud.highlight === false, "見どころに出さない（当たる割合が低く、先頭に出すと誤誘導）");
 ok(coreMod.PHENOMENA.capCloud.record === "occurrence", "「見えた/見えなかった」で記録する");
 // 高い点でも実際に見えるのは十数回に1回（2026-09-17 日単位で測定）。ランク名も説明文も「かかる」と約束しない

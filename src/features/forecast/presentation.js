@@ -201,4 +201,4 @@ function pickHighlight(weeks, now) {
   }
   return best;
 }
-export {CONF_ICON,HIGHLIGHT_HEAD,cellBg,confidenceText,forecastTime,forecastTimeRange,pickHighlight,rampGradient,renderEnsemble};
+export {CONF_ICON,HIGHLIGHT_HEAD,LEAD_PENALTY,cellBg,confidenceText,forecastTime,forecastTimeRange,pickHighlight,rampGradient,renderEnsemble};

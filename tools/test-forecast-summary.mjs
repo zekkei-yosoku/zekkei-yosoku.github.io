@@ -11,7 +11,7 @@ test('the list owner keeps the existing comparison and navigation contracts',()=
  assert(trial.includes('Math.round(ev.score)'));
  assert(trial.includes('renderBestNote(best, now)'));
  assert(trial.includes('pick(id, now, +d)'));
- assert(trial.includes('forecastSummary.select(id, +dayMs)'));
+ assert.match(trial,/for \(const el of \$\("cards"\)[\s\S]{0,400}?forecastSummary\.capture\(\);\s*pick\(id, now, \+dayMs\);/,'表のマスは、位置を預けてから押した日の詳細を開く');
  assert(trial.includes('forecastSummary.capture()')&&trial.includes('forecastSummary.restore()'));
  assert.equal((trial.match(/function renderMatrix\(/g)||[]).length,1);
  assert.equal((trial.match(/function renderTwilight\(/g)||[]).length,1);
@@ -46,10 +46,10 @@ test('Fuji reference uses only its selected day and existing timing, never a sco
 });
 
 test('constructing the list owner does not read DOM, predictions, storage, or navigate',()=>{
- const view=readFileSync(new URL('../src/features/forecast/view.js',import.meta.url),'utf8'),from=view.indexOf('(function createForecastSummary('),end='return { capture, restore, select, waiting };\n})',to=view.indexOf(end,from);
+ const view=readFileSync(new URL('../src/features/forecast/view.js',import.meta.url),'utf8'),from=view.indexOf('(function createForecastSummary('),end='return { capture, restore, waiting };\n})',to=view.indexOf(end,from);
  assert(from>0&&to>from);
  const create=vm.runInNewContext(view.slice(from,to+end.length));
  const forbidden=()=>{throw Error('constructor performed a side effect');};
  const owner=create({document:new Proxy({},{get:forbidden}),host:forbidden,context:forbidden,presentation:new Proxy({},{get:forbidden}),openDetail:forbidden,announce:forbidden});
- assert.deepEqual(Object.keys(owner),['capture','restore','select','waiting']);
+ assert.deepEqual(Object.keys(owner),['capture','restore','waiting']);
 });

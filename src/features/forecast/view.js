@@ -5,7 +5,7 @@ import {bundle,extraSeq,forecastDays,predictionKeyFor,predictionLoadSeq,predicti
 import {wireOutcomes} from '../photos/controller.js';
 import {renderAlmanac} from '../home/controller.js';
 import {isMenuPage,navigationHistory,pick,picked,routeFromHash} from '../../app/navigation.js';
-import {renderBestNote,renderCapLine,renderDayDetail,renderDetailPane,renderLightTimes,renderMatrix,renderMoonTimes,renderSkeleton} from './detail.js';
+import {helpFocus,renderBestNote,renderCapLine,renderDayDetail,renderDetailPane,renderLightTimes,renderMatrix,renderMoonTimes,renderSkeleton} from './detail.js';
 import {renderRecords,savedRoundClient} from '../results/controller.js';
 import {selectedDay} from '../places/controller.js';
 import {renderAimAccess} from '../framing/reverse-and-entry.js';
@@ -625,10 +625,12 @@ function render() {
     forecastSummary.waiting();
     $("cards").innerHTML = renderSkeleton(now);
   } else {
+    const refocusHelp = helpFocus();
     renderBestNote(best, now);
     // キーボード操作の焦点だけ戻す。タップ選択中に新しいselectへfocusするとiOSのメニューが再度開く。
     const sortHadFocus = document.activeElement?.id === "sortSelect" && document.activeElement._sortKeyboard === true;
     $("cards").innerHTML = renderMatrix(order, now);
+    refocusHelp?.();
     // 並び替えは表の左上にある。表ごと作り直されるので、毎回つなぎ直す
     const sel = $("sortSelect");
     if (sel) {

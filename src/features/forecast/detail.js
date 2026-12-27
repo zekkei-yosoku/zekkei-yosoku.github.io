@@ -1,5 +1,5 @@
 import {$,RANK_COLOR,S,esc} from '../../ui/presentation-helpers.js';
-import {CONF_ICON,HIGHLIGHT_HEAD,cellBg,confidenceText,forecastTime,forecastTimeRange,rampGradient,renderEnsemble} from './presentation.js';
+import {CONF_ICON,HIGHLIGHT_HEAD,LEAD_PENALTY,cellBg,confidenceText,forecastTime,forecastTimeRange,rampGradient,renderEnsemble} from './presentation.js';
 import {SORTS,place} from '../../app/browser-state.js';
 import {bundle,weeks} from './load.js';
 import {fujiAlign,iconFor,lightTimingText,moonHorizon,moonObs,moonVisibility,observerHere,phaseNameFor,requestMoonDetails,sortMode,upcoming} from './view.js';
@@ -7,6 +7,26 @@ import {findSighting,roundOf,savedPredictionNote,savedRoundUnavailable} from '..
 import {selectedDay} from '../places/controller.js';
 import {toolAllowed} from '../account/session-and-access.js';
 import {planButtons} from '../plans/share-button.js';
+// 説明は押した時だけ出す。表は通信のたびに描き直すので、開いた説明を閉じない
+const helpOpen = (cls) => document.querySelector(`details.${cls}`)?.open ? " open" : "";
+function helpFocus() {
+  const cls = document.activeElement?.closest?.("details.best-why, details.mxkey")?.classList[0];
+  return cls ? () => document.querySelector(`details.${cls} > summary`)?.focus({ preventScroll: true }) : null;
+}
+// 長い名前は「ダイヤ…」と切らず、意味の切れ目で折り返す（ダイヤモンド富士と読み違えない）
+const railName = (name) => esc(name).replace("ダイヤモンドダスト", "ダイヤ<wbr>モンド<wbr>ダスト").replace("街の雲海", "街の<wbr>雲海");
+function bestWhy(head) {
+  return `<details class="best-why"${helpOpen("best-why")}><summary>★ ${head}</summary><p>`
+    + `この先14日の、まだ終わっていない回から点数がいちばん高いものを選びます。先の予測ほど外れやすいので、信頼度Bは${LEAD_PENALTY.B}点、Cは${LEAD_PENALTY.C}点を引いて比べます。いちばん高い回でも期待薄なら、候補は出しません。`
+    + `月と富士山は、晴れた日にいつも上位へ来るので選びません。</p></details>`;
+}
+function matrixKey() {
+  const caption = (key) => S.reliabilityGrade({ key }).caption;
+  return `<details class="mxkey"${helpOpen("mxkey")}><summary><span><span class="g-inline">A</span>/<span class="g-inline">B</span>/<span class="g-inline">C</span> は信頼度</span></summary><ul>`
+    + `<li><b>A</b> ${caption("high")}</li><li><b>B</b> ${caption("medium")}</li>`
+    + `<li><b>C</b> ${caption("low")}。点数が高くても、日が近づいてから見直してください</li>`
+    + `<li><b>青い枠</b> その現象の次の回</li><li><b>—</b> 予測なし・対象外（0点とは別）</li></ul></details>`;
+}
 function renderBestNote(best, now) {
   const el = $("bestNote");
   const ev = best ? best.u.evaluation : null;
@@ -16,14 +36,14 @@ function renderBestNote(best, now) {
     const message = !best ? "見どころを判断できる予測がありません"
       : "予測できた範囲では、目立った見どころはなさそうです";
     el.hidden = false;
-    el.innerHTML = `<div class="muted" style="font-size:0.72rem">★ ${message}</div>`;
+    el.innerHTML = `${bestWhy(message)}`;
     return;
   }
   const grade = S.reliabilityGrade(ev.confidence, ev.models);
   const err = ev.uncertainty && ev.uncertainty.expectedError !== null
     ? Math.round(ev.uncertainty.expectedError) : null;
   el.hidden = false;
-  el.innerHTML = `<div class="muted" style="font-size:0.72rem">★ ${HIGHLIGHT_HEAD[ev.rank.key]}</div>`
+  el.innerHTML = bestWhy(HIGHLIGHT_HEAD[ev.rank.key])
     + highlightRow(best.id, best.u.dayMs, ev, now)
     + `<div style="display:flex;align-items:baseline;gap:10px;margin-top:6px">`
       + `<span class="muted" style="font-variant-numeric:tabular-nums">${Math.round(ev.score)}`
@@ -88,7 +108,7 @@ function renderMatrix(order, now) {
     // 行に時間帯を添える。**名前で時間帯が分かるのは朝焼け・夕焼けだけ**だった
     // （2026-09-24 ユーザー指摘）。幅は実質48pxなので、3〜4文字に収める語を core が持つ。
     let grid = `<div class="mxrail"><span>${iconFor(id, now)}</span>`
-      + `<span class="nmw"><span class="nm">${esc(meta.name)}</span></span></div>`;
+      + `<span class="nmw"><span class="nm">${railName(meta.name)}</span></span></div>`;
     for (const dayMs of dayList) {
       const e = weeks[id].find((x) => x.dayMs === dayMs);
       if (!e) { grid += `<div class="cell void" title="予測がありません">—</div>`; continue; }
@@ -103,11 +123,11 @@ function renderMatrix(order, now) {
       // 「低いと分かっている」ことと「値が無い」ことは別。地の色は目安、数字が正本。
       const grade = S.reliabilityGrade(ev.confidence, ev.models);
       const past = ev.window[1] <= now ? " past" : "";
-      const next = u && e.dayMs === u.dayMs ? " next" : "";
+      const next = u && !past && e.dayMs === u.dayMs ? " next" : "";
       grid += `<button class="cell${past}${next}" data-cell="${id}|${dayMs}"
         style="background:${cellBg(ev.score, !!past)}"
         title="${esc(meta.name)} ${S.JstCal.relativeDay(dayMs, now)} ${Math.round(ev.score)}点 ${esc(S.phrasing(id, ev.rank).label)} ・ 信頼度${grade.key}（${esc(grade.caption)}）${past ? "（終了）" : ""}">
-        <span class="v">${Math.round(ev.score)}</span>
+        ${next ? '<span class="sr-only">次の回</span>' : ""}<span class="v">${Math.round(ev.score)}</span>
         <span class="g" title="${esc(grade.caption)}">${grade.key}</span></button>`;
     }
     rows += `<div class="mxrow">${grid}</div>`;
@@ -117,7 +137,7 @@ function renderMatrix(order, now) {
   const legend = `<div class="mxlegend">`
     + `<span class="ramp">点数<i style="background:${rampGradient()}"></i>`
       + `<b>期待薄</b><span>→</span><b>絶景</b></span>`
-    + `<span><span class="g-inline">A</span>/<span class="g-inline">B</span>/<span class="g-inline">C</span> は信頼度</span></div>`;
+    + matrixKey() + `</div>`;
 
   // 見られない現象は行を作らない。行があると「今日は0点」と読めてしまう。
   const out = dead.length
@@ -159,7 +179,7 @@ function renderSkeleton(now) {
   for (const [id, meta] of order) {
     // 記号は本物と同じ出し方にする（月は満ち欠けで変わる）。入れ替わりで印が動かない
     let grid = `<div class="mxrail"><span>${iconFor(id, now)}</span>`
-      + `<span class="nmw"><span class="nm">${esc(meta.name)}</span></span></div>`;
+      + `<span class="nmw"><span class="nm">${railName(meta.name)}</span></span></div>`;
     for (let i = 0; i < days.length; i++) grid += `<div class="cell skel"></div>`;
     rows += `<div class="mxrow">${grid}</div>`;
   }
@@ -815,4 +835,4 @@ function renderTable(id, entries) {
     <th>降水</th><th>湿度</th><th>気温</th><th>視程</th></tr>${rows}</table></div>
     ${hasSunward ? `<p class="tiny">陽＝太陽の方向の雲</p>` : ""}</div>`;
 }
-export {renderBestNote,renderCapLine,renderDayDetail,renderDetailPane,renderLightTimes,renderMatrix,renderMoonTimes,renderSkeleton};
+export {helpFocus,renderBestNote,renderCapLine,renderDayDetail,renderDetailPane,renderLightTimes,renderMatrix,renderMoonTimes,renderSkeleton};

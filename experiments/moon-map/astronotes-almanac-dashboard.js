@@ -44,11 +44,11 @@ function compass(body,info,stateAt){
  const pt=(alt,az)=>{const r=R*(90-Math.max(0,alt))/90,a=az*Math.PI/180;return[C+r*Math.sin(a),C-r*Math.cos(a)];};
  const defs=svg('defs',{},s),grad=svg('radialGradient',{id:'almDomeFill'},defs);svg('stop',{offset:'0%','stop-color':color,'stop-opacity':.1},grad);svg('stop',{offset:'100%','stop-color':color,'stop-opacity':0},grad);
  const glow=svg('filter',{id:'almDomeGlow',x:'-50%',y:'-50%',width:'200%',height:'200%'},defs);svg('feGaussianBlur',{stdDeviation:3.2},glow);
- svg('circle',{cx:C,cy:C,r:R,fill:'url(#almDomeFill)',stroke:'var(--alm-grid)','stroke-width':1.2},s);
- for(const alt of [30,60])svg('circle',{cx:C,cy:C,r:R*(90-alt)/90,fill:'none',stroke:'var(--alm-grid)','stroke-dasharray':'2 4'},s);
- for(let a=0;a<360;a+=15){const t=a*Math.PI/180,l=a%90?5:9;svg('line',{x1:C+R*Math.sin(t),y1:C-R*Math.cos(t),x2:C+(R+l)*Math.sin(t),y2:C-(R+l)*Math.cos(t),stroke:a%90?'var(--alm-grid)':'var(--secondary)'},s);}
+ svg('circle',{cx:C,cy:C,r:R,fill:'url(#almDomeFill)',stroke:'var(--alm-dome)','stroke-width':1.2},s);
+ for(const alt of [30,60])svg('circle',{cx:C,cy:C,r:R*(90-alt)/90,fill:'none',stroke:'var(--alm-dome)','stroke-dasharray':'2 4'},s);
+ for(let a=0;a<360;a+=15){const t=a*Math.PI/180,l=a%90?5:9;svg('line',{x1:C+R*Math.sin(t),y1:C-R*Math.cos(t),x2:C+(R+l)*Math.sin(t),y2:C-(R+l)*Math.cos(t),stroke:a%90?'var(--alm-dome)':'var(--secondary)'},s);}
  for(const[a,t]of [[0,'N'],[90,'E'],[180,'S'],[270,'W']]){const r=R+20,x=C+r*Math.sin(a*Math.PI/180),y=C-r*Math.cos(a*Math.PI/180)+4;text(s,x,y,t,{'text-anchor':'middle',fill:'var(--secondary)','font-size':14,'letter-spacing':'.1em'});}
- text(s,C+3,C-R*(60/90)+13,'30°',{fill:'var(--secondary)','font-size':11,opacity:.8});text(s,C+3,C-R*(30/90)+13,'60°',{fill:'var(--secondary)','font-size':11,opacity:.8});
+ text(s,C+3,C-R*(60/90)+13,'30°',{fill:'var(--secondary)','font-size':11});text(s,C+3,C-R*(30/90)+13,'60°',{fill:'var(--secondary)','font-size':11});
  // 選んだ時刻を含む1回の出から入りまでを1本で描く。沈んでいる時刻なら次に出る回。
  // 2026-11-25 ユーザー「日を跨ぐと切れる」：0〜24時の点を区間ごとに描いていたので、夜半に昇っている月は0時と24時で途切れていた
  const track=svg('g',{},s),line=(r)=>{if(r.length<2)return;const d=r.map((q,i)=>(i?'L':'M')+q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ');svg('path',{d,fill:'none',stroke:color,'stroke-width':5,opacity:.35,filter:'url(#almDomeGlow)'},track);
@@ -111,8 +111,10 @@ function render(root,day,p,events,astro,options={}){
  const textureStatus=el('div','alm-texture-status');textureStatus.setAttribute('role','status');root.append(textureStatus);
  const times=el('div','alm-event-pair');
  const riseName={sun:'日の出',moon:'月の出',venus:'金星の出'}[body],setName={sun:'日の入',moon:'月の入',venus:'金星の入'}[body];
+ // 出も入も選んだ日の0〜24時。月と金星は入が出より早い日があるので、どの日の時刻かを見出しに書く
+ const onDay=body==='sun'?'':` ${date(day).slice(5).replace('-','/')}`;
  for(const[kind,label]of [['rise',riseName],['set',setName]]){const item=el('div','alm-event'),hits=info.events.filter(e=>e.kind===kind);item.dataset.kind=kind;
- item.append(el('span','alm-event-label',`${kind==='rise'?'↑':'↓'} ${label}`),el('strong','alm-event-time',hits.length?hits.map(e=>eventTime(e.at)).join(' / '):'なし'),el('span','alm-event-direction',hits.length?hits.map(e=>`${dir16(e.azimuth)} ${num(e.azimuth)}°`).join(' / '):'この日はありません'));
+ item.append(el('span','alm-event-label',`${kind==='rise'?'↑':'↓'} ${label}${onDay}`),el('strong','alm-event-time',hits.length?hits.map(e=>eventTime(e.at)).join(' / '):'なし'),el('span','alm-event-direction',hits.length?hits.map(e=>`${dir16(e.azimuth)} ${num(e.azimuth)}°`).join(' / '):'この日はありません'));
  times.append(item);}root.append(times);
  // 2026-10-20 ユーザー「ホームからの予測・構図・地図・記録への連携、リンクを置くだけならいらない」→「消そう」：道具へのボタンは置かない（移動はメニュー）
  const chart=panel('空をたどる',`${name}の1日の高さと方向。0°が地平線、背景はその時刻の空の色です。`,'SKY PATH');
@@ -192,7 +194,7 @@ function render(root,day,p,events,astro,options={}){
  viz.append(s,domeBox);chart.append(viz);if(light)chart.append(light);
  root.append(chart);
  const week=panel('これから7日間',`${name}の時刻を比較（${T.zone()==='Asia/Tokyo'?'日本時間':T.zone()}）。`,'NEXT 7 DAYS'),table=el('table','alm-table'),thead=el('thead'),tr=el('tr');
- for(const label of ['日付',riseName,setName,body==='sun'?'昼の長さ':'輝面']){const th=el('th','',label);th.scope='col';tr.append(th);}thead.append(tr);table.append(thead);const tbody=el('tbody');
+ for(const label of ['日付',riseName,setName,body==='sun'?'昼の長さ':'正午の輝面']){const th=el('th','',label);th.scope='col';tr.append(th);}thead.append(tr);table.append(thead);const tbody=el('tbody');
  for(let n=0;n<7;n++){const dayAt=T.addDays(day,n);if(date(dayAt)>'2030-12-31')break;const row=el('tr'),th=el('th','',date(dayAt).slice(5).replace('-','/'));th.scope='row';row.append(th);let ev=null;try{ev=events(body,dayAt,p);
  }catch{/* no events and unavailable remain distinct */}for(const kind of ['rise','set']){const hits=ev?.filter(e=>e.kind===kind);row.append(el('td','',ev===null?'取得不能':hits.length?hits.map(e=>eventTime(e.at)).join(' / '):'なし'));}let extra='取得不能';
  try{extra=body!=='sun'?`${(stateOf(body,T.atHour(dayAt,12),d.observer,astro).illuminatedFraction*100).toFixed(1)}%`:ev?duration(daylight(dayAt,d.observer,ev,astro)):'取得不能';}catch(e){globalThis.AstroNotesErrors?.note('almanac.dayRow',e);}row.append(el('td','',extra));tbody.append(row);
