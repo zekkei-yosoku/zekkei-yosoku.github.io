@@ -6,15 +6,17 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPlaceCards=api;})(globalThis,function(){
 'use strict';
 const {Geo}=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),{angleDiff}=Geo;
-const FORMAT=1,D=Math.PI/180,R=6371008.8,DAY=86400000,MINUTE=60000;
+const FORMAT=2,D=Math.PI/180,R=6371008.8,DAY=86400000,MINUTE=60000;
 // 輪郭は度の1000倍の整数。BLOCKED はその方位で空が見えない、null は調べきれなかった方位。
 const BLOCKED=99000,MARGIN_DEG=.05,FLOOR=-590;
+// 似た形は 0.015° まで使い回すので、輪郭からこれより近い点は、外へ出ているとも隠れているとも確かには言わない。
+const SHAPE_DEG=.025;
 // 円の中の見る点（generic-evaluator.js visibility と同じ9点）。
 const SAMPLES=[[0,.9],[0,0],[0,-.9],[.9,0],[-.9,0],[.6364,.6364],[-.6364,.6364],[.6364,-.6364],[-.6364,-.6364]];
 const angleOf=tangent=>Math.atan(tangent*D)/D;
-// 対象の形は、先端から下への長さ(m)と左右の幅(m)の表。どの場所でも距離で割れば見かけの形になる。
+// 対象の形は、基準点から下への長さ(m、上にはみ出す分は負)と左右の幅(m)の表。距離で割ると見かけの形（投影の度）になる。向きで変わるので、場所ごとに合う形の番号を持つ。
 function shape(profile,distanceM){
- const deg=m=>Math.atan2(m,distanceM)/D;
+ const deg=m=>m/distanceM/D;
  return profile.map(([from,to,left,right])=>({bottom:-deg(to),top:-deg(from),left:deg(left),right:deg(right)}));
 }
 function nearest(rows,x,y){
@@ -51,26 +53,38 @@ function sample(card,bodies,body,at){
  const state=(bodies.direction||bodies.state)(body,at,card.eye),xy=card.project(state.azimuth,state.apparentAltitude);
  if(!xy)return null;
  const {distance,point}=nearest(card.rows,...xy),angle=angleOf(distance),radius=state.angularRadius,gap=Math.max(0,angle-radius);
- const below=angle>radius&&xy[1]<point[1]&&Math.abs(xy[1]-point[1])>Math.abs(xy[0]-point[0]);
+ const low=xy[1]<point[1],lean=Math.abs(xy[1]-point[1])-Math.abs(xy[0]-point[0]),below=low&&angle>radius&&lean>0;
+ // 形の誤差を入れても対象の下を通るだけ。
+ // 形が少し動くと一番近くなりうる部分が、どれも真上にある時だけ。
+ const under=low&&angle>radius+SHAPE_DEG&&(gap>2*radius+SHAPE_DEG||card.rows.every(r=>{
+  const dx=Math.max(r.left-xy[0],0,xy[0]-r.right),dy=Math.max(r.bottom-xy[1],xy[1]-r.top,0);
+  return Math.hypot(dx,dy)>distance+2*SHAPE_DEG||xy[1]<r.bottom&&dy-dx>2*SHAPE_DEG;}));
  const above=(state.upperAltitude??state.apparentAltitude+radius)>=card.horizon;
  // 許容は composition.js nearPolicy と同じ、見かけの半径の2倍。
- return {at,state,xy,angle,gap,tolerance:2*radius,eligible:above&&!below&&gap<=2*radius+1e-10,cost:gap+(below?10:0)+(above?0:20)};
+ return {at,state,xy,angle,gap,tolerance:2*radius,eligible:above&&!below&&gap<=2*radius+1e-10,
+  // 形の誤差で、許容の内側に入る（下を通るだけではなくなる）かもしれない時刻。
+  maybe:above&&!under&&gap<=2*radius+SHAPE_DEG,far:!above||gap>(below?1:2),cost:gap+(under?10:below?1:0)+(above?0:20)};
 }
-// 0 見えない、1 輪郭すれすれか不明、2 確か。どれか1点でも確かに空へ出ていれば、天体は見える。
+const atEdge=(card,x,y)=>[[SHAPE_DEG,0],[-SHAPE_DEG,0],[0,SHAPE_DEG],[0,-SHAPE_DEG]].some(([dx,dy])=>nearest(card.rows,x+dx,y+dy).distance>=1e-9);
+// 0 見えない、1 輪郭すれすれか不明、2 確か。確かと言うのは、違う方位の2点以上が空へ出ている時だけ。
+// 遠くの建物の角は幅1m（11km先で0.005°）でも測る刻みをすり抜けるので、1点だけを頼りにすると外れる（稲毛海浜公園・柴又公園、2026-12-29）。
 function sees(card,{state},align){
  const {sky,step}=card.place,half=(sky.length-1)/2,radius=state.angularRadius,unproject=align.viewUnprojector(state.azimuth,state.apparentAltitude);
  const up=(state.upperAltitude??state.apparentAltitude+radius)-state.apparentAltitude,down=state.apparentAltitude-(state.lowerAltitude??state.apparentAltitude-radius),tan=v=>Math.tan(v*D)/D;
- let best=0;
+ let best=0,open=null;
  for(const [x,y] of SAMPLES){
   const [azimuth,altitude]=unproject(x*tan(radius),y*tan(y>=0?up:down)),seen=card.project(azimuth,altitude);
-  if(!seen||nearest(card.rows,...seen).distance<1e-9)continue;
+  if(!seen)continue;
+  const off=nearest(card.rows,...seen).distance;
+  // 形の中。縁のすぐ内側なら、本当は外かもしれないので、空が見える高さなら不明に数える。
+  if(off<1e-9&&!atEdge(card,...seen))continue;
   const at=angleDiff(azimuth,card.place.azimuth)/step+half,i=Math.floor(at);
   // 測った範囲の外と、測った下限より下は、見えないとも見えるとも言わない。
   if(i<0||i>=sky.length-1){best=Math.max(best,1);continue;}
   const pair=[sky[i],sky[i+1]],around=[...pair,sky[i-1]??BLOCKED,sky[i+2]??BLOCKED];
   if(pair.includes(null)){best=Math.max(best,1);continue;}
   // 建物の間の細い隙間は刻みの間で読み違えるので、両隣の方位も含めた一番高い輪郭より上だけを確かとする。
-  if(!around.includes(null)&&altitude>Math.max(...around)/1000+MARGIN_DEG)return 2;
+  if(off>SHAPE_DEG&&!around.includes(null)&&altitude>Math.max(...around)/1000+MARGIN_DEG){if(open!==null&&open!==x)return 2;open=x;best=1;continue;}
   if(altitude>Math.min(...pair)/1000-MARGIN_DEG||Math.min(...pair)<=FLOOR)best=1;
  }
  return best;
@@ -83,14 +97,16 @@ function passes(card,{bodies,align,body,start,points}){
  for(const rough of crossings(points,card.place.azimuth,card.place.angle)){
   let best=null;const take=q=>{if(q&&(!best||q.cost<best.cost-1e-12||Math.abs(q.cost-best.cost)<=1e-12&&q.angle<best.angle))best=q;};
   for(let i=-10;i<=10;i++)take(look(rough+i*2*MINUTE));
-  if(!best||best.cost>2)continue;
+  if(!best||best.far)continue;
   for(const width of REFINE){const at=best.at;take(look(at-width));take(look(at+width));}
-  if(!best.eligible)continue;
+  // 調べた時刻のうち、形の誤差しだいで重なり、空も見えるかもしれないもの。
+  const doubt=()=>{for(const q of cache.values())if(q?.maybe&&!q.eligible&&Math.abs(q.at-rough)<=TRACK_SLACK&&sees(card,q,align)){out.push({at:q.at,sample:q,times:[q],interval:[q.at,q.at],certain:false});return true;}return false;};
+  if(!best.eligible){doubt();continue;}
   // 重なっている間のどこかで見えればよい。最も重なる時刻から外へ順に見る。
   const alive=[true,true],times=[best];
   for(let i=1;i<=SPAN_COUNT&&(alive[0]||alive[1]);i++)for(const [k,sign] of [[0,-1],[1,1]]){if(!alive[k])continue;const at=best.at+sign*i*SPAN_STEP,q=at<start||at>end?null:look(at);if(q?.eligible)times.push(q);else alive[k]=false;}
   let chosen=null,grade=0;for(const q of times){const g=sees(card,q,align);if(g>grade){grade=g;chosen=q;if(g===2)break;}}
-  if(!grade){out.hidden++;continue;}
+  if(!grade){if(!doubt())out.hidden++;continue;}
   if(out.some(p=>Math.abs(p.at-chosen.at)<5*MINUTE))continue;
   const all=times.map(q=>q.at);out.push({at:chosen.at,sample:chosen,times,interval:[Math.min(...all),Math.max(...all)],certain:grade===2});
  }
@@ -108,9 +124,9 @@ function rowOf(card,pass,{bodies,body,start,photographability}){
 }
 // file: 配ったカード。戻り値は検索の結果と同じ形、または確かに答えられない日は null。
 function create(file,{bodies,align,photographability}){
- if(file?.format!==FORMAT||!Array.isArray(file.places)||!Array.isArray(file.profile))return null;
+ if(file?.format!==FORMAT||!Array.isArray(file.places)||!Array.isArray(file.profiles))return null;
  const cards=file.places.map(place=>{const {surface,evidence,...observer}=place.row.assumedObserver,sourceEvidence=file.evidence[evidence];
-  return open({...place,row:{...place.row,sourceEvidence,assumedObserver:{...observer,surfaceGeometry:file.surfaces[surface],sourceEvidence}}},file.profile,align);});
+  return open({...place,row:{...place.row,sourceEvidence,assumedObserver:{...observer,surfaceGeometry:file.surfaces[surface],sourceEvidence}}},file.profiles[place.shape],align);});
  function answer({body,start,accept=()=>true}){
   const points=track(bodies,body,file.target,start),rows=[],refused={};let unsure=0,blocked=0,shownPlaces=0;
   for(const card of cards){
@@ -138,5 +154,5 @@ function create(file,{bodies,align,photographability}){
  }
  return {answer,cards};
 }
-return {FORMAT,BLOCKED,create,open,passes,sees,track,rowOf};
+return {FORMAT,BLOCKED,create,open,distanceTo:(card,[x,y])=>nearest(card.rows,x,y).distance,passes,sees,track,rowOf};
 });

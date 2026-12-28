@@ -4400,15 +4400,17 @@ if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFo
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPlaceCards=api;})(globalThis,function(){
 'use strict';
 const {Geo}=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),{angleDiff}=Geo;
-const FORMAT=1,D=Math.PI/180,R=6371008.8,DAY=86400000,MINUTE=60000;
+const FORMAT=2,D=Math.PI/180,R=6371008.8,DAY=86400000,MINUTE=60000;
 // 輪郭は度の1000倍の整数。BLOCKED はその方位で空が見えない、null は調べきれなかった方位。
 const BLOCKED=99000,MARGIN_DEG=.05,FLOOR=-590;
+// 似た形は 0.015° まで使い回すので、輪郭からこれより近い点は、外へ出ているとも隠れているとも確かには言わない。
+const SHAPE_DEG=.025;
 // 円の中の見る点（generic-evaluator.js visibility と同じ9点）。
 const SAMPLES=[[0,.9],[0,0],[0,-.9],[.9,0],[-.9,0],[.6364,.6364],[-.6364,.6364],[.6364,-.6364],[-.6364,-.6364]];
 const angleOf=tangent=>Math.atan(tangent*D)/D;
-// 対象の形は、先端から下への長さ(m)と左右の幅(m)の表。どの場所でも距離で割れば見かけの形になる。
+// 対象の形は、基準点から下への長さ(m、上にはみ出す分は負)と左右の幅(m)の表。距離で割ると見かけの形（投影の度）になる。向きで変わるので、場所ごとに合う形の番号を持つ。
 function shape(profile,distanceM){
- const deg=m=>Math.atan2(m,distanceM)/D;
+ const deg=m=>m/distanceM/D;
  return profile.map(([from,to,left,right])=>({bottom:-deg(to),top:-deg(from),left:deg(left),right:deg(right)}));
 }
 function nearest(rows,x,y){
@@ -4445,26 +4447,38 @@ function sample(card,bodies,body,at){
  const state=(bodies.direction||bodies.state)(body,at,card.eye),xy=card.project(state.azimuth,state.apparentAltitude);
  if(!xy)return null;
  const {distance,point}=nearest(card.rows,...xy),angle=angleOf(distance),radius=state.angularRadius,gap=Math.max(0,angle-radius);
- const below=angle>radius&&xy[1]<point[1]&&Math.abs(xy[1]-point[1])>Math.abs(xy[0]-point[0]);
+ const low=xy[1]<point[1],lean=Math.abs(xy[1]-point[1])-Math.abs(xy[0]-point[0]),below=low&&angle>radius&&lean>0;
+ // 形の誤差を入れても対象の下を通るだけ。
+ // 形が少し動くと一番近くなりうる部分が、どれも真上にある時だけ。
+ const under=low&&angle>radius+SHAPE_DEG&&(gap>2*radius+SHAPE_DEG||card.rows.every(r=>{
+  const dx=Math.max(r.left-xy[0],0,xy[0]-r.right),dy=Math.max(r.bottom-xy[1],xy[1]-r.top,0);
+  return Math.hypot(dx,dy)>distance+2*SHAPE_DEG||xy[1]<r.bottom&&dy-dx>2*SHAPE_DEG;}));
  const above=(state.upperAltitude??state.apparentAltitude+radius)>=card.horizon;
  // 許容は composition.js nearPolicy と同じ、見かけの半径の2倍。
- return {at,state,xy,angle,gap,tolerance:2*radius,eligible:above&&!below&&gap<=2*radius+1e-10,cost:gap+(below?10:0)+(above?0:20)};
+ return {at,state,xy,angle,gap,tolerance:2*radius,eligible:above&&!below&&gap<=2*radius+1e-10,
+  // 形の誤差で、許容の内側に入る（下を通るだけではなくなる）かもしれない時刻。
+  maybe:above&&!under&&gap<=2*radius+SHAPE_DEG,far:!above||gap>(below?1:2),cost:gap+(under?10:below?1:0)+(above?0:20)};
 }
-// 0 見えない、1 輪郭すれすれか不明、2 確か。どれか1点でも確かに空へ出ていれば、天体は見える。
+const atEdge=(card,x,y)=>[[SHAPE_DEG,0],[-SHAPE_DEG,0],[0,SHAPE_DEG],[0,-SHAPE_DEG]].some(([dx,dy])=>nearest(card.rows,x+dx,y+dy).distance>=1e-9);
+// 0 見えない、1 輪郭すれすれか不明、2 確か。確かと言うのは、違う方位の2点以上が空へ出ている時だけ。
+// 遠くの建物の角は幅1m（11km先で0.005°）でも測る刻みをすり抜けるので、1点だけを頼りにすると外れる（稲毛海浜公園・柴又公園、2026-12-29）。
 function sees(card,{state},align){
  const {sky,step}=card.place,half=(sky.length-1)/2,radius=state.angularRadius,unproject=align.viewUnprojector(state.azimuth,state.apparentAltitude);
  const up=(state.upperAltitude??state.apparentAltitude+radius)-state.apparentAltitude,down=state.apparentAltitude-(state.lowerAltitude??state.apparentAltitude-radius),tan=v=>Math.tan(v*D)/D;
- let best=0;
+ let best=0,open=null;
  for(const [x,y] of SAMPLES){
   const [azimuth,altitude]=unproject(x*tan(radius),y*tan(y>=0?up:down)),seen=card.project(azimuth,altitude);
-  if(!seen||nearest(card.rows,...seen).distance<1e-9)continue;
+  if(!seen)continue;
+  const off=nearest(card.rows,...seen).distance;
+  // 形の中。縁のすぐ内側なら、本当は外かもしれないので、空が見える高さなら不明に数える。
+  if(off<1e-9&&!atEdge(card,...seen))continue;
   const at=angleDiff(azimuth,card.place.azimuth)/step+half,i=Math.floor(at);
   // 測った範囲の外と、測った下限より下は、見えないとも見えるとも言わない。
   if(i<0||i>=sky.length-1){best=Math.max(best,1);continue;}
   const pair=[sky[i],sky[i+1]],around=[...pair,sky[i-1]??BLOCKED,sky[i+2]??BLOCKED];
   if(pair.includes(null)){best=Math.max(best,1);continue;}
   // 建物の間の細い隙間は刻みの間で読み違えるので、両隣の方位も含めた一番高い輪郭より上だけを確かとする。
-  if(!around.includes(null)&&altitude>Math.max(...around)/1000+MARGIN_DEG)return 2;
+  if(off>SHAPE_DEG&&!around.includes(null)&&altitude>Math.max(...around)/1000+MARGIN_DEG){if(open!==null&&open!==x)return 2;open=x;best=1;continue;}
   if(altitude>Math.min(...pair)/1000-MARGIN_DEG||Math.min(...pair)<=FLOOR)best=1;
  }
  return best;
@@ -4477,14 +4491,16 @@ function passes(card,{bodies,align,body,start,points}){
  for(const rough of crossings(points,card.place.azimuth,card.place.angle)){
   let best=null;const take=q=>{if(q&&(!best||q.cost<best.cost-1e-12||Math.abs(q.cost-best.cost)<=1e-12&&q.angle<best.angle))best=q;};
   for(let i=-10;i<=10;i++)take(look(rough+i*2*MINUTE));
-  if(!best||best.cost>2)continue;
+  if(!best||best.far)continue;
   for(const width of REFINE){const at=best.at;take(look(at-width));take(look(at+width));}
-  if(!best.eligible)continue;
+  // 調べた時刻のうち、形の誤差しだいで重なり、空も見えるかもしれないもの。
+  const doubt=()=>{for(const q of cache.values())if(q?.maybe&&!q.eligible&&Math.abs(q.at-rough)<=TRACK_SLACK&&sees(card,q,align)){out.push({at:q.at,sample:q,times:[q],interval:[q.at,q.at],certain:false});return true;}return false;};
+  if(!best.eligible){doubt();continue;}
   // 重なっている間のどこかで見えればよい。最も重なる時刻から外へ順に見る。
   const alive=[true,true],times=[best];
   for(let i=1;i<=SPAN_COUNT&&(alive[0]||alive[1]);i++)for(const [k,sign] of [[0,-1],[1,1]]){if(!alive[k])continue;const at=best.at+sign*i*SPAN_STEP,q=at<start||at>end?null:look(at);if(q?.eligible)times.push(q);else alive[k]=false;}
   let chosen=null,grade=0;for(const q of times){const g=sees(card,q,align);if(g>grade){grade=g;chosen=q;if(g===2)break;}}
-  if(!grade){out.hidden++;continue;}
+  if(!grade){if(!doubt())out.hidden++;continue;}
   if(out.some(p=>Math.abs(p.at-chosen.at)<5*MINUTE))continue;
   const all=times.map(q=>q.at);out.push({at:chosen.at,sample:chosen,times,interval:[Math.min(...all),Math.max(...all)],certain:grade===2});
  }
@@ -4502,9 +4518,9 @@ function rowOf(card,pass,{bodies,body,start,photographability}){
 }
 // file: 配ったカード。戻り値は検索の結果と同じ形、または確かに答えられない日は null。
 function create(file,{bodies,align,photographability}){
- if(file?.format!==FORMAT||!Array.isArray(file.places)||!Array.isArray(file.profile))return null;
+ if(file?.format!==FORMAT||!Array.isArray(file.places)||!Array.isArray(file.profiles))return null;
  const cards=file.places.map(place=>{const {surface,evidence,...observer}=place.row.assumedObserver,sourceEvidence=file.evidence[evidence];
-  return open({...place,row:{...place.row,sourceEvidence,assumedObserver:{...observer,surfaceGeometry:file.surfaces[surface],sourceEvidence}}},file.profile,align);});
+  return open({...place,row:{...place.row,sourceEvidence,assumedObserver:{...observer,surfaceGeometry:file.surfaces[surface],sourceEvidence}}},file.profiles[place.shape],align);});
  function answer({body,start,accept=()=>true}){
   const points=track(bodies,body,file.target,start),rows=[],refused={};let unsure=0,blocked=0,shownPlaces=0;
   for(const card of cards){
@@ -4532,7 +4548,7 @@ function create(file,{bodies,align,photographability}){
  }
  return {answer,cards};
 }
-return {FORMAT,BLOCKED,create,open,passes,sees,track,rowOf};
+return {FORMAT,BLOCKED,create,open,distanceTo:(card,[x,y])=>nearest(card.rows,x,y).distance,passes,sees,track,rowOf};
 });
 
 /* 標準の条件の検索に、前もって作った場所カード（place-cards.js、data/candidate-places/）で答える。日付の期限は無い。
@@ -4541,7 +4557,7 @@ return {FORMAT,BLOCKED,create,open,passes,sees,track,rowOf};
  * 読み込みと照合だけ。画面・保存に触れない。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPreparedAnswers=api;})(globalThis,function(){
 'use strict';
-const Core=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),FORMAT=1;
+const Core=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),FORMAT=2;
 // requestKey（generic-search.js）の並び。0は利用者のIDなので空にし、11は日付なので別に取り出す。
 const OWNER=0,TIME=11;
 function conditions(requestKey){
@@ -5757,7 +5773,7 @@ function distanceRange(target,composed=false){
  return {...(choice==='near'?{maxDistanceM:m}:{minDistanceM:m}),distanceChosen:choice!=='far'};
 }
 const dataTag=new URL(document.currentScript.src,location.href).searchParams.get('v')||'0';
-const dataHashes={"candidate-viewpoints.json":"f9496da00f09be194ea770c3c7e851afd84f388fe5fa388922635e53c86950c5","candidate-surveyed-viewpoints.json":"04cdbec2b777e9e2725cca737e194efb8cfcab94544cedaa62f16ed9873187ff","candidate-facility-hours.json":"acfbe6f0f37eb2897fefae237d85bc2f7168e6ff9e530ff15afea2635977895e","candidate-stations.json":"ee6c6248b7258bd02fc7df40f7cc4e6eec7e810ab0b1285285e6d9a5f1881c0e","candidate-terrain.json":"5c78165203510383eab45feb0e2195a06c6f4d8ec5f3e682db941ca705279779","candidate-buildings.json":"e4ec51ed732be60108959a7854cdd5ae8aab46a94aaa026f0d5094101e1f4c8a","building-heights/index.json":"77a390e9e8a76264d0aad3e53b60a8ed1f7efc4243abc39c1dd65e9d5994fb12","building-shapes/index.json":"0298fc54cd928ed403b637b456b0871fe984d3978a02961a40e89e07c7d6c10c","osm-places/index.json":"101f0c969fcfdf205b775f6dad761b00b99264fd4c6905a751da38de859a4bdc","candidate-surfaces.json":"de16ae6e56aa05a1d4a7d6d0fa8974a4373183f35e8282f412f7fbd7c637751f","candidate-sidewalks.json":"efc42ec01902232f52ec36e84808dc3400892d91c5ddf663d91ef34bb123e48a","candidate-label-addresses.json":"3919fc5e919863ba593174cdd805f860d41882938667055ab456b9abe33d869b","candidate-label-facilities.json":"ca92359defa9b765fe86db8bf5053cd5921182a39af1975b9324274615efdf53","candidate-towns/index.json":"5ef17e0a21bd0dbad7d4b7244b157cafa0205a07d0e088d1f1876c06435df1b1","visibility/tokyotower.json":"c84ac9ff18a62aa3441c6a7a099f94de7873e7a4c49e86c39cec7dd52d65fdc6","visibility/skytree.json":"014ae6629d51233b56fb73f8dcafdfd7df45a632070e08c030defeae75cb7630","visibility/tocho-building.json":"9d953e2b62591e2b67fafd7f841cfc8d4643ab945309bb2eb89f495e88c40458","visibility/shibuya-sky.json":"fb4c4990b1fcd55dac45d92a96cffc0062c0fb5dbaaedc14b31c466f2e3b6bc5","visibility/azabudai-hills.json":"ac28e1b2ec05a20d5e98159e19961428e2e137e70a33e1ad644c1f2c2a907a64","visibility/kabukicho-tower.json":"f237c33491c5643248c5a8e5acd40671b604b5cc559fe1f05440d4df7903c298","visibility/tower-terror.json":"8c7c0e667c8ee8699cfe44db094b40668a8596f36edd9e9558554451f07c037f","visibility/cinderella.json":"d8df5afa0b15b14d1ccfb448c4a035c3821f9f0b63f34895d6ac112dc9902201","visibility/tinkerbell.json":"4f8936733b89e0816c1146e71b1dd20f57f79e99020a1202f31fd52e005b50ac","candidate-places/index.json":"6d4c5be187641fd3710d272824b0accb5bf6e5ef0b1f6282a544e28fb08bd535"};
+const dataHashes={"candidate-viewpoints.json":"f9496da00f09be194ea770c3c7e851afd84f388fe5fa388922635e53c86950c5","candidate-surveyed-viewpoints.json":"04cdbec2b777e9e2725cca737e194efb8cfcab94544cedaa62f16ed9873187ff","candidate-facility-hours.json":"acfbe6f0f37eb2897fefae237d85bc2f7168e6ff9e530ff15afea2635977895e","candidate-stations.json":"ee6c6248b7258bd02fc7df40f7cc4e6eec7e810ab0b1285285e6d9a5f1881c0e","candidate-terrain.json":"5c78165203510383eab45feb0e2195a06c6f4d8ec5f3e682db941ca705279779","candidate-buildings.json":"e4ec51ed732be60108959a7854cdd5ae8aab46a94aaa026f0d5094101e1f4c8a","building-heights/index.json":"77a390e9e8a76264d0aad3e53b60a8ed1f7efc4243abc39c1dd65e9d5994fb12","building-shapes/index.json":"0298fc54cd928ed403b637b456b0871fe984d3978a02961a40e89e07c7d6c10c","osm-places/index.json":"101f0c969fcfdf205b775f6dad761b00b99264fd4c6905a751da38de859a4bdc","candidate-surfaces.json":"de16ae6e56aa05a1d4a7d6d0fa8974a4373183f35e8282f412f7fbd7c637751f","candidate-sidewalks.json":"efc42ec01902232f52ec36e84808dc3400892d91c5ddf663d91ef34bb123e48a","candidate-label-addresses.json":"3919fc5e919863ba593174cdd805f860d41882938667055ab456b9abe33d869b","candidate-label-facilities.json":"ca92359defa9b765fe86db8bf5053cd5921182a39af1975b9324274615efdf53","candidate-towns/index.json":"5ef17e0a21bd0dbad7d4b7244b157cafa0205a07d0e088d1f1876c06435df1b1","visibility/tokyotower.json":"c84ac9ff18a62aa3441c6a7a099f94de7873e7a4c49e86c39cec7dd52d65fdc6","visibility/skytree.json":"014ae6629d51233b56fb73f8dcafdfd7df45a632070e08c030defeae75cb7630","visibility/tocho-building.json":"9d953e2b62591e2b67fafd7f841cfc8d4643ab945309bb2eb89f495e88c40458","visibility/shibuya-sky.json":"fb4c4990b1fcd55dac45d92a96cffc0062c0fb5dbaaedc14b31c466f2e3b6bc5","visibility/azabudai-hills.json":"ac28e1b2ec05a20d5e98159e19961428e2e137e70a33e1ad644c1f2c2a907a64","visibility/kabukicho-tower.json":"f237c33491c5643248c5a8e5acd40671b604b5cc559fe1f05440d4df7903c298","visibility/tower-terror.json":"8c7c0e667c8ee8699cfe44db094b40668a8596f36edd9e9558554451f07c037f","visibility/cinderella.json":"d8df5afa0b15b14d1ccfb448c4a035c3821f9f0b63f34895d6ac112dc9902201","visibility/tinkerbell.json":"4f8936733b89e0816c1146e71b1dd20f57f79e99020a1202f31fd52e005b50ac","candidate-places/index.json":"770190d2937c81b10767451a72eadd14db3eedf8ca15ed3ea55f3fa6f80de4c9"};
 // The trial keeps no copy of this data: its page points at the production folder (build-preview.py).
 const dataBase=document.querySelector('meta[name="astronotes-data-base"]')?.content||'data/';
 async function readData(name,{signal,expectedHash=dataHashes[name],version=dataTag,priority}={}){
@@ -6033,7 +6049,7 @@ evaluationBudgetStarted=true;}
 if(point.surveyedTargets){live.allow();try{return await model.evaluate(p,point,data,options);}finally{if(options.isCurrent())live.allow();}}
 return model.evaluate(p,point,data,options);}});
 // 前もって作った場所カード（prepared-answers.js）。条件が同じなら、探した結果としてそのまま一覧に出す。「候補を探し直す」はいつもここで探す。
-const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-places/',rules:"23dba2fc0bb43151",
+const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-places/',rules:"0b1ef294f378920a",
  open:file=>AstroNotesPlaceCards.create(file,{bodies:AstroNotesBodies,align:AstroNotesAlign,photographability:AstroNotesCandidateModel.photographability})});
 async function recall(plan,isCurrent,signal){
  try{
@@ -6867,4 +6883,4 @@ sync();
 })();
 
 
-// data-release 719f5fa5102c489f6b10fe7c886d14e9d8a7f8f2566bb5b01e2a283a683d07db
+// data-release 0a2f734a11ef5002e3e294910ea892e732c643f8ee0ed4dbed2865d1fe96611f

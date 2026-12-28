@@ -4,7 +4,7 @@
  * 読み込みと照合だけ。画面・保存に触れない。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPreparedAnswers=api;})(globalThis,function(){
 'use strict';
-const Core=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),FORMAT=1;
+const Core=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),FORMAT=2;
 // requestKey（generic-search.js）の並び。0は利用者のIDなので空にし、11は日付なので別に取り出す。
 const OWNER=0,TIME=11;
 function conditions(requestKey){

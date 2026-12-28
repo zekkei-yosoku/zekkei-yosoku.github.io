@@ -53,7 +53,9 @@ test('the delivered cards match their index and the current search rules',()=>{
  const dir='data/candidate-places/',index=JSON.parse(fs.readFileSync(dir+'index.json','utf8'));
  assert.equal(index.rules,searchRules(),'検索の規則かデータが変わった。候補の選び方・計算・地図データの変更なら node tools/build-candidate-places.cjs で作り直す。答えが変わるはずのない整理だけ --verify-only（抜き取りで確かめ、正しければ版だけ更新）');
  for(const [id,t] of Object.entries(index.targets))assert.equal(t.measured,sha(fs.readFileSync('tools/build-candidate-places.cjs','utf8').split('// ---- ')[1]).slice(0,16),id+': 空の測り方が変わった。node tools/build-candidate-places.cjs で作り直す');
- assert.deepEqual(Object.values(index.targets).map(t=>Object.keys(t.keys).sort().join()),['moon,sun','moon,sun']);assert.deepEqual(Object.keys(index.targets).sort(),['skytree','tokyotower']);
+ // 標準の条件をすぐ出す対象。富士山は立ち位置が固定でないので、今までの検索のまま。
+ const TARGETS=['azabudai-hills','cinderella','kabukicho-tower','shibuya-sky','skytree','tinkerbell','tocho-building','tokyotower','tower-terror'];
+ assert.deepEqual(Object.keys(index.targets).sort(),TARGETS);for(const t of Object.values(index.targets))assert.deepEqual(Object.keys(t.keys).sort(),['moon','sun']);
  assert.deepEqual(Object.keys(index.targets).sort(),fs.readdirSync(dir).filter(n=>n.endsWith('.json.gz')).map(n=>n.slice(0,-8)).sort());
  for(const [id,{hash,keys}] of Object.entries(index.targets)){
   const bytes=fs.readFileSync(dir+id+'.json.gz'),cards=JSON.parse(gunzipSync(bytes));assert(sha(bytes).startsWith(hash),id);assert.equal(cards.target.id,id);assert.deepEqual(cards.keys,keys);

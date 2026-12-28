@@ -4,12 +4,16 @@
 // 地図は CACHE_DIR に残して使い回し、途中の結果も同じ版の間はそこに残す（止まっても同じコマンドで続きから）。
 // 使い方: node tools/build-candidate-places.cjs [--targets skytree,tokyotower] [--jobs 6] [--verify 240]
 //   最後に、確かと答えた候補を --verify 件ずつ抜き取り、画面の検索の判定で確かめる。1件でも違えば書かない。
+//   反対に、出ないと答えた日も --zeros 件（標準40）選び、今の検索が候補を出さないことを確かめる。
+//   --from 2026-12-28  数え始める日。途中で日付が変わっても、同じ日を渡せば続きから使える。
 //   --verify-only  作ってあるカードを確かめ直し、全部正しければ版だけ書き換える（答えが変わるはずのない整理の後に使う）。
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),zlib=require('node:zlib'),crypto=require('node:crypto');
 const {chromium}=require('playwright'),W=path.resolve(__dirname,'..')+'/',OUT=W+'data/candidate-places/';
 require(W+'astronotes-core.js');const Cards=require(W+'src/features/candidates/place-cards.js'),{conditions}=require(W+'src/features/candidates/prepared-answers.js'),{Jst}=globalThis.AstroNotes;
 const arg=(name,fallback)=>{const i=process.argv.indexOf('--'+name);return i<0?fallback:process.argv[i+1];};
-const targets=arg('targets','skytree,tokyotower').split(','),jobs=Number(arg('jobs',6)),verify=Number(arg('verify',240)),only=process.argv.includes('--verify-only'),countOnly=process.argv.includes('--count-only'),BODIES=['sun','moon'];
+const targets=arg('targets','skytree,tokyotower').split(','),jobs=Number(arg('jobs',6)),verify=Number(arg('verify',240)),zeros=Number(arg('zeros',40)),only=process.argv.includes('--verify-only'),countOnly=process.argv.includes('--count-only'),BODIES=['sun','moon'];
+{const day=arg('from',null);if(day!==null&&(!/^\d{4}-\d\d-\d\d$/.test(day||'')||!Number.isFinite(Date.parse(day+'T00:00:00+09:00'))||Jst.date(Date.parse(day+'T00:00:00+09:00'))!==day))throw Error('--from は 2026-12-28 の形で: '+day);}
+for(const [name,n] of Object.entries({jobs,verify,zeros}))if(!Number.isSafeInteger(n)||n<1)throw Error('--'+name+' は1以上の整数で渡す');
 const cacheDir=process.env.CACHE_DIR||path.join(os.tmpdir(),'astronotes-answers-cache');fs.mkdirSync(cacheDir,{recursive:true});
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.woff2':'font/woff2'};
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex'),pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -69,7 +73,7 @@ function pageSetup(page){
    .then(async r=>{const body=await r.arrayBuffer();return new Response(body,{status:r.status,headers:r.headers});}).finally(()=>{waiting=false;});
  };
 }
-// ---- ここから6つは画面の中で動く ----
+// ---- ここからは画面の中で動く（shareShapes だけは道具の中） ----
 // 1. 見える立ち位置の数え上げ。区画をまとめて捨てる近道（visibility-map.js regionHidden）は見落としがあるので使わない。
 async function findPlaces([targetId,part,parts,from]){
  const P=globalThis.__places,A=AstroNotesAlign,B=AstroNotesBodies,G=AstroNotesTerrain,D=Math.PI/180,DAY=86400000,target=A.targetById(targetId),model=await P.loadModel()&&P.model;
@@ -124,8 +128,10 @@ async function findPlaces([targetId,part,parts,from]){
 // 2. 1か所ずつ、対象のまわりの空の下端を測る。
 async function measureSky([targetId,list]){
  const P=globalThis.__places,A=AstroNotesAlign,D=Math.PI/180,target=A.targetById(targetId),model=await P.loadModel()&&P.model,k=AstroNotesAtmosphere.targetK(),STEP=.05,FINE=.01,LOW=-.6,out=[],options={isCurrent:()=>true};
+ // 対象の端までの角度。都庁は中心から片側89mまである。
+ const wide=(o,g)=>{const u=A.towerOutline(o,target,{eyeM:o.eyeM,ringsOnly:true}),project=A.viewProjector(g.azimuth,g.angle);let far=0;for(const r of (u.hitPolygons||u.polygons||[u.hitPoints||u.points]).filter(Boolean))for(const q of r){const v=project(q[0],q[1]);if(v)far=Math.max(far,Math.abs(v[0]));}return far;};
  for(const {observer:o,surveyed} of list){
-  const g=A.geometryFrom(o,target,{eyeM:o.eyeM}),eye=o.elevation+o.eyeM,high=g.angle+1.3,half=Math.ceil((Math.atan2(45,g.distanceKm*1000)/D+.95)/STEP),sky=[];
+  const g=A.geometryFrom(o,target,{eyeM:o.eyeM}),eye=o.elevation+o.eyeM,high=g.angle+1.3,half=Math.ceil((Math.max(Math.atan2(45,g.distanceKm*1000)/D,wide(o,g))+.95)/STEP),sky=[];
   const ray=(azimuth,altitude)=>({azimuth:(azimuth+360)%360,altitude,maxM:Math.max(g.distanceKm*1000,AstroNotesCandidateModel.skyRange(eye,altitude,k)),refractionK:k,targetKey:targetId});
   const ground=async(az,alt)=>{const r=await model.terrainRay(o,ray(az,alt),options);return r.hit?'blocked':r.status==='model-clear'?'clear':'unknown';};
   const built=async(az,alt)=>{const r=await model.buildingRay(o,ray(az,alt),options);return r.status==='model-clear'?'clear':r.status;};
@@ -183,20 +189,53 @@ async function fillGaps([targetId,list]){
  }
  return out;
 }
-// 対象の形: 先端から5mごとの左右の幅。見る場所による違いは、対象の上300mで約3m以内（2026-12-28に58か所で確認）。
-function profileOf([targetId,observer]){
- const A=AstroNotesAlign,target=A.targetById(targetId),g=A.geometryFrom(observer,target,{eyeM:observer.eyeM}),project=A.viewProjector(g.azimuth,g.angle),o=A.towerOutline(observer,target,{eyeM:observer.eyeM,ringsOnly:true}),metres=v=>Math.tan(v*Math.PI/180)*g.distanceKm*1000;
- const rings=(o.hitPolygons||o.polygons||[o.hitPoints||o.points]).filter(Boolean).map(r=>r.map(q=>project(q[0],q[1])).filter(Boolean).map(([x,y])=>[metres(x),metres(y)])).filter(r=>r.length>=3);
- const top=Math.max(...rings.flat().map(p=>p[1])),rows=new Map(),SLICE=5;
- for(const ring of rings)ring.forEach((a,i)=>{const b=ring[(i+1)%ring.length],hi=top-Math.min(a[1],b[1]),lo=top-Math.max(a[1],b[1]);
-  for(let n=Math.floor(lo/SLICE);n<=Math.floor(hi/SLICE);n++){const x=h=>hi-lo<1e-9?null:a[0]+(b[0]-a[0])*((top-h)-a[1])/(b[1]-a[1]),xs=hi-lo<1e-9?[a[0],b[0]]:[x(Math.max(lo,n*SLICE)),x(Math.min(hi,(n+1)*SLICE))],row=rows.get(n)||[Infinity,-Infinity];rows.set(n,[Math.min(row[0],...xs),Math.max(row[1],...xs)]);}});
- return [...rows].sort((a,b)=>a[0]-b[0]).map(([n,[l,r]])=>[n*SLICE,(n+1)*SLICE,Math.round(l*10)/10,Math.round(r*10)/10]);
+// 対象の形: 基準点（対象の先端として使う高さ）から下へ測った高さごとの左右の幅。間の空いた形（都庁の2つの塔）は、同じ高さに複数の幅を持つ。
+// 建物の立体データを読み終えてから測る（待たないと±25mの仮の箱になる）。輪郭の上端は基準点と違うことがある（都庁は17m上）。
+async function shapesOf([targetId,observers]){
+ const P=globalThis.__places,A=AstroNotesAlign,D=Math.PI/180,target=A.targetById(targetId);await P.loadModel();
+ return observers.map(observer=>{
+  const g=A.geometryFrom(observer,target,{eyeM:observer.eyeM}),project=A.viewProjector(g.azimuth,g.angle),o=A.towerOutline(observer,target,{eyeM:observer.eyeM,ringsOnly:true}),metres=v=>v*D*g.distanceKm*1000;
+  const rings=(o.hitPolygons||o.polygons||[o.hitPoints||o.points]).filter(Boolean).map(r=>r.map(q=>project(q[0],q[1])).filter(Boolean).map(([x,y])=>[metres(x),-metres(y)])).filter(r=>r.length>=3);
+  let from=Infinity,to=-Infinity;for(const r of rings)for(const [,h] of r){from=Math.min(from,h);to=Math.max(to,h);}
+  const slice=Math.max(.02,Number(((to-from)/375).toPrecision(2))),slices=new Map();
+  for(const ring of rings){const own=new Map();ring.forEach((a,i)=>{const b=ring[(i+1)%ring.length],lo=Math.min(a[1],b[1]),hi=Math.max(a[1],b[1]);
+   for(let n=Math.floor(lo/slice);n<=Math.floor(hi/slice);n++){const p=Math.max(lo,n*slice),q=Math.min(hi,(n+1)*slice),x=h=>a[0]+(b[0]-a[0])*(h-a[1])/(b[1]-a[1]),xs=hi-lo<1e-9?[a[0],b[0]]:[x(p),x(q)],row=own.get(n)||[Infinity,-Infinity,Infinity,-Infinity];
+    own.set(n,[Math.min(row[0],p),Math.max(row[1],q),Math.min(row[2],...xs),Math.max(row[3],...xs)]);}});
+   for(const [n,span] of own){if(!slices.has(n))slices.set(n,[]);slices.get(n).push(span);}}
+  // near: その場所からの見かけで 0.015°。
+  return {slice,near:g.distanceKm*1000*Math.tan(.015*D),slices:[...slices].sort((a,b)=>a[0]-b[0]).map(([n,spans])=>[n,mergeSpans(spans,slice/50,slice/50)])};
+ });
+}
+// 左右に重なるか、間が gap 以下の幅を1つにする。上下の端が tolerance より違う幅はまとめない（まとめると、無い所まで形で埋まる）。
+function mergeSpans(spans,gap,tolerance){
+ const out=[];
+ for(const s of [...spans].sort((a,b)=>a[2]-b[2])){
+  const w=out.find(w=>s[2]<=w[3]+gap&&Math.abs(s[0]-w[0])<=tolerance&&Math.abs(s[1]-w[1])<=tolerance);
+  if(w){w[0]=Math.min(w[0],s[0]);w[1]=Math.max(w[1],s[1]);w[3]=Math.max(w[3],s[3]);}else out.push([...s]);
+ }
+ return out.filter((s,i)=>!out.some((w,k)=>k!==i&&w[0]<=s[0]&&w[1]>=s[1]&&w[2]<=s[2]&&w[3]>=s[3]&&(k<i||w.some((v,n)=>v!==s[n]))));
+}
+// 向きで形が変わるので場所ごとに測り、配る形が、その場所からの見かけで 0.015° 以内に合えば使い回す。細かい差まで見える近い場所から決める。
+// 比べるのは配る形そのもの。はみ出しも欠けも 0.015° までなので、使う側（place-cards.js SHAPE_DEG）は輪郭のすぐそばを確かとしない。
+function shareShapes(shapes){
+ const kept=[],of=[],round=v=>Math.round(v*100)/100;
+ // a の各幅が、near だけ広げた b の幅で隙間なく覆えるか。使うのは、上下の端が a の幅を覆うものだけ。
+ const within=(a,b,near)=>a.every(s=>{let x=s[2]-1e-9;for(const w of b.filter(w=>w[0]-near<=s[0]&&w[1]+near>=s[1]).sort((p,q)=>p[2]-q[2])){if(w[2]-near>x)break;x=Math.max(x,w[3]+near);}return x>=s[3];});
+ const fits=(a,b)=>a.slice===b.slice&&a.stored.length===b.slices.length&&b.slices.every(([n,spans],i)=>a.stored[i][0]===n&&within(spans,a.stored[i][1],b.near)&&within(a.stored[i][1],spans,b.near));
+ for(const i of shapes.map((_,i)=>i).sort((a,b)=>shapes[a].near-shapes[b].near)){
+  const shape=shapes[i];let at=kept.findIndex(a=>fits(a,shape));
+  if(at<0)at=kept.push({slice:shape.slice,near:shape.near,stored:shape.slices.map(([n,spans])=>[n,mergeSpans(spans,shape.near,shape.near/4).map(row=>row.map(round))])})-1;
+  of[i]=at;
+ }
+ // 上下に続く、左右がほぼ同じ段は1つにする（見かけで 0.002° まで）。
+ const stack=(stored,near)=>{const out=[];for(const s of stored.flatMap(([,spans])=>spans)){const w=out.findLast(w=>Math.abs(w[1]-s[0])<=.011&&Math.abs(w[2]-s[2])<=near/8&&Math.abs(w[3]-s[3])<=near/8);if(w)w[1]=s[1];else out.push([...s]);}return out;};
+ return {profiles:kept.map(k=>stack(k.stored,k.near)),of};
 }
 // 4. カードが確かと答える時刻。地平線の近くの高さは大気の計算で0.1°変わるので、道具（Node）ではなく必ず画面の計算で求める。
-function certainTimes([targetId,profile,places,first,days,limit]){
+function certainTimes([targetId,profiles,places,first,days,limit]){
  const C=AstroNotesPlaceCards,A=AstroNotesAlign,B=AstroNotesBodies,target=A.targetById(targetId),tracks=new Map(),DAY=86400000;
  const trackOf=(body,start)=>{const k=body+start;if(!tracks.has(k))tracks.set(k,C.track(B,body,target,start));return tracks.get(k);};
- return places.map(place=>{const card=C.open({...place,row:{assumedObserver:place.observer}},profile,A),out=[];
+ return places.map(place=>{const card=C.open({...place,row:{assumedObserver:place.observer}},profiles[place.shape],A),out=[];
   for(let i=0;i<days&&out.length<limit;i++)for(const body of ['sun','moon']){const start=first+i*DAY;for(const q of C.passes(card,{bodies:B,align:A,body,start,points:trackOf(body,start)}))if(q.certain)out.push({observer:place.observer,body,at:q.at});}
   return out;});
 }
@@ -204,6 +243,27 @@ function certainTimes([targetId,profile,places,first,days,limit]){
 function sampleAnswers([file,first,count]){
  const cards=AstroNotesPlaceCards.create(file,{bodies:AstroNotesBodies,align:AstroNotesAlign,photographability:AstroNotesCandidateModel.photographability}),out=[],DAYS=730;
  for(let i=0;i<count;i++){const n=Math.floor(i*DAYS/count),body=i%2?'moon':'sun',r=cards.answer({body,start:first+n*86400000});if(r?.rows.length){const row=r.rows[(i*7919)%r.rows.length];out.push({observer:row.assumedObserver,body,at:row.event.at,name:row.place.name});}}
+ return out;
+}
+// カードが「隠れる」とした日と、重なる日の隣で「重ならない」とした日を、等間隔に選ぶ。
+function sampleZeros([file,first,count]){
+ const C=AstroNotesPlaceCards,A=AstroNotesAlign,B=AstroNotesBodies,cards=C.create(file,{bodies:B,align:A,photographability:AstroNotesCandidateModel.photographability}).cards,DAYS=180,pool={hidden:[],none:[]},rest=[];
+ for(const body of ['sun','moon']){
+  const starts=Array.from({length:DAYS},(_,d)=>first+d*86400000),tracks=starts.map(start=>C.track(B,body,file.target,start));
+  for(const card of cards){if(card.place.borderline)continue;
+   const kinds=starts.map((start,d)=>{const found=C.passes(card,{bodies:B,align:A,body,start,points:tracks[d]});return found.length?'seen':found.hidden?'hidden':'none';});
+   kinds.forEach((kind,d)=>{if(kind==='hidden'||kind==='none'&&[kinds[d-1],kinds[d+1]].some(k=>k&&k!=='none'))pool[kind].push({observer:card.place.row.assumedObserver,body,at:starts[d],kind});
+    else if(kind==='none')rest.push({observer:card.place.row.assumedObserver,body,at:starts[d],kind});});
+  }
+ }
+ // 足りない分は、ほかの重ならない日で補う。
+ const spread=(list,n)=>{const m=Math.min(list.length,n);return Array.from({length:m},(_,i)=>list[Math.floor((i+.5)*list.length/m)]);},out=[...spread(pool.hidden,Math.ceil(count/2)),...spread(pool.none,Math.floor(count/2))];
+ return [...out,...spread(rest,count-out.length)];
+}
+// その日1日を今の検索で解いて、候補が出るか。
+async function searchDays([targetId,list]){
+ const P=globalThis.__places,target=AstroNotesAlign.targetById(targetId),model=await P.loadModel()&&P.model,out=[];await P.adviceOnce();
+ for(const {observer,body,at} of list){P.reset();const row=await model.evaluate({target,partId:'__whole',limb:'center',matchMode:'near',body,at,timeWindow:{kind:'none'},timeSpec:{kind:'day',at,timezone:'Asia/Tokyo'},lens:{mode:'unspecified'},extraTargets:[],requestKey:''},observer,{features:[]},{isCurrent:()=>true});out.push(!!row.recommend);}
  return out;
 }
 // ---- 画面の中はここまで ----
@@ -242,12 +302,23 @@ function sharedParts(places){
 (async()=>{
  const {searchRules}=await import(W+'tools/build-index.mjs'),rules=searchRules();
  if(!fs.readFileSync(W+'astronotes-candidate-search.js','utf8').includes('rules:"'+rules+'"'))throw Error('配信物が古い。先に ./bump.sh');
- const today=Jst.date(Date.now()),from=Date.parse(today+'T00:00:00+09:00'),work=cacheDir+'/places-'+rules+'/';fs.mkdirSync(work,{recursive:true});fs.mkdirSync(OUT,{recursive:true});
+ const today=arg('from',Jst.date(Date.now())),from=Date.parse(today+'T00:00:00+09:00'),work=cacheDir+'/places-'+rules+'/';fs.mkdirSync(work,{recursive:true});fs.mkdirSync(OUT,{recursive:true});
  // 途中の結果。版と対象が同じなら使い回す。
  const kept=async(name,make)=>{const file=work+name+'.json';if(fs.existsSync(file))return JSON.parse(fs.readFileSync(file,'utf8'));const value=await make();fs.writeFileSync(file+'.tmp',JSON.stringify(value));fs.renameSync(file+'.tmp',file);return value;};
  const named=value=>sha(JSON.stringify(value)).slice(0,12);
- const indexFile=OUT+'index.json',index=fs.existsSync(indexFile)?JSON.parse(fs.readFileSync(indexFile,'utf8')):{format:Cards.FORMAT,rules,targets:{}};
- if(index.rules!==rules&&!only)index.targets={};
+ const indexFile=OUT+'index.json',was=fs.existsSync(indexFile)?fs.readFileSync(indexFile,'utf8'):'',index=was?JSON.parse(was):{format:Cards.FORMAT,rules,targets:{}};
+ // 書き出し。鍵は書き出し先ごとに1つ（途中の結果の置き場所が違っても同じ）。対象を分けて同時に作れるよう、鍵を取ってから索引を読み直す。
+ const replace=(file,data)=>{const next=file+'.'+process.pid+'.tmp';fs.writeFileSync(next,data);fs.renameSync(next,file);};
+ const locked=async work=>{
+  const lock=path.join(os.tmpdir(),'astronotes-places-'+sha(OUT).slice(0,12)+'.lock');
+  for(let i=0;;i++)try{fs.mkdirSync(lock);break;}catch(e){if(e.code!=='EEXIST'||i>=100)throw Error('索引の鍵を取れない: '+lock);await pause(200);}
+  try{work();}finally{fs.rmdirSync(lock);}
+ };
+ // 1つの対象のカードと索引は続けて差し替える。後の対象で止まっても、書き終えた対象は食い違わない。
+ const publish=(id,bytes,entry)=>locked(()=>{
+  const now=fs.existsSync(indexFile)?JSON.parse(fs.readFileSync(indexFile,'utf8')):null,others=now?.rules===rules?now.targets:{};
+  replace(OUT+id+'.json.gz',bytes);replace(indexFile,JSON.stringify({format:Cards.FORMAT,rules,targets:{...others,[id]:entry}})+'\n');
+ });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port+'/',browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',headless:true});
  try{
   for(const id of targets){
@@ -264,10 +335,10 @@ function sharedParts(places){
     const filled=(await spread(browser,base,chunks(list.map((p,i)=>({observer:p.observer,surveyed:p.surveyed,...skies[i]})),4),(p,g)=>p.evaluate(fillGaps,[id,g]),work+id+'-gaps-'+named([skies,fillGaps.toString()]))).flat();
     filled.forEach((f,i)=>{skies[i].sky=f.sky;});say('隙間で直した所',filled.reduce((n,f)=>n+f.raised,0));
     const open=skies.reduce((n,s)=>n+s.sky.filter(v=>v===null).length,0);say('空の下端',skies.length,'調べきれない方位',open);
-    const all=list.map((p,i)=>({...p,...skies[i]})),middle=all.slice().sort((a,b)=>a.distanceM-b.distanceM)[all.length>>1];
-    const [profile]=await spread(browser,base,[middle.observer],(p,o)=>p.evaluate(profileOf,[id,o]));
+    const all=list.map((p,i)=>({...p,...skies[i]}));
+    const {profiles,of}=shareShapes((await spread(browser,base,chunks(all.map(p=>p.observer),40),async(p,o)=>{await p.evaluate('globalThis.mergeSpans='+mergeSpans.toString());return p.evaluate(shapesOf,[id,o]);})).flat());all.forEach((p,i)=>{p.shape=of[i];});say('形',profiles.length);
     // 数えた時に候補にならなかった場所は、カードが確かと答える時刻で検索の判定を通し、その行を使う。1年通して確かな日が無ければ入れない。
-    const missing=all.filter(p=>!p.row),times=(await spread(browser,base,chunks(missing,20),(p,g)=>p.evaluate(certainTimes,[id,profile,g,from,370,3]))).flat();
+    const missing=all.filter(p=>!p.row),times=(await spread(browser,base,chunks(missing,20),(p,g)=>p.evaluate(certainTimes,[id,profiles,g,from,370,3]))).flat();
     const asks=missing.flatMap((place,i)=>times[i].map(q=>({place,ask:{...q,whole:true}})));
     const rows=(await kept(id+'-rows-'+named([asks.map(a=>a.ask),confirm.toString()]),()=>spread(browser,base,chunks(asks.map(a=>a.ask),6),(p,g)=>p.evaluate(confirm,[id,g])))).flat();asks.forEach(({place},i)=>{place.row||=rows[i];});
     // 今の検索が出さない種類（歩道・種類不明）は、調査済みでも入れない。確かな日が1年無い場所と、確かめた日に検索の判定が通らなかった場所は、重なる日を今の検索へ回すためだけに残す。
@@ -282,18 +353,28 @@ function sharedParts(places){
     // 対象の位置も画面のものを使う。
     const {latitude,longitude}=JSON.parse(keys.sun)[2],place0={latitude,longitude};
     for(const body of BODIES){const c=conditions(keys[body]);if(c?.targetId!==id||c.body!==body)throw Error('標準の条件を読めない: '+keys[body]);keys[body]=c.key;}
-    file={format:Cards.FORMAT,preparedOn:today,target:{id,...place0},keys,regions:found[0].cells,profile,
+    file={format:Cards.FORMAT,preparedOn:today,target:{id,...place0},keys,regions:found[0].cells,profiles,
      ...sharedParts(made.map(({observer:_o,surveyed:_s,row,...p})=>({...p,azimuth:R3(p.azimuth*1000)/1000,angle:R3(p.angle*1000)/1000,distanceM:Math.round(p.distanceM*10)/10,row})))};
    }
    // 抜き取りの確認。これから2年の、カードが確かと答えた候補から等間隔に選ぶ。
    const [asks]=await spread(browser,base,[0],p=>p.evaluate(sampleAnswers,[file,from,verify]));
    const checked=(await spread(browser,base,chunks(asks,8),(p,g)=>p.evaluate(confirm,[id,g]))).flat(),wrong=asks.filter((_,i)=>!checked[i].ok);
    say('確かめた候補',asks.length,'違った候補',wrong.length);for(const w of wrong)console.log('  違う',w.name,w.observer.latitude,w.observer.longitude,w.body,new Date(w.at).toISOString(),JSON.stringify(checked[asks.indexOf(w)]));
-   if(wrong.length||!asks.length)throw Error(id+'を書かない');
-   if(!only){const bytes=zlib.gzipSync(JSON.stringify(file),{level:9});fs.writeFileSync(OUT+id+'.json.gz',bytes);index.targets[id]={hash:sha(bytes).slice(0,16),measured:MEASURED,keys:file.keys};say('場所',file.places.length,Math.round(bytes.length/1024)+'KB');}
+   // 反対向きの確認。カードが出ないと言い切った日に、今の検索が候補を出したら書かない。
+   const [none]=await spread(browser,base,[0],p=>p.evaluate(sampleZeros,[file,from,zeros]));
+   const shown=(await spread(browser,base,chunks(none,5),(p,g)=>p.evaluate(searchDays,[id,g]))).flat(),missed=none.filter((_,i)=>shown[i]);
+   say('出ないと答えた日の確認',none.length,'見落とし',missed.length);
+   for(const w of missed)console.log('  見落とし',w.kind,w.observer.name,w.observer.latitude,w.observer.longitude,w.body,Jst.date(w.at));
+   if(wrong.length||!asks.length||missed.length||none.length<zeros)throw Error(id+'を書かない');
+   if(!only){const bytes=zlib.gzipSync(JSON.stringify(file),{level:9});await publish(id,bytes,{hash:sha(bytes).slice(0,16),measured:MEASURED,keys:file.keys});say('場所',file.places.length,Math.round(bytes.length/1024)+'KB');}
   }
   if(only&&Object.keys(index.targets).some(id=>!targets.includes(id)))throw Error('確かめていない対象がある');
   if(countOnly)return;
-  index.rules=rules;index.format=Cards.FORMAT;fs.writeFileSync(indexFile+'.tmp',JSON.stringify(index)+'\n');fs.renameSync(indexFile+'.tmp',indexFile);console.log('書いた',Object.keys(index.targets).join('・'));
+  if(only)await locked(()=>{
+   // 確かめている間に別の道具が書き換えたら、古い索引で上書きしない。
+   if(fs.readFileSync(indexFile,'utf8')!==was||targets.some(id=>!sha(fs.readFileSync(OUT+id+'.json.gz')).startsWith(index.targets[id].hash)))throw Error('確かめている間に索引かカードが変わった。やり直す');
+   replace(indexFile,JSON.stringify({...index,rules,format:Cards.FORMAT})+'\n');
+  });
+  console.log('書いた',Object.keys(JSON.parse(fs.readFileSync(indexFile,'utf8')).targets).join('・'));
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e.message);process.exit(1);});
