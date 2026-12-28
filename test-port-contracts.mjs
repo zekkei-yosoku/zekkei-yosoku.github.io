@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {execFileSync} from 'node:child_process';import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),Storage=require('./src/ports/storage.js'),AuthStorage=require('./src/ports/auth-storage.js'),Http=require('./src/ports/http-client.js');
-const old=n=>execFileSync('git',['show','97356e2:'+n],{cwd:new URL('.',import.meta.url),encoding:'utf8',maxBuffer:4<<20});
+const old=n=>execFileSync('git',['show','31f21ea:'+n],{cwd:new URL('.',import.meta.url),encoding:'utf8',maxBuffer:4<<20});
 function storage(log,{fail=false,values={}}={}){const m=new Map(Object.entries(values));return {getItem(k){log.push(['get',k]);if(fail)throw Error('blocked');return m.get(k)??null;},setItem(k,v){log.push(['set',k,v]);if(fail)throw Error('quota');m.set(k,v);},removeItem(k){log.push(['remove',k]);if(fail)throw Error('blocked');m.delete(k);}};}
 test('JSON store preserves actual old values and storage trace; notification begins at the same boundary',()=>{
  const s=old('src/app/browser-state.js'),body=s.slice(s.indexOf('const store = {'),s.indexOf('\n};')+3);

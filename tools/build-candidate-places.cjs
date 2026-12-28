@@ -9,7 +9,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
 const {chromium}=require('playwright'),W=path.resolve(__dirname,'..')+'/',OUT=W+'data/candidate-places/';
 require(W+'astronotes-core.js');const Cards=require(W+'src/features/candidates/place-cards.js'),{conditions}=require(W+'src/features/candidates/prepared-answers.js'),{Jst}=globalThis.AstroNotes;
 const arg=(name,fallback)=>{const i=process.argv.indexOf('--'+name);return i<0?fallback:process.argv[i+1];};
-const targets=arg('targets','skytree,tokyotower').split(','),jobs=Number(arg('jobs',6)),verify=Number(arg('verify',240)),only=process.argv.includes('--verify-only'),BODIES=['sun','moon'];
+const targets=arg('targets','skytree,tokyotower').split(','),jobs=Number(arg('jobs',6)),verify=Number(arg('verify',240)),only=process.argv.includes('--verify-only'),countOnly=process.argv.includes('--count-only'),BODIES=['sun','moon'];
 const cacheDir=process.env.CACHE_DIR||path.join(os.tmpdir(),'astronotes-answers-cache');fs.mkdirSync(cacheDir,{recursive:true});
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.woff2':'font/woff2'};
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex'),pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -259,6 +259,7 @@ function sharedParts(places){
     found.push(...await kept(id+'-surveyed-'+named([from,findPlaces.toString()]),()=>spread(browser,base,[null],p=>p.evaluate(findPlaces,[id,null,1,from]))));
     const unique=new Map();for(const {places} of found)for(const p of places){const k=[p.observer.latitude,p.observer.longitude,p.observer.elevation].join();if(!unique.has(k)||p.row&&!unique.get(k).row)unique.set(k,p);}
     const list=[...unique.values()];say('立ち位置',list.length,'調べた地点',found.reduce((n,f)=>n+f.points,0));
+    if(countOnly)continue;
     const groups=chunks(list,4),skies=(await spread(browser,base,groups,(p,g)=>p.evaluate(measureSky,[id,g]),work+id+'-sky-'+named([list,measureSky.toString()]))).flat();
     const filled=(await spread(browser,base,chunks(list.map((p,i)=>({observer:p.observer,surveyed:p.surveyed,...skies[i]})),4),(p,g)=>p.evaluate(fillGaps,[id,g]),work+id+'-gaps-'+named([skies,fillGaps.toString()]))).flat();
     filled.forEach((f,i)=>{skies[i].sky=f.sky;});say('隙間で直した所',filled.reduce((n,f)=>n+f.raised,0));
@@ -292,6 +293,7 @@ function sharedParts(places){
    if(!only){const bytes=zlib.gzipSync(JSON.stringify(file),{level:9});fs.writeFileSync(OUT+id+'.json.gz',bytes);index.targets[id]={hash:sha(bytes).slice(0,16),measured:MEASURED,keys:file.keys};say('場所',file.places.length,Math.round(bytes.length/1024)+'KB');}
   }
   if(only&&Object.keys(index.targets).some(id=>!targets.includes(id)))throw Error('確かめていない対象がある');
+  if(countOnly)return;
   index.rules=rules;index.format=Cards.FORMAT;fs.writeFileSync(indexFile+'.tmp',JSON.stringify(index)+'\n');fs.renameSync(indexFile+'.tmp',indexFile);console.log('書いた',Object.keys(index.targets).join('・'));
  }finally{await browser.close();server.close();}
 })().catch(e=>{console.error(e.message);process.exit(1);});

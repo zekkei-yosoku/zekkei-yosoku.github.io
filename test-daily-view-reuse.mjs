@@ -1,7 +1,7 @@
 import {sourceHtml} from './tools/test-source.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {createRequire} from 'node:module';import vm from 'node:vm';
 const require=createRequire(import.meta.url),P=require('./astronotes-shooting.js'),A=require('./astronotes-align.js'),reference=JSON.parse(fs.readFileSync(new URL('./fixtures/daily-view-reference.json',import.meta.url),'utf8'));
-// Independent fixture produced by unmodified 2e0e2de; do not regenerate from the optimized solver.
+// Independent fixture produced by unmodified b9239ca; do not regenerate from the optimized solver.
 // Stellar engine uses Date milliseconds; equal minima can choose adjacent millisecond samples.
 // Keep discrete judgments exact and numeric differences below 2ms / 0.00001 degrees.
 function equivalent(actual,expected,label=''){

@@ -31,7 +31,7 @@ async function actionState(p,state,label){
  const action=p.locator('#candidateSearchAction');await p.waitForFunction(state=>document.getElementById('candidateSearchAction')?.dataset.state===state,state);
  assert.equal(await action.innerText(),label);assert(await action.isEnabled());assert.equal(await action.count(),1);assert.equal(await p.locator('#additionalCandidateResults').getAttribute('aria-busy'),String(state==='searching'));
 }
-// Since 2026-11-06 (114bad2d, records and new places apart) a new day does not search new places by itself: the list
+// Since 2026-11-06 (f26f39ec, records and new places apart) a new day does not search new places by itself: the list
 // empties and the search waits for the button (test-candidate-auto-search.cjs).
 async function openRefinement(p){
  const refinement=p.locator('#candidateRefinement');

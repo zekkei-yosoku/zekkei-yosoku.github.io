@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),A=require('./astronotes-astro.js'),I=require('./astronotes-iss.js');
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
-const oldSource=execFileSync('git',['show','5fb848fa:astronotes-iss.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8'});
+const oldSource=execFileSync('git',['show','f4782984:astronotes-iss.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8'});
 const oldModule={exports:{}};
 Function('module','require','globalThis',oldSource)(oldModule,require,{AstroNotesAstro:A});
 const old=oldModule.exports;
@@ -79,7 +79,7 @@ test('late transit and pass replies after leaving or changing conditions do not 
 });
 
 test('land candidate scan keeps the old exact selection and cancels before more reads',async()=>{
- const oldController=execFileSync('git',['show','5fb848fa:src/features/satellites/controller.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8'});
+ const oldController=execFileSync('git',['show','f4782984:src/features/satellites/controller.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8'});
  const index=JSON.parse(read('./data/place-index.json')),points=JSON.parse(read('./data/aim-viewpoints.json')).places;
  const row=I.transits(sat,tle,base)[0];assert(row);
  let waterCalls=0,indexCalls=0;

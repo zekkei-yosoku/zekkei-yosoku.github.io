@@ -96,7 +96,7 @@ assert.match(mapSrc, /\|\|aimBuildingDays\)\(obs,snapshot\.target,snapshot\.body
     ctx.aim.body = body; ctx.aim.from = { latitude: 35, longitude: 139 };
     assert.equal(ctx.aimCalGridHtml(y, m, events, D, D), ctx.aimCalGridHtml(y, m, events, D, D, ctx.aim, ctx.aimFromPoint()), 'legacy default ' + body);
   }
-  const legacySource=execFileSync('git',['show','97356e2:src/features/framing/observer.js'],{cwd:root,encoding:'utf8'});
+  const legacySource=execFileSync('git',['show','31f21ea:src/features/framing/observer.js'],{cwd:root,encoding:'utf8'});
   vm.runInContext(extract(legacySource,'aimCalGridHtml').replace('function aimCalGridHtml(','function legacyGridHtml('),ctx);
   for(const body of ['sun','moon','venus'])for(const point of [null,{latitude:35,longitude:139}]){
     ctx.aim.body=body;ctx.aim.from=point;

@@ -22,9 +22,9 @@ test('missing grants deny without supplying unauthenticated defaults',()=>{
 });
 // Independently execute the actual pre-refactor consumer, so the handwritten
 // truth-table reference above cannot silently define a new policy.
-test('actual 1cf4068 Explore function agrees for all grants/targets/bodies',async()=>{
+test('actual 7ae82c4 Explore function agrees for all grants/targets/bodies',async()=>{
  const {execFileSync}=await import('node:child_process');
- const source=execFileSync('git',['show','1cf4068:astronotes-explore.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8',maxBuffer:4<<20});
+ const source=execFileSync('git',['show','7ae82c4:astronotes-explore.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8',maxBuffer:4<<20});
  const code=source.match(/^function canFrame\(s\)\{[^\n]+\}$/m)?.[0];assert(code);
  for(let mask=0;mask<128;mask++){
   const grants=A.TOOLS.filter((_,i)=>mask&(1<<i)),before=new Function('eligible','toolAllowed',code+';return canFrame;')(()=>true,t=>grants.includes(t));

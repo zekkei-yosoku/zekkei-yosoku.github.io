@@ -1,8 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import{readFileSync,existsSync}from'node:fs';import{createHash}from'node:crypto';import{execFileSync}from'node:child_process';
 // 2026-10-28 写真の評価を本番へ昇格。旧「root不変」検査を、承認した昇格の範囲と生成一致の検査へ置き換える（弱めない）。
-const BASE='772e3e79a2083864dbd4508717725a8d82fb0041',cwd=new URL('.',import.meta.url);
+const BASE='d6b07ef704e8246fd3afdc84ade52264fa9b3423',cwd=new URL('.',import.meta.url);
 // Audit the promotion against its own commit; later approved map/camera/sharing releases are independent.
-const PROMOTED='4efdd5c';
+const PROMOTED='0a04a15';
 const read=n=>readFileSync(new URL(n,import.meta.url)),text=n=>read(n).toString(),git=(...a)=>execFileSync('git',a,{cwd,encoding:'utf8',maxBuffer:64<<20});
 const tracked=new Set(git('ls-files').trim().split('\n')),catalog=JSON.parse(read('data/sky-rating-v1/catalog.json')),html=text('sky-rating.html'),js=text('sky-rating.js');
 const sha=b=>createHash('sha256').update(b).digest('hex');

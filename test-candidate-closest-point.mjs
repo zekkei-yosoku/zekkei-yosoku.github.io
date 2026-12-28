@@ -1,5 +1,5 @@
 // The clustered closestPoint (2026-11-12) returns exactly what the routine it replaced returned
-// (7c0cc457: every polygon in order), on the real projected Skytree outline and on polygons that share edges.
+// (ddc4bc1e: every polygon in order), on the real projected Skytree outline and on polygons that share edges.
 import './astronotes-core.js'; // 候補探索の部品はブラウザと同じく core（globalThis.AstroNotes）を先に読む
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
 const require=createRequire(import.meta.url);
-const before=execFileSync('git',['show','7c0cc457:src/features/candidates/composition.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8',maxBuffer:1<<26});
+const before=execFileSync('git',['show','ddc4bc1e:src/features/candidates/composition.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8',maxBuffer:1<<26});
 const old=(()=>{const module={exports:{}},near=createRequire(new URL('./src/features/candidates/composition.js',import.meta.url));vm.runInNewContext(before,{module,exports:module.exports,require:near,globalThis:{},Math,Number,Object,Array,Map,Set,WeakMap,Float64Array,JSON,Promise,Error,Infinity,NaN,isFinite});return module.exports;})();
 const C=require('./src/features/candidates/composition.js'),A=require('./astronotes-align.js');
 let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;

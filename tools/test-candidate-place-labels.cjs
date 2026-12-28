@@ -1,4 +1,4 @@
-// 2026-11-13: 古い画面（場所選びシートの「この日の候補」タブ #placeTab-candidates、#skyMapDates の帯）向けで、今の画面では動かない（変更前の4c1092c8でも同じ所で止まる）。
+// 2026-11-13: 古い画面（場所選びシートの「この日の候補」タブ #placeTab-candidates、#skyMapDates の帯）向けで、今の画面では動かない（変更前の315f35f4でも同じ所で止まる）。
 // 今の画面の同じ中身は常時の19本（tools/run-trial-checks.sh の unified・workspace・date・preview-swipe など）が確かめる。
 require('./no-open-meteo.cjs');
 require('./explore-open-conditions.cjs'); // 2026-11-26 探すは地図の段で始まる。検索の段を確かめるため入口で撮影条件を開く

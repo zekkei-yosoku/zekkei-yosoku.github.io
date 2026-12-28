@@ -7,7 +7,7 @@ const AccountSync=require('./src/services/account-sync.js');
 const Storage=require('./src/ports/storage.js');
 const read=p=>p.startsWith('./src/')&&p.endsWith('.js')?sourceUnit(p):readFileSync(new URL(p,import.meta.url),'utf8');
 // 比較元はWeb97356e2のaccount controller実ソース。無ければ失敗させる（skipで合格にしない）。
-const oldController=execFileSync('git',['show','97356e2:src/features/account/controller.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8'});
+const oldController=execFileSync('git',['show','31f21ea:src/features/account/controller.js'],{cwd:new URL('.',import.meta.url),encoding:'utf8'});
 const oldSync=oldController.slice(oldController.indexOf('/// 送れなかったものを覚えておく。'),oldController.indexOf('// 「保持する」の希望。'));
 const status=read('./src/features/account/status.js'),toItemSource=status.slice(status.indexOf('const toItem ='));
 const recordSyncSource=read('./src/features/account/record-sync.js');
