@@ -31,7 +31,7 @@ function install(){
      assumedObserver:{latitude:point.latitude,longitude:point.longitude,elevation:25,eyeM:1.5},event:{at:AstroNotesCandidateComposition.timeRange(plan).start+12*3600000},
      quality:{visibility:'model-clear',photographyClass:'normal'},modelEvidence:{kind:'synthetic-recommended-fixture'}};
    }});
-   return {...engine,searchRecommended:async(plan,options)=>{const result=await engine.searchRecommended(plan,{...options,...(roundFixture.budget?{hardBudgetMs:roundFixture.budget}:{})});roundFixture.pages.push(structuredClone(result));return result;}};
+   return {...engine,prime:(plan,saved)=>saved?.preparedOn?false:engine.prime(plan,saved),searchRecommended:async(plan,options)=>{const result=await engine.searchRecommended(plan,{...options,...(roundFixture.budget?{hardBudgetMs:roundFixture.budget}:{})});roundFixture.pages.push(structuredClone(result));return result;}};
   };}});
  }});
 }

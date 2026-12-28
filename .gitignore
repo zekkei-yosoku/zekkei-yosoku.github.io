@@ -27,5 +27,5 @@ data/*
 !data/osm-places/
 # 2026-11-13 探す（新しい撮影地点）の見える場所の地図（組み込みの対象。tools/build-visibility-maps.mjs で作る。画面が読む）
 !data/visibility/
-# 2026-12-28 前もって探した答え（tools/build-candidate-answers.cjs で作る。画面が読む）
-!data/candidate-answers/
+# 2026-12-28 場所カード（tools/build-candidate-places.cjs で作る。画面が読む）
+!data/candidate-places/

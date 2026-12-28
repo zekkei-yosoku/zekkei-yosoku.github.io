@@ -160,8 +160,8 @@ test('準備中/失敗/空帯は無制限探索へ戻さず、body/state/night�
 });
 
 test('最終候補は追加候補も含め、種ではなく解かれた撮影地点の薄明で判定する',async()=>{
- const source=readFileSync(new URL('./src/features/candidates/ui.js',import.meta.url),'utf8'),start=source.indexOf('acceptCandidate:'),end=source.indexOf('},evaluate:',start);
- assert(start>0&&end>start);const acceptCandidate=vm.runInNewContext('('+source.slice(start+'acceptCandidate:'.length,end+1)+')',{AstroNotesShooting:S,AstroNotesBodies:B,facilityClosedAt:r=>!!r.closed});
+ const source=readFileSync(new URL('./src/features/candidates/ui.js',import.meta.url),'utf8'),start=source.indexOf('const acceptCandidate='),end=source.indexOf('\n};',start);
+ assert(start>0&&end>start);const acceptCandidate=vm.runInNewContext('('+source.slice(start+'const acceptCandidate='.length,end+2)+')',{AstroNotesShooting:S,AstroNotesBodies:B,facilityClosedAt:r=>!!r.closed});
  // 目標物でちょうど薄明終わりの時刻を実計算で求め、東西の近い地点の昼夜差を使う。
  let lo=day+16*3600000,hi=day+18*3600000;for(let i=0;i<36;i++){const mid=(lo+hi)/2;if(B.state('sun',mid,target,{refraction:false}).altitude>-6)lo=mid;else hi=mid;}
  const at=(lo+hi)/2,night={...observer,longitude:target.longitude+.2},light={...observer,longitude:target.longitude-.2};

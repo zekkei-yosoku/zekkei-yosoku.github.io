@@ -72,7 +72,7 @@ spec('T-5','中心を撮影地点へ戻すと重なる日時が戻る','full','#
 spec('G-1','撮影地点がないと条件欄を開く','full','#/explore',async p=>{await ready(p);await p.locator('#mapWsNewPlaces').click();await wait(p);assert.ok(await fields(p),'条件欄が開かない');});
 spec('G-2','条件があると地図を見せたまま撮影地点を探すシートで探し始める','full','#/explore',async p=>{await both(p);await p.locator('#mapWsNewPlaces').click();await wait(p,300);const s=await body(p);hasText(s,'撮影地点を探す');assert.ok(/撮影候補を確認しています|候補/.test(s));assert.ok(await shown(p,'#skyMapView'),'地図が消えた');});
 spec('G-5','キャンセルは探索を止めて続きを探すに変わり、閉じるで地図へ戻る','full','#/explore',async p=>{await both(p);await p.locator('#mapWsNewPlaces').click();await p.locator('#candidateSearchAction[data-candidate-started]').waitFor({timeout:10000});await wait(p,1500);
- // 前もって探した答えがある日はすぐ出る（2026-12-28）ので、探し直してから止める。答えの期間の外では、始まっている探索をそのまま止める。
+ // 場所カードで答えられる日はすぐ出る（2026-12-28）ので、探し直してから止める。答えられない日は、始まっている探索をそのまま止める。
  if((await text(p,'#candidateSearchAction')).trim()==='候補を探し直す'){await p.locator('#candidateSearchAction').click();await wait(p,500);}
  assert.equal((await text(p,'#candidateSearchAction')).trim(),'キャンセル');await p.locator('#candidateSearchAction').click();await wait(p,500);hasText(await body(p),'探索をキャンセルしました');assert.equal((await text(p,'#candidateSearchAction')).trim(),'続きを探す');await p.locator('#exploreBackToMap').click();await wait(p,2500);assert.ok(await shown(p,'#mapWsCardView'),'地図に戻らない');assert.ok(!/撮影候補を確認しています/.test(await body(p)),'遅れた探索が出る');});
 

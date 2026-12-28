@@ -30,7 +30,8 @@ function fixture(tools){
     return {id:day+'-'+point.id,requestKey:plan.requestKey,recommend:true,placeKind:point.placeKind,rank:point.id==='park'?1:0,quality:{photographyClass:'normal',visibility:'model-clear',...(targetAngleDeg===undefined?{}:{targetAngleDeg})},place:{name:day+(point.placeKind==='park'?' 公園':' 河川沿いの広場'),latitude:point.latitude,longitude:point.longitude,elevation:25,groundManualM:25,standAglM:4,decks:[]},assumedObserver:obs,event:{at:at+(dateFixture.positionDemo?['tip','gallery','deck'].indexOf(point.id)*600000:0),targetPosition:{x:.5,y:point.id==='park'?.8:.2},radius:.25,azimuth:g?.azimuth??180+(point.id==='park'?-.18:.18),targetAzimuth:reference?.azimuth??180,targetAltitude:reference?.angle??10,altitude:g?.angle??10+(point.id==='park'?.18:-.18),partId:plan.partId,side:'rise',relation:point.id==='park'?'near':'exact'}};
    }});
    const cached=engine.cached.bind(engine);engine.cached=plan=>{const result=cached(plan);if(result&&dateFixture.startDuringRestore){dateFixture.startDuringRestore=false;queueMicrotask(()=>document.getElementById('candidateSearchAction')?.click());}return result;};
-   return engine;
+   // 作り物の場所で探す動きを見る検査なので、配った場所カードの答えは受け取らない（2026-12-28。カードは test-candidate-prepared-answers.mjs と test-candidate-place-cards.mjs）。
+   return {...engine,prime:(plan,saved)=>saved?.preparedOn?false:engine.prime(plan,saved)};
   };}});
  }});
 }

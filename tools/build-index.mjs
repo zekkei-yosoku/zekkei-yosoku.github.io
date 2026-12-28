@@ -66,7 +66,7 @@ export function renderGeneratedAsset(asset,{directory=root,read=path=>readFileSy
  new vm.Script(result.html,{filename:asset.output});
  return {html:result.html,sources:result.sources,data};
 }
-// 検索の答えを決めるコードとデータの版。前もって探した答え（data/candidate-answers/）は、この版が同じ間だけ使う。
+// 検索の答えを決めるコードとデータの版。場所カード（data/candidate-places/）は、この版が同じ間だけ使う。
 // 画面だけの部品（searchRules に無いもの）を直しても変わらない。ui.js と candidate-picker.js は、検索の部品を組み立てる区間と場所の数え方だけを数える。
 export function searchRules(directory=root){
  const manifest=JSON.parse(readFileSync(resolve(directory,'src/source-manifest.json'),'utf8')),asset=manifest.generatedAssets.find(a=>a.searchRules);

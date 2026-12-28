@@ -20,6 +20,8 @@ async function open(browser,width,theme){
   if(/zekkei-api|localhost:8787/.test(u.origin))return route.fulfill({json:{allowed:true,tool:'skymap',loginId:'map-stage',tools,favorites:[],sightings:[],records:[],rev:1}});
   if(u.host==='nominatim.openstreetmap.org')return route.fulfill({json:{address:{city:'テスト市',quarter:'選んだ地点'}}});
   if(/open-meteo|cyberjapandata|overpass|openstreetmap|wikidata/.test(u.host))return route.abort();
+  // 候補がまだ無い時の地図の動きを見る。場所カードがあると、見つかった候補が入るように地図が合う（2026-12-28）。
+  if(u.pathname.includes('/candidate-places/'))return route.fulfill({json:{format:0}});
   return route.continue();});
  const page=await context.newPage();page.setDefaultTimeout(30000);const errors=[];collectPageErrors(page,errors);
  await page.goto(base+'index.html#/explore');

@@ -4392,50 +4392,193 @@ api.outsideDistance=outsideDistance;api.requestKey=requestKey;api.regionsFor=reg
 if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFor,createGenericSearch,bandSeeds,distanceSeeds};
 })(globalThis);
 
-/* 前もって探した答え（data/candidate-answers/、tools/build-candidate-answers.cjs が作る）を、同じ条件の検索の結果として読み出す。
+/* 場所カード: 対象が見える立ち位置と、そこから対象のまわりで「何度から上なら空が見えるか」を、前もって1回だけ調べたもの
+ * （data/candidate-places/、tools/build-candidate-places.cjs が作る）。日付によらないので、どの日でも天体の通り道を重ねるだけで答えが出る。
+ * 2026-12-28 ユーザー「基本同じ場所で撮れるのは一年に2回だよね? なんかアルゴリズムでいい感じに導き出せないの?」。
+ * 輪郭すれすれは推定の誤りが多いので候補にしない。確かな候補が無く、すれすれか不明の場所だけがある日は、答えずに今までの検索へ回す。
+ * ここは計算だけ。通信・画面・保存に触れない。 */
+(function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPlaceCards=api;})(globalThis,function(){
+'use strict';
+const {Geo}=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),{angleDiff}=Geo;
+const FORMAT=1,D=Math.PI/180,R=6371008.8,DAY=86400000,MINUTE=60000;
+// 輪郭は度の1000倍の整数。BLOCKED はその方位で空が見えない、null は調べきれなかった方位。
+const BLOCKED=99000,MARGIN_DEG=.05,FLOOR=-590;
+// 円の中の見る点（generic-evaluator.js visibility と同じ9点）。
+const SAMPLES=[[0,.9],[0,0],[0,-.9],[.9,0],[-.9,0],[.6364,.6364],[-.6364,.6364],[.6364,-.6364],[-.6364,-.6364]];
+const angleOf=tangent=>Math.atan(tangent*D)/D;
+// 対象の形は、先端から下への長さ(m)と左右の幅(m)の表。どの場所でも距離で割れば見かけの形になる。
+function shape(profile,distanceM){
+ const deg=m=>Math.atan2(m,distanceM)/D;
+ return profile.map(([from,to,left,right])=>({bottom:-deg(to),top:-deg(from),left:deg(left),right:deg(right)}));
+}
+function nearest(rows,x,y){
+ let best=Infinity,point=null;
+ for(const r of rows){const px=Math.max(r.left,Math.min(r.right,x)),py=Math.max(r.bottom,Math.min(r.top,y)),d=(px-x)**2+(py-y)**2;if(d<best){best=d;point=[px,py];}}
+ return {distance:Math.sqrt(best),point};
+}
+function open(place,profile,align){
+ const project=align.viewProjector(place.azimuth,place.angle),rows=shape(profile,place.distanceM);
+ const bounds={minX:Math.min(...rows.map(r=>r.left)),maxX:Math.max(...rows.map(r=>r.right)),minY:Math.min(...rows.map(r=>r.bottom)),maxY:Math.max(...rows.map(r=>r.top))};
+ const {latitude,longitude,elevation,eyeM}=place.row.assumedObserver,eyeElevation=elevation+eyeM;
+ return {place,project,rows,bounds,eye:{latitude,longitude,elevation:eyeElevation},horizon:eyeElevation>0?-Math.acos(R/(R+eyeElevation))/D:0};
+}
+// その日の天体の通り道。場所の差（50kmで1°未満）は後で正確に直すので、対象の位置で1回だけ粗く求める。
+const TRACK_STEP=20*MINUTE,TRACK_SLACK=60*MINUTE;
+function track(bodies,body,target,start){
+ const eye={latitude:target.latitude,longitude:target.longitude,elevation:30},points=[];
+ for(let at=start-TRACK_SLACK;at<=start+DAY+TRACK_SLACK;at+=TRACK_STEP){const s=(bodies.direction||bodies.state)(body,at,eye);points.push({at,azimuth:s.azimuth,altitude:s.apparentAltitude});}
+ return points;
+}
+function crossings(points,azimuth,angle){
+ const out=[];
+ for(let i=1;i<points.length;i++){
+  const a=points[i-1],b=points[i],from=angleDiff(a.azimuth,azimuth),to=angleDiff(b.azimuth,azimuth);
+  if(Math.abs(to-from)>90||from===to||from>0===to>0&&from!==0)continue;
+  const share=from/(from-to),altitude=a.altitude+(b.altitude-a.altitude)*share;
+  // 重なる高さから遠い日は、場所ごとの計算をせずに外す。
+  if(altitude<-3||altitude>angle+4)continue;
+  out.push(a.at+(b.at-a.at)*share);
+ }
+ return out;
+}
+function sample(card,bodies,body,at){
+ const state=(bodies.direction||bodies.state)(body,at,card.eye),xy=card.project(state.azimuth,state.apparentAltitude);
+ if(!xy)return null;
+ const {distance,point}=nearest(card.rows,...xy),angle=angleOf(distance),radius=state.angularRadius,gap=Math.max(0,angle-radius);
+ const below=angle>radius&&xy[1]<point[1]&&Math.abs(xy[1]-point[1])>Math.abs(xy[0]-point[0]);
+ const above=(state.upperAltitude??state.apparentAltitude+radius)>=card.horizon;
+ // 許容は composition.js nearPolicy と同じ、見かけの半径の2倍。
+ return {at,state,xy,angle,gap,tolerance:2*radius,eligible:above&&!below&&gap<=2*radius+1e-10,cost:gap+(below?10:0)+(above?0:20)};
+}
+// 0 見えない、1 輪郭すれすれか不明、2 確か。どれか1点でも確かに空へ出ていれば、天体は見える。
+function sees(card,{state},align){
+ const {sky,step}=card.place,half=(sky.length-1)/2,radius=state.angularRadius,unproject=align.viewUnprojector(state.azimuth,state.apparentAltitude);
+ const up=(state.upperAltitude??state.apparentAltitude+radius)-state.apparentAltitude,down=state.apparentAltitude-(state.lowerAltitude??state.apparentAltitude-radius),tan=v=>Math.tan(v*D)/D;
+ let best=0;
+ for(const [x,y] of SAMPLES){
+  const [azimuth,altitude]=unproject(x*tan(radius),y*tan(y>=0?up:down)),seen=card.project(azimuth,altitude);
+  if(!seen||nearest(card.rows,...seen).distance<1e-9)continue;
+  const at=angleDiff(azimuth,card.place.azimuth)/step+half,i=Math.floor(at);
+  // 測った範囲の外と、測った下限より下は、見えないとも見えるとも言わない。
+  if(i<0||i>=sky.length-1){best=Math.max(best,1);continue;}
+  const pair=[sky[i],sky[i+1]],around=[...pair,sky[i-1]??BLOCKED,sky[i+2]??BLOCKED];
+  if(pair.includes(null)){best=Math.max(best,1);continue;}
+  // 建物の間の細い隙間は刻みの間で読み違えるので、両隣の方位も含めた一番高い輪郭より上だけを確かとする。
+  if(!around.includes(null)&&altitude>Math.max(...around)/1000+MARGIN_DEG)return 2;
+  if(altitude>Math.min(...pair)/1000-MARGIN_DEG||Math.min(...pair)<=FLOOR)best=1;
+ }
+ return best;
+}
+const REFINE=[60,30,15,7.5,3,1].map(s=>s*1000),SPAN_STEP=30000,SPAN_COUNT=30;
+// 1つの場所で、その日に重なって見える時刻。{at,interval,certain}。重なっても隠れる時は hidden に数える。
+function passes(card,{bodies,align,body,start,points}){
+ const out=Object.assign([],{hidden:0}),end=start+DAY-1,cache=new Map(),inDay=at=>Math.max(start,Math.min(end,at));
+ const look=at=>{at=inDay(at);if(!cache.has(at))cache.set(at,sample(card,bodies,body,at));return cache.get(at);};
+ for(const rough of crossings(points,card.place.azimuth,card.place.angle)){
+  let best=null;const take=q=>{if(q&&(!best||q.cost<best.cost-1e-12||Math.abs(q.cost-best.cost)<=1e-12&&q.angle<best.angle))best=q;};
+  for(let i=-10;i<=10;i++)take(look(rough+i*2*MINUTE));
+  if(!best||best.cost>2)continue;
+  for(const width of REFINE){const at=best.at;take(look(at-width));take(look(at+width));}
+  if(!best.eligible)continue;
+  // 重なっている間のどこかで見えればよい。最も重なる時刻から外へ順に見る。
+  const alive=[true,true],times=[best];
+  for(let i=1;i<=SPAN_COUNT&&(alive[0]||alive[1]);i++)for(const [k,sign] of [[0,-1],[1,1]]){if(!alive[k])continue;const at=best.at+sign*i*SPAN_STEP,q=at<start||at>end?null:look(at);if(q?.eligible)times.push(q);else alive[k]=false;}
+  let chosen=null,grade=0;for(const q of times){const g=sees(card,q,align);if(g>grade){grade=g;chosen=q;if(g===2)break;}}
+  if(!grade){out.hidden++;continue;}
+  if(out.some(p=>Math.abs(p.at-chosen.at)<5*MINUTE))continue;
+  const all=times.map(q=>q.at);out.push({at:chosen.at,sample:chosen,times,interval:[Math.min(...all),Math.max(...all)],certain:grade===2});
+ }
+ return out;
+}
+// 検索（generic-evaluator.js accepted.push）が返すのと同じ形の候補。時刻で変わる所だけを入れ直す。
+function rowOf(card,pass,{bodies,body,start,photographability}){
+ const {row:base,distanceM:_m}=card.place,{state,gap,angle,xy,tolerance}=pass.sample,observer=base.assumedObserver,at=pass.at,b=card.bounds;
+ const sun=bodies.state('sun',at,{...observer,...card.eye}).apparentAltitude,later=bodies.state(body,at+1000,card.eye).apparentAltitude,overlaps=angle<=state.angularRadius;
+ const id=[base.surfaceId||observer.sourceId||'surface',observer.latitude.toFixed(7),observer.longitude.toFixed(7),observer.elevation.toFixed(2),Math.round(at/1000)].join(':');
+ return {...base,id,place:{...base.place,id},rank:[Math.round(card.place.angle*10)/10,gap],quality:{...base.quality,photographyClass:photographability(body,state,sun)},
+  event:{at,intersects:overlaps,nearTarget:true,relation:overlaps?'silhouette-overlap':'near',matchMode:'near',partId:'__whole',contactLimb:'center',gapAngleDeg:gap,gapAngleRad:gap*D,toleranceAngleDeg:tolerance,toleranceAngleRad:tolerance*D,
+   radius:state.angularRadius,altitude:state.apparentAltitude,azimuth:state.azimuth,targetAzimuth:card.place.azimuth,targetAltitude:card.place.angle,
+   targetPosition:{x:(xy[0]-b.minX)/(b.maxX-b.minX),y:(xy[1]-b.minY)/(b.maxY-b.minY)},sunAltitude:sun,side:later<state.apparentAltitude?'set':'rise',targetGeometryKind:'silhouette',timeInterval:pass.interval,timeIntervalSampled:true,visibility:'unknown'}};
+}
+// file: 配ったカード。戻り値は検索の結果と同じ形、または確かに答えられない日は null。
+function create(file,{bodies,align,photographability}){
+ if(file?.format!==FORMAT||!Array.isArray(file.places)||!Array.isArray(file.profile))return null;
+ const cards=file.places.map(place=>{const {surface,evidence,...observer}=place.row.assumedObserver,sourceEvidence=file.evidence[evidence];
+  return open({...place,row:{...place.row,sourceEvidence,assumedObserver:{...observer,surfaceGeometry:file.surfaces[surface],sourceEvidence}}},file.profile,align);});
+ function answer({body,start,accept=()=>true}){
+  const points=track(bodies,body,file.target,start),rows=[],refused={};let unsure=0,blocked=0,shownPlaces=0;
+  for(const card of cards){
+   const found=passes(card,{bodies,align,body,start,points});let doubtful=false,shown=false,reason='';
+   for(const pass of found){
+    // 1年通して確かな日が無かった場所（borderline）は、どの日も候補にしない。
+    if(!pass.certain||card.place.borderline){doubtful=true;continue;}
+    const made=q=>rowOf(card,q,{bodies,body,start,photographability});let row=made(pass),accepted=accept(row);
+    // その時刻に入れない（閉館・夜間）なら、同じ重なりの中の、入れて確かに見える時刻を探す。
+    if(accepted!==true)for(const q of pass.times){
+     if(q===pass.sample||sees(card,q,align)!==2)continue;
+     const other=made({...pass,at:q.at,sample:q});if(accept(other)===true){row=other;accepted=true;break;}
+    }
+    if(accepted===true){rows.push(row);shown=true;}else if(typeof accepted==='string')reason=accepted;
+   }
+   // 件数は場所ごとに1つ。
+   if(shown)shownPlaces++;else if(doubtful)unsure++;else if(reason)refused[reason]=(refused[reason]||0)+1;else if(found.hidden)blocked++;
+  }
+  if(!rows.length&&unsure)return null;
+  rows.sort((a,b)=>a.event.at-b.event.at);
+  const others=blocked+unsure+shownPlaces+Object.values(refused).reduce((a,b)=>a+b,0);
+  return {rows,preparedOn:file.preparedOn,counts:{checked:cards.length,unknown:0,blocked,noOverlap:cards.length-others,unverified:unsure,heightUnknown:0,nearBuilding:0,
+    obstacle:0,outsideFrame:0,offDistance:0,mapRegions:0,mapPoints:0,sameArea:0,deferred:0,shown:shownPlaces,...refused},
+   retryAt:0,limited:true,coverageStatus:'partial',jobStatus:'complete',canContinue:false,coverage:{regions:file.regions,pendingPoints:0,timeDeferredPoints:0,retryPending:0,retryPoints:0,retrySources:0,nextCursor:null,approximateInverse:true},dataVersion:'generic-v1'};
+ }
+ return {answer,cards};
+}
+return {FORMAT,BLOCKED,create,open,passes,sees,track,rowOf};
+});
+
+/* 標準の条件の検索に、前もって作った場所カード（place-cards.js、data/candidate-places/）で答える。日付の期限は無い。
  * 2026-12-28 ユーザー「太陽の条件も30秒以内にして」: 1日分の検索はiPhone 15で224秒かかり、計算の工夫では30秒に届かないため。
- * 条件が1つでも違う、規則（検索に効くコードとデータ）の版が違う、読めない時は null を返し、今までどおり探す。画面・保存に触れない。 */
+ * 日付以外の条件が1つでも違う、規則（検索に効くコードとデータ）の版が違う、読めない、確かに答えられない時は null を返し、今までどおり探す。
+ * 読み込みと照合だけ。画面・保存に触れない。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPreparedAnswers=api;})(globalThis,function(){
 'use strict';
 const Core=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),FORMAT=1;
-// requestKey（generic-search.js）の並び。0は利用者のIDなので空にし、11は日付なので索引の側で持つ。
+// requestKey（generic-search.js）の並び。0は利用者のIDなので空にし、11は日付なので別に取り出す。
 const OWNER=0,TIME=11;
 function conditions(requestKey){
  const parts=JSON.parse(requestKey),time=parts[TIME];if(time?.kind!=='day'||!Number.isFinite(time.at))return null;
  parts[OWNER]='';parts[TIME]={...time,at:0};
- return {body:parts[1],targetId:parts[2]?.id,date:Core.Jst.date(time.at),key:JSON.stringify(parts)};
+ return {body:parts[1],targetId:parts[2]?.id,start:time.at,key:JSON.stringify(parts)};
 }
-// visibility（見通しを確かめた光線の記録）は探した後に読む所が無く、容量の6割を占めるので配らない。
-function pack({key,result},preparedOn){
- const {requestKey:_key,cached:_cached,...rest}=result,{key:own,date}=conditions(key);
- return {format:FORMAT,preparedOn,key:own,date,result:{...rest,rows:result.rows.map(({requestKey:_k,visibility:_v,...row})=>row)}};
-}
-function unpack(file,requestKey){
- const wanted=conditions(requestKey),start=Date.parse(wanted?.date+'T00:00:00+09:00');
- if(file?.format!==FORMAT||!Array.isArray(file.result?.rows)||file.key!==wanted?.key||file.date!==wanted.date)return null;
- if(!file.result.rows.every(row=>row.event?.at>=start&&row.event.at<start+86400000))return null;
- return {...file.result,preparedOn:file.preparedOn,requestKey,rows:file.result.rows.map(row=>({...row,requestKey}))};
-}
-function create({load,rules,fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):null),base='data/candidate-answers/',timeoutMs=8000}={}){
- async function read(requestKey,signal){
+// open(file): 届いたカードから {answer({body,start,accept})} を作る。1つの対象のカードは一度だけ読み、どの日にも使う。
+function create({load,open,rules,fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):null),base='data/candidate-places/',timeoutMs=8000}={}){
+ const opened=new Map();
+ async function read(targetId,hash,signal){
+  const r=await fetchImpl(base+targetId+'.json.gz?v='+hash,{signal});if(!r.ok)throw Error('place-cards');
+  const bytes=await r.arrayBuffer();if(!(await Core.Digest.sha256Hex(bytes)).startsWith(hash))throw Error('place-cards-version');
+  const cards=open(JSON.parse(await decompressCandidateBytes(bytes).text()));if(!cards)throw Error('place-cards-format');return cards;
+ }
+ async function cardsFor(requestKey,signal){
   const wanted=conditions(requestKey);if(!wanted||!rules)return null;
-  const index=await load('candidate-answers/index.json');
-  if(index?.format!==FORMAT||index.rules!==rules)return null;
-  const set=index.sets?.[wanted.targetId+'-'+wanted.body],hash=set?.key===wanted.key?set.days[wanted.date]:null;if(!hash)return null;
-  const r=await fetchImpl(base+wanted.targetId+'-'+wanted.body+'/'+wanted.date+'.json.gz?v='+hash,{signal});if(!r.ok)throw Error('prepared-answer');
-  const bytes=await r.arrayBuffer();if(!(await Core.Digest.sha256Hex(bytes)).startsWith(hash))throw Error('prepared-answer-version');
-  return unpack(JSON.parse(await decompressCandidateBytes(bytes).text()),requestKey);
+  const index=await load('candidate-places/index.json');if(index?.format!==FORMAT||index.rules!==rules)return null;
+  const own=index.targets?.[wanted.targetId];if(!own?.hash||own.keys?.[wanted.body]!==wanted.key)return null;
+  const held=opened.get(own.hash)||await read(wanted.targetId,own.hash,signal);opened.set(own.hash,held);
+  return {wanted,cards:held};
  }
  // 電波が悪い所で待たせ続けない。間に合わなければ今までどおり探す。
- async function find(requestKey,signal){
-  const own=new AbortController(),stop=()=>own.abort();let timer;if(signal?.aborted)return null;signal?.addEventListener('abort',stop,{once:true});
-  try{return await Promise.race([read(requestKey,own.signal),new Promise(done=>{timer=setTimeout(()=>{own.abort();done(null);},timeoutMs);})]);}
-  catch(e){if(signal?.aborted)return null;throw e;}
+ // before: 候補を絞るのに要る情報（営業時間）の読み込み。カードと同時に待ち、読めなければ答えない。
+ async function find(requestKey,signal,accept,before=async()=>{}){
+  if(signal?.aborted)return null;const own=new AbortController();let timer,stop;
+  const givenUp=new Promise(done=>{stop=()=>{own.abort();done(null);};timer=setTimeout(stop,timeoutMs);});signal?.addEventListener('abort',stop,{once:true});
+  try{
+   const ready=await Promise.race([Promise.all([cardsFor(requestKey,own.signal),before()]).then(([cards])=>cards),givenUp]);if(!ready||signal?.aborted)return null;
+   const result=ready.cards.answer({body:ready.wanted.body,start:ready.wanted.start,accept});
+   return result&&{...result,requestKey,rows:result.rows.map(row=>({...row,requestKey}))};
+  }catch(e){if(signal?.aborted)return null;throw e;}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',stop);}
  }
  return {find};
 }
-return {FORMAT,conditions,pack,unpack,create};
+return {FORMAT,conditions,create};
 });
 
 /* Trial-only composition draft. Canvas picks the visible surface of the existing approximate drawing model; not surveyed geometry. */
@@ -5614,7 +5757,7 @@ function distanceRange(target,composed=false){
  return {...(choice==='near'?{maxDistanceM:m}:{minDistanceM:m}),distanceChosen:choice!=='far'};
 }
 const dataTag=new URL(document.currentScript.src,location.href).searchParams.get('v')||'0';
-const dataHashes={"candidate-viewpoints.json":"f9496da00f09be194ea770c3c7e851afd84f388fe5fa388922635e53c86950c5","candidate-surveyed-viewpoints.json":"04cdbec2b777e9e2725cca737e194efb8cfcab94544cedaa62f16ed9873187ff","candidate-facility-hours.json":"acfbe6f0f37eb2897fefae237d85bc2f7168e6ff9e530ff15afea2635977895e","candidate-stations.json":"ee6c6248b7258bd02fc7df40f7cc4e6eec7e810ab0b1285285e6d9a5f1881c0e","candidate-terrain.json":"5c78165203510383eab45feb0e2195a06c6f4d8ec5f3e682db941ca705279779","candidate-buildings.json":"e4ec51ed732be60108959a7854cdd5ae8aab46a94aaa026f0d5094101e1f4c8a","building-heights/index.json":"77a390e9e8a76264d0aad3e53b60a8ed1f7efc4243abc39c1dd65e9d5994fb12","building-shapes/index.json":"0298fc54cd928ed403b637b456b0871fe984d3978a02961a40e89e07c7d6c10c","osm-places/index.json":"101f0c969fcfdf205b775f6dad761b00b99264fd4c6905a751da38de859a4bdc","candidate-surfaces.json":"de16ae6e56aa05a1d4a7d6d0fa8974a4373183f35e8282f412f7fbd7c637751f","candidate-sidewalks.json":"efc42ec01902232f52ec36e84808dc3400892d91c5ddf663d91ef34bb123e48a","candidate-label-addresses.json":"3919fc5e919863ba593174cdd805f860d41882938667055ab456b9abe33d869b","candidate-label-facilities.json":"ca92359defa9b765fe86db8bf5053cd5921182a39af1975b9324274615efdf53","candidate-towns/index.json":"5ef17e0a21bd0dbad7d4b7244b157cafa0205a07d0e088d1f1876c06435df1b1","visibility/tokyotower.json":"c84ac9ff18a62aa3441c6a7a099f94de7873e7a4c49e86c39cec7dd52d65fdc6","visibility/skytree.json":"014ae6629d51233b56fb73f8dcafdfd7df45a632070e08c030defeae75cb7630","visibility/tocho-building.json":"9d953e2b62591e2b67fafd7f841cfc8d4643ab945309bb2eb89f495e88c40458","visibility/shibuya-sky.json":"fb4c4990b1fcd55dac45d92a96cffc0062c0fb5dbaaedc14b31c466f2e3b6bc5","visibility/azabudai-hills.json":"ac28e1b2ec05a20d5e98159e19961428e2e137e70a33e1ad644c1f2c2a907a64","visibility/kabukicho-tower.json":"f237c33491c5643248c5a8e5acd40671b604b5cc559fe1f05440d4df7903c298","visibility/tower-terror.json":"8c7c0e667c8ee8699cfe44db094b40668a8596f36edd9e9558554451f07c037f","visibility/cinderella.json":"d8df5afa0b15b14d1ccfb448c4a035c3821f9f0b63f34895d6ac112dc9902201","visibility/tinkerbell.json":"4f8936733b89e0816c1146e71b1dd20f57f79e99020a1202f31fd52e005b50ac","candidate-answers/index.json":"5eb66171977c89e5fc337cf43326309fdaf4460341cf1ac7fa1ec99206a4a74c"};
+const dataHashes={"candidate-viewpoints.json":"f9496da00f09be194ea770c3c7e851afd84f388fe5fa388922635e53c86950c5","candidate-surveyed-viewpoints.json":"04cdbec2b777e9e2725cca737e194efb8cfcab94544cedaa62f16ed9873187ff","candidate-facility-hours.json":"acfbe6f0f37eb2897fefae237d85bc2f7168e6ff9e530ff15afea2635977895e","candidate-stations.json":"ee6c6248b7258bd02fc7df40f7cc4e6eec7e810ab0b1285285e6d9a5f1881c0e","candidate-terrain.json":"5c78165203510383eab45feb0e2195a06c6f4d8ec5f3e682db941ca705279779","candidate-buildings.json":"e4ec51ed732be60108959a7854cdd5ae8aab46a94aaa026f0d5094101e1f4c8a","building-heights/index.json":"77a390e9e8a76264d0aad3e53b60a8ed1f7efc4243abc39c1dd65e9d5994fb12","building-shapes/index.json":"0298fc54cd928ed403b637b456b0871fe984d3978a02961a40e89e07c7d6c10c","osm-places/index.json":"101f0c969fcfdf205b775f6dad761b00b99264fd4c6905a751da38de859a4bdc","candidate-surfaces.json":"de16ae6e56aa05a1d4a7d6d0fa8974a4373183f35e8282f412f7fbd7c637751f","candidate-sidewalks.json":"efc42ec01902232f52ec36e84808dc3400892d91c5ddf663d91ef34bb123e48a","candidate-label-addresses.json":"3919fc5e919863ba593174cdd805f860d41882938667055ab456b9abe33d869b","candidate-label-facilities.json":"ca92359defa9b765fe86db8bf5053cd5921182a39af1975b9324274615efdf53","candidate-towns/index.json":"5ef17e0a21bd0dbad7d4b7244b157cafa0205a07d0e088d1f1876c06435df1b1","visibility/tokyotower.json":"c84ac9ff18a62aa3441c6a7a099f94de7873e7a4c49e86c39cec7dd52d65fdc6","visibility/skytree.json":"014ae6629d51233b56fb73f8dcafdfd7df45a632070e08c030defeae75cb7630","visibility/tocho-building.json":"9d953e2b62591e2b67fafd7f841cfc8d4643ab945309bb2eb89f495e88c40458","visibility/shibuya-sky.json":"fb4c4990b1fcd55dac45d92a96cffc0062c0fb5dbaaedc14b31c466f2e3b6bc5","visibility/azabudai-hills.json":"ac28e1b2ec05a20d5e98159e19961428e2e137e70a33e1ad644c1f2c2a907a64","visibility/kabukicho-tower.json":"f237c33491c5643248c5a8e5acd40671b604b5cc559fe1f05440d4df7903c298","visibility/tower-terror.json":"8c7c0e667c8ee8699cfe44db094b40668a8596f36edd9e9558554451f07c037f","visibility/cinderella.json":"d8df5afa0b15b14d1ccfb448c4a035c3821f9f0b63f34895d6ac112dc9902201","visibility/tinkerbell.json":"4f8936733b89e0816c1146e71b1dd20f57f79e99020a1202f31fd52e005b50ac","candidate-places/index.json":"6d4c5be187641fd3710d272824b0accb5bf6e5ef0b1f6282a544e28fb08bd535"};
 // The trial keeps no copy of this data: its page points at the production folder (build-preview.py).
 const dataBase=document.querySelector('meta[name="astronotes-data-base"]')?.content||'data/';
 async function readData(name,{signal,expectedHash=dataHashes[name],version=dataTag,priority}={}){
@@ -5872,12 +6015,14 @@ let evaluationBudgetStarted=false,advicePromise=null;
 // 調査済みの地点を判定する前に1回だけ待つ。読めなければ「要確認」のまま続ける。
 const facilityClosedAt=row=>globalThis.AstroNotesCandidateRecommend.facilityOf(row,availableLabels||{}).opening?.state==='closed';
 const adviceOnce=()=>advicePromise||=loadAdvice().finally(()=>{advicePromise=null;});
-const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,reachM:AstroNotesCandidateModel.towerQuality.reachM,lookAhead:16,enoughPoints:6,maxPointsPerBatch:160,acceptCandidate:(plan,row)=>{
+const acceptCandidate=(plan,row)=>{
  // その時刻に入れない施設は、見つけた数に入れない（先に見つかった10か所の枠を使わせない）。
  if(facilityClosedAt(row))return 'facilityClosed';
  if(!plan.pointNight)return true;const o=row.assumedObserver||row.place;if(!o)return false;
  return AstroNotesShooting.nightAllowed(plan.body,row.event?.at,{...o,elevation:(o.elevation??0)+(o.eyeM??o.eyeHeightAGL??1.5)},AstroNotesBodies);
-},evaluate:async(p,point,data,options)=>{const [model]=await Promise.all([loadModel(),point.surveyedTargets&&adviceMissing()?adviceOnce():null]);
+};
+const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,reachM:AstroNotesCandidateModel.towerQuality.reachM,lookAhead:16,enoughPoints:6,maxPointsPerBatch:160,acceptCandidate,
+ evaluate:async(p,point,data,options)=>{const [model]=await Promise.all([loadModel(),point.surveyedTargets&&adviceMissing()?adviceOnce():null]);
 if(plateauShapes&&String(p.target?.id||'').startsWith('fav:')&&!plateauShapes.attachedTo(p.target.id))await plateauShapes.prepare([p.target]).catch(()=>{});if(!options.isCurrent())throw Error('candidate-cancelled');
 if(!evaluationBudgetStarted){live.resetBudget();footprintGround.resetBudget();treeGround.resetBudget();
 evaluationBudgetStarted=true;}
@@ -5887,13 +6032,13 @@ evaluationBudgetStarted=true;}
 // and a fresh budget would forget what the others have used (2026-12-27).
 if(point.surveyedTargets){live.allow();try{return await model.evaluate(p,point,data,options);}finally{if(options.isCurrent())live.allow();}}
 return model.evaluate(p,point,data,options);}});
-// 前もって探した答え（prepared-answers.js）。条件が同じなら、探した結果としてそのまま一覧に出す。「候補を探し直す」はいつもここで探す。
-const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-answers/',rules:"20bb3d02c654d989"});
-// 10か所で止めた答えは記録の無い状態で探したもの。自分の記録の場所が混じる人には足りないので、今までどおり探す。
-const coversRecords=saved=>{const recorded=globalThis.MyPlacesUI?.savedPlaces?.()||[];return !(saved.canContinue&&saved.rows.some(row=>AstroNotesCandidatePicker.inRecords(row,recorded)));};
+// 前もって作った場所カード（prepared-answers.js）。条件が同じなら、探した結果としてそのまま一覧に出す。「候補を探し直す」はいつもここで探す。
+const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-places/',rules:"23dba2fc0bb43151",
+ open:file=>AstroNotesPlaceCards.create(file,{bodies:AstroNotesBodies,align:AstroNotesAlign,photographability:AstroNotesCandidateModel.photographability})});
 async function recall(plan,isCurrent,signal){
  try{
-  const saved=await preparedAnswers.find(key(plan),signal);if(!saved||!isCurrent()||!coversRecords(saved))return false;
+  // 営業時間が分からないまま施設を候補にしない。カードと同時に読み、読めなければ今までどおり探す。
+  const saved=await preparedAnswers.find(key(plan),signal,row=>acceptCandidate(plan,row),async()=>{if(adviceMissing())await adviceOnce();if(adviceMissing())throw Error('place-cards-advice');});if(!saved||!isCurrent())return false;
   return !!engine.prime(plan,saved);
  }
  catch(e){globalThis.AstroNotesErrors?.note('candidates.prepared',e);return false;}
@@ -6114,7 +6259,7 @@ function noCandidateReason(result){
   .filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]).map(([text,n])=>text+n.toLocaleString('ja-JP'));
  if(!c.checked)return '';
  const range=span?`対象から${km(span.fromM)===km(span.toM)?km(span.toM):km(span.fromM)+'〜'+km(span.toM)}の`:'';
- return ` ${range}${c.checked.toLocaleString('ja-JP')}地点を確認${why.length?'（'+why.join('・')+'）':''}。`;
+ return ` ${range}${result.preparedOn?`対象が見える場所として調べてある${c.checked.toLocaleString('ja-JP')}か所を確認`:c.checked.toLocaleString('ja-JP')+'地点を確認'}${why.length?'（'+why.join('・')+'）':''}。`;
 }
 function keepCandidateFeedbackInView(status){
  const feedback=status.parentElement;
@@ -6307,13 +6452,13 @@ function mount(){
    const tryAnother=main&&!rows.length&&!sourcePending&&!interrupted&&!result.paused&&!result.canContinue?
     (selected.minDistanceM||selected.maxDistanceM?' 日付を変えるか、「対象からの距離」を変えて探せます。':selected.seedBand?' 日付を変えるか、「地図の帯の中だけ」を外して探せます。':' 日付や検索範囲を変えると別の条件で探せます。'):'';
    const hunt=huntNote?.key===key(selected)?huntNote:null,note=hunt?(open.length?hunt.found:'')+hunt.missed:'';
-   const [,preparedMonth,preparedDate]=(result.preparedOn||'').split('-').map(Number);
-   const prepared=preparedMonth?` ${preparedMonth}月${preparedDate}日に前もって探した結果です。`:'';
+   const [preparedYear,preparedMonth,preparedDate]=(result.preparedOn||'').split('-').map(Number);
+   const prepared=preparedMonth?` ${preparedYear}年${preparedMonth}月${preparedDate}日に調べた撮れる場所から出した結果です。`:'';
    setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':note+summaryText+prepared+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!open.length&&!cancelled&&!next&&!note);
    // 候補がある時は案内の文を見せないので、いつ探した結果かは一覧の下の見出しに添える。
    const sourcesTitle=main&&visibleCredits.querySelector('summary');if(sourcesTitle)sourcesTitle.textContent='判定の詳細'+(prepared?`（${prepared.trim().replace('です。','')}）`:'');
    const c=result.counts,unverifiedWhy=[c.nearBuilding?`立つ点のすぐ脇に建物${c.nearBuilding}`:'',c.heightUnknown?`建物の高さが分からない${c.heightUnknown}`:'',c.obstacle?`木・橋・高架${c.obstacle}`:''].filter(Boolean).join('・');
-   resultNotes.textContent=`見通しを地形と建物で確かめられた地点だけを候補にしています。${c.checked}地点を確認：遮られる${c.blocked}、`
+   resultNotes.textContent=`見通しを地形と建物で確かめられた地点だけを候補にしています。${c.checked}地点を確認：${c.shown?`候補になる${c.shown}、`:''}遮られる${c.blocked}、`
     +`見通しを確かめられない${c.unverified||0}${unverifiedWhy?`（うち${unverifiedWhy}）`:''}、重なりが見つからない${c.noOverlap||0}、構図に合わない${c.outsideFrame||0}、立つ高さが分からない${c.unknown}${c.facilityClosed?`、その時刻に入れない施設${c.facilityClosed}`:''}。`
     +(sourcePending?`情報取得待ち${sourcePending}件は、確認済みの地点をやり直さず再試行できます。`:'')
     +(result.coverage.timeDeferredPoints?`時間内に確認できなかった${result.coverage.timeDeferredPoints}地点は、ほかの地点の後に再確認します。`:'')
@@ -6359,7 +6504,7 @@ function mount(){
    for(let n=first;n<=last&&found===null;n++){
     const at=selected.at+n*DAY,plan={...selected,at,timeSpec:timeSpec(at)};progress(label(n));
     const held=engine.cached(plan);
-    ready=held?!!held.preparedOn&&coversRecords(held):await recall(plan,()=>current(token,selected,node),ports.signal);if(!current(token,selected,node))return;
+    ready=held?!!held.preparedOn:await recall(plan,()=>current(token,selected,node),ports.signal);if(!current(token,selected,node))return;
     if(!ready)await loadModel();
     const result=ready?engine.cached(plan):await engine.searchRecommended(plan,{...ports,more:unreadDay===n&&!!engine.cached(plan),targetPlaces:1,onProgress:c=>{if(ports.isCurrent())progress(label(n),c.checked);}});
     if(!current(token,selected,node))return;
@@ -6380,7 +6525,7 @@ function mount(){
   // The found day is already in the cache and on the list; carry on with the rest of that day.
   const moved=uiKey(snapshot());
   huntNote={key:key(snapshot()),found:`${huntDayText(found)}に候補があります。`,missed:`${unreadDays.size?`途中の${unreadText()}は、探した時に情報を取得できず確かめきれていません。`:''}`};
-  // 前もって探した答えは1日分がそろっているので、続きを探さない。
+  // 場所カードの答えは1日分がそろっているので、続きを探さない。
   if(ready)return;
   autoSearchTimer=setTimeout(()=>{autoSearchTimer=null;const latest=snapshot();
    if(!latest||uiKey(latest)!==moved||!contextActive())return;const next=document.getElementById('candidateSearchAction');
@@ -6722,4 +6867,4 @@ sync();
 })();
 
 
-// data-release cb328e49f7e391e9986492bc83cf5501b2d1754d9c35ac54d3262214001856fe
+// data-release 719f5fa5102c489f6b10fe7c886d14e9d8a7f8f2566bb5b01e2a283a683d07db

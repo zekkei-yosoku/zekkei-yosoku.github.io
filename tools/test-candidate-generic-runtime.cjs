@@ -26,7 +26,7 @@ function installFixture(granted){
     {id:'unlocated-river',name:'河川沿いの歩道',placeKind:'riverbank',latitude:35.59,longitude:140.02,groundM:2,eyeM:1.5,rank:1}
    ].map(p=>({...p,surfaceId:p.id,standingSurfaceKnown:true,accessKnown:true}));
    // Synthetic places: the real visibility map (2026-11-13) is left out.
-   return original({...options,prefilter:null,provider:{load:async plan=>{candidateFixture.loads++;candidateFixture.plans.push(structuredClone(plan));return {points:candidateFixture.riverRows?riverPoints:points,coverage:{nextCursor:null},partial:false};}},evaluate:async(plan,point)=>{
+   const engine=original({...options,prefilter:null,provider:{load:async plan=>{candidateFixture.loads++;candidateFixture.plans.push(structuredClone(plan));return {points:candidateFixture.riverRows?riverPoints:points,coverage:{nextCursor:null},partial:false};}},evaluate:async(plan,point)=>{
     if(candidateFixture.holdSecond&&point.id==='deck-high')await new Promise(resolve=>{candidateFixture.releaseSecond=resolve;});
     // trial段階④は点天体の昼を除外する。UI検査の合成候補も有効な夜の時刻に置く。
     const range=AstroNotesCandidateComposition.timeRange(plan),at=range.start===range.end?range.start:Math.min(range.end,range.start+(plan.pointNight?23:12)*3600000);
@@ -38,6 +38,8 @@ function installFixture(granted){
      quality:{photographyClass:'normal',visibility:'model-clear'},modelEvidence:{kind:'synthetic-runtime-fixture',status:'model-clear'}};
     candidateFixture.rows.push(structuredClone(row));return row;
    }});
+   // 作り物の場所で探す動きを見るので、配った場所カードの答えは受け取らない。
+   return {...engine,prime:(plan,saved)=>saved?.preparedOn?false:engine.prime(plan,saved)};
   };}});
  }});
 }

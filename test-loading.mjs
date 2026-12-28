@@ -105,7 +105,8 @@ test('surface delivery preserves exact source data and removes it from startup s
  const {products}=releaseProducts(),surface=products.get('astronotes-scene-hulls.js'),candidate=products.get('astronotes-candidate-search.js'),html=products.get('index.html');
  assert.equal(surface,readFileSync(new URL('./src/features/candidates/scene-hulls.js',import.meta.url),'utf8'));
  assert.ok(candidate.startsWith(readFileSync(new URL('./astronotes-assets.js',import.meta.url),'utf8')+'\n'),'compatibility loader is generated from its canonical source');
- assert.ok(candidate.length<600000,'candidate bundle no longer embeds roughly 1 MB of triangle data');
+ // 60万字から変更（2026-12-28）: 場所カードのプログラム約1万字の分。形のデータ（約1MB）が混ざれば今までどおり止まる。
+ assert.ok(candidate.length<620000,'candidate bundle no longer embeds roughly 1 MB of triangle data');
  assert.doesNotMatch(candidate,/g\.AstroNotesTrialSurfaceHulls=d/);
  assert.doesNotMatch(html,/<(?:script|link)\b[^>]+(?:src|href)="astronotes-scene-hulls\.js/,'surface is neither a startup script nor preloaded');
  const digest=createHash('sha256').update(surface).digest('base64');assert.ok(html.includes('name="shape-surface-integrity" content="sha256-'+digest+'"'));

@@ -280,12 +280,14 @@ let evaluationBudgetStarted=false,advicePromise=null;
 // 調査済みの地点を判定する前に1回だけ待つ。読めなければ「要確認」のまま続ける。
 const facilityClosedAt=row=>globalThis.AstroNotesCandidateRecommend.facilityOf(row,availableLabels||{}).opening?.state==='closed';
 const adviceOnce=()=>advicePromise||=loadAdvice().finally(()=>{advicePromise=null;});
-const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,reachM:AstroNotesCandidateModel.towerQuality.reachM,lookAhead:16,enoughPoints:6,maxPointsPerBatch:160,acceptCandidate:(plan,row)=>{
+const acceptCandidate=(plan,row)=>{
  // その時刻に入れない施設は、見つけた数に入れない（先に見つかった10か所の枠を使わせない）。
  if(facilityClosedAt(row))return 'facilityClosed';
  if(!plan.pointNight)return true;const o=row.assumedObserver||row.place;if(!o)return false;
  return AstroNotesShooting.nightAllowed(plan.body,row.event?.at,{...o,elevation:(o.elevation??0)+(o.eyeM??o.eyeHeightAGL??1.5)},AstroNotesBodies);
-},evaluate:async(p,point,data,options)=>{const [model]=await Promise.all([loadModel(),point.surveyedTargets&&adviceMissing()?adviceOnce():null]);
+};
+const engine=AstroNotesCandidateDiscovery.createGenericSearch({provider,bodies:AstroNotesBodies,prefilter,reachM:AstroNotesCandidateModel.towerQuality.reachM,lookAhead:16,enoughPoints:6,maxPointsPerBatch:160,acceptCandidate,
+ evaluate:async(p,point,data,options)=>{const [model]=await Promise.all([loadModel(),point.surveyedTargets&&adviceMissing()?adviceOnce():null]);
 if(plateauShapes&&String(p.target?.id||'').startsWith('fav:')&&!plateauShapes.attachedTo(p.target.id))await plateauShapes.prepare([p.target]).catch(()=>{});if(!options.isCurrent())throw Error('candidate-cancelled');
 if(!evaluationBudgetStarted){live.resetBudget();footprintGround.resetBudget();treeGround.resetBudget();
 evaluationBudgetStarted=true;}
@@ -295,13 +297,13 @@ evaluationBudgetStarted=true;}
 // and a fresh budget would forget what the others have used (2026-12-27).
 if(point.surveyedTargets){live.allow();try{return await model.evaluate(p,point,data,options);}finally{if(options.isCurrent())live.allow();}}
 return model.evaluate(p,point,data,options);}});
-// 前もって探した答え（prepared-answers.js）。条件が同じなら、探した結果としてそのまま一覧に出す。「候補を探し直す」はいつもここで探す。
-const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-answers/',rules:/* BUILD_SEARCH_RULES */''});
-// 10か所で止めた答えは記録の無い状態で探したもの。自分の記録の場所が混じる人には足りないので、今までどおり探す。
-const coversRecords=saved=>{const recorded=globalThis.MyPlacesUI?.savedPlaces?.()||[];return !(saved.canContinue&&saved.rows.some(row=>AstroNotesCandidatePicker.inRecords(row,recorded)));};
+// 前もって作った場所カード（prepared-answers.js）。条件が同じなら、探した結果としてそのまま一覧に出す。「候補を探し直す」はいつもここで探す。
+const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-places/',rules:/* BUILD_SEARCH_RULES */'',
+ open:file=>AstroNotesPlaceCards.create(file,{bodies:AstroNotesBodies,align:AstroNotesAlign,photographability:AstroNotesCandidateModel.photographability})});
 async function recall(plan,isCurrent,signal){
  try{
-  const saved=await preparedAnswers.find(key(plan),signal);if(!saved||!isCurrent()||!coversRecords(saved))return false;
+  // 営業時間が分からないまま施設を候補にしない。カードと同時に読み、読めなければ今までどおり探す。
+  const saved=await preparedAnswers.find(key(plan),signal,row=>acceptCandidate(plan,row),async()=>{if(adviceMissing())await adviceOnce();if(adviceMissing())throw Error('place-cards-advice');});if(!saved||!isCurrent())return false;
   return !!engine.prime(plan,saved);
  }
  catch(e){globalThis.AstroNotesErrors?.note('candidates.prepared',e);return false;}
@@ -522,7 +524,7 @@ function noCandidateReason(result){
   .filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]).map(([text,n])=>text+n.toLocaleString('ja-JP'));
  if(!c.checked)return '';
  const range=span?`対象から${km(span.fromM)===km(span.toM)?km(span.toM):km(span.fromM)+'〜'+km(span.toM)}の`:'';
- return ` ${range}${c.checked.toLocaleString('ja-JP')}地点を確認${why.length?'（'+why.join('・')+'）':''}。`;
+ return ` ${range}${result.preparedOn?`対象が見える場所として調べてある${c.checked.toLocaleString('ja-JP')}か所を確認`:c.checked.toLocaleString('ja-JP')+'地点を確認'}${why.length?'（'+why.join('・')+'）':''}。`;
 }
 function keepCandidateFeedbackInView(status){
  const feedback=status.parentElement;
@@ -715,13 +717,13 @@ function mount(){
    const tryAnother=main&&!rows.length&&!sourcePending&&!interrupted&&!result.paused&&!result.canContinue?
     (selected.minDistanceM||selected.maxDistanceM?' 日付を変えるか、「対象からの距離」を変えて探せます。':selected.seedBand?' 日付を変えるか、「地図の帯の中だけ」を外して探せます。':' 日付や検索範囲を変えると別の条件で探せます。'):'';
    const hunt=huntNote?.key===key(selected)?huntNote:null,note=hunt?(open.length?hunt.found:'')+hunt.missed:'';
-   const [,preparedMonth,preparedDate]=(result.preparedOn||'').split('-').map(Number);
-   const prepared=preparedMonth?` ${preparedMonth}月${preparedDate}日に前もって探した結果です。`:'';
+   const [preparedYear,preparedMonth,preparedDate]=(result.preparedOn||'').split('-').map(Number);
+   const prepared=preparedMonth?` ${preparedYear}年${preparedMonth}月${preparedDate}日に調べた撮れる場所から出した結果です。`:'';
    setStatus(cancelled?'探索をキャンセルしました。続きから探せます。':note+summaryText+prepared+(main&&!result.rows.length?noCandidateReason(result):'')+(next?' '+next:'')+tryAnother,!!main&&!!open.length&&!cancelled&&!next&&!note);
    // 候補がある時は案内の文を見せないので、いつ探した結果かは一覧の下の見出しに添える。
    const sourcesTitle=main&&visibleCredits.querySelector('summary');if(sourcesTitle)sourcesTitle.textContent='判定の詳細'+(prepared?`（${prepared.trim().replace('です。','')}）`:'');
    const c=result.counts,unverifiedWhy=[c.nearBuilding?`立つ点のすぐ脇に建物${c.nearBuilding}`:'',c.heightUnknown?`建物の高さが分からない${c.heightUnknown}`:'',c.obstacle?`木・橋・高架${c.obstacle}`:''].filter(Boolean).join('・');
-   resultNotes.textContent=`見通しを地形と建物で確かめられた地点だけを候補にしています。${c.checked}地点を確認：遮られる${c.blocked}、`
+   resultNotes.textContent=`見通しを地形と建物で確かめられた地点だけを候補にしています。${c.checked}地点を確認：${c.shown?`候補になる${c.shown}、`:''}遮られる${c.blocked}、`
     +`見通しを確かめられない${c.unverified||0}${unverifiedWhy?`（うち${unverifiedWhy}）`:''}、重なりが見つからない${c.noOverlap||0}、構図に合わない${c.outsideFrame||0}、立つ高さが分からない${c.unknown}${c.facilityClosed?`、その時刻に入れない施設${c.facilityClosed}`:''}。`
     +(sourcePending?`情報取得待ち${sourcePending}件は、確認済みの地点をやり直さず再試行できます。`:'')
     +(result.coverage.timeDeferredPoints?`時間内に確認できなかった${result.coverage.timeDeferredPoints}地点は、ほかの地点の後に再確認します。`:'')
@@ -767,7 +769,7 @@ function mount(){
    for(let n=first;n<=last&&found===null;n++){
     const at=selected.at+n*DAY,plan={...selected,at,timeSpec:timeSpec(at)};progress(label(n));
     const held=engine.cached(plan);
-    ready=held?!!held.preparedOn&&coversRecords(held):await recall(plan,()=>current(token,selected,node),ports.signal);if(!current(token,selected,node))return;
+    ready=held?!!held.preparedOn:await recall(plan,()=>current(token,selected,node),ports.signal);if(!current(token,selected,node))return;
     if(!ready)await loadModel();
     const result=ready?engine.cached(plan):await engine.searchRecommended(plan,{...ports,more:unreadDay===n&&!!engine.cached(plan),targetPlaces:1,onProgress:c=>{if(ports.isCurrent())progress(label(n),c.checked);}});
     if(!current(token,selected,node))return;
@@ -788,7 +790,7 @@ function mount(){
   // The found day is already in the cache and on the list; carry on with the rest of that day.
   const moved=uiKey(snapshot());
   huntNote={key:key(snapshot()),found:`${huntDayText(found)}に候補があります。`,missed:`${unreadDays.size?`途中の${unreadText()}は、探した時に情報を取得できず確かめきれていません。`:''}`};
-  // 前もって探した答えは1日分がそろっているので、続きを探さない。
+  // 場所カードの答えは1日分がそろっているので、続きを探さない。
   if(ready)return;
   autoSearchTimer=setTimeout(()=>{autoSearchTimer=null;const latest=snapshot();
    if(!latest||uiKey(latest)!==moved||!contextActive())return;const next=document.getElementById('candidateSearchAction');
