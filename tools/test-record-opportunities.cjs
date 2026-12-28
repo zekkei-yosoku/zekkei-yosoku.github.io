@@ -55,7 +55,13 @@ const ready=p=>p.waitForFunction(()=>document.getElementById('recordOpportunitie
  await previewBack.click();await ready(page);assert.equal(await page.locator('#recordOpportunityScopeName').innerText(),'鷺沼北公園の重なる日');assert.equal(await page.locator('#recordOpportunityBody').getAttribute('data-values'),'["moon"]');// The existing return owner re-applies scroll while asynchronous rows change
  // the page height. Wait for that exact position and height to settle, rather
  // than treating aria-busy=false (row completion) as scroll completion.
- await page.waitForFunction(top=>{const max=document.scrollingElement.scrollHeight-innerHeight,key=[scrollY,max].join(':'),now=performance.now();let s=window.__recordScrollProbe;if(s?.key!==key)s=window.__recordScrollProbe={key,since:now};return Math.abs(scrollY-Math.min(top,max))<1&&now-s.since>=100;},savedTop,{timeout:3000});result.returnScroll={before:savedTop,after:await page.evaluate(()=>scrollY),max:await page.evaluate(()=>document.scrollingElement.scrollHeight-innerHeight)};assert(Math.abs(result.returnScroll.after-Math.min(savedTop,result.returnScroll.max))<1,'return restores the source scroll offset');await page.setViewportSize({width,height:900});
+ // Read the position and the page height in one step: rows that are drawn again shorten the page for a moment (2026-12-29).
+ result.returnScroll=await (await page.waitForFunction(top=>{
+  const max=document.scrollingElement.scrollHeight-innerHeight,key=[scrollY,max].join(':'),now=performance.now();let s=window.__recordScrollProbe;
+  if(s?.key!==key)s=window.__recordScrollProbe={key,since:now};
+  return Math.abs(scrollY-Math.min(top,max))<1&&now-s.since>=300&&{before:top,after:scrollY,max};
+ },savedTop,{timeout:5000})).jsonValue();
+ await page.setViewportSize({width,height:900});
  await page.locator('#recordOpportunityScopeClear').click();await ready(page);assert((await page.locator('#recordOpportunityList').innerText()).includes('別の保存地点'));assert(await page.locator('#notebookTabs').isVisible());assert(await page.evaluate(()=>[...document.querySelectorAll('#recordOpportunityList [data-opportunity-id]')].every(n=>n.querySelector('[data-candidate-place]').textContent&&[...n.querySelectorAll('[data-candidate-address],[data-place-kind]')].every(x=>x.offsetParent===null))),'every list row keeps the place name but not its coordinates or kind');assert(await page.locator('#recordOpportunityScope').isHidden());
  // 2026-11-13 対象は撮影地点の一覧の絞り込みと引き継ぐ
  await page.locator('#notebookPointsTab').click();await page.locator('select[aria-label="対象で絞り込む"]').selectOption('skytree');await page.locator('#notebookOpportunitiesTab').click();await ready(page);assert.equal(await page.locator('#recordOpportunityTarget').getAttribute('data-values'),'["skytree"]');assert(!(await page.locator('#recordOpportunityList').innerText()).includes('東京タワー'));
