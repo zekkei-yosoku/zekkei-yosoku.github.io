@@ -1005,10 +1005,13 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
       <p class="tiny">許可したAIは、選んだ範囲の情報を読めます。変更はできません。</p>
       <div id="accountAiList" aria-live="polite"></div>
       <button id="accountAiRetry" class="chip" hidden>もう一度読み込む</button>
+      <p id="accountAiPaused" class="tiny" hidden>いまはAIとの接続を止めています。つないだAIも読めません。</p>
+      <div id="accountAiNew" hidden>
       <h3 class="account-sec">AIをつなぐ</h3>
       <p class="tiny">Claudeの設定の「コネクタ」で、カスタムコネクタとしてこのURLを追加すると、許可の画面が開きます。</p>
       <p id="accountAiUrl" class="tiny" style="overflow-wrap:anywhere;font-weight:700">https://astronotes-mcp.okayu-sorami.workers.dev/mcp</p>
       <button id="accountAiCopy" class="fav-btn">URLをコピー</button>
+      </div>
     </section>
   </div>
 </dialog>

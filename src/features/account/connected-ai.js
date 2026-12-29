@@ -8,10 +8,14 @@ async function loadConnectedAi() {
   const current = () => own === aiListRequest && panel.open && auth?.token === token && panel.dataset.accountView === 'ai';
   $("accountErr").hidden = true;
   $("accountAiRetry").hidden = true;
+  $("accountAiNew").hidden = true;
   $("accountAiList").textContent = '確認しています…';
   try {
-    const { grants } = await apiTransport("GET", "/ai/grants");
+    const { grants, available } = await apiTransport("GET", "/ai/grants");
     if (!current()) return;
+    // 停止中は新しくつなげない。つなぎ方の代わりに、止まっていることを出す
+    $("accountAiNew").hidden = !available;
+    $("accountAiPaused").hidden = available;
     const when = (t) => new Date(t).toLocaleDateString("ja-JP");
     $("accountAiList").innerHTML = grants.length ? grants.map((g) => `<div class="fav-row">
           <div class="list-item" style="border-top:none">${esc(g.name)}${g.local ? '<span class="tiny"> ・ 端末のアプリ</span>' : ""}

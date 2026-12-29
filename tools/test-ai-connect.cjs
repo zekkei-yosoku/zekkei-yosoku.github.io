@@ -89,6 +89,8 @@ async function layout(p,label){const x=await p.evaluate(()=>({over:document.docu
   const{c,p}=await context(b,{},token);await p.goto(start(pkce().c));await asked(p);await p.locator('#deny').click();await p.waitForURL(u=>u.href.startsWith(BACK));assert.equal(new URL(p.url()).searchParams.get('error'),'access_denied');await c.close();});
  flow('古いログインは、入り直してから同じ依頼を許可できる',async()=>{
   const{c,p}=await context(b,{},await session('testadmin',3*3600));await p.goto(start(pkce().c));await asked(p);await p.locator('#allow').click();await said(p,/もう一度ログイン/);
+  // 入り直しをやめたら、許可画面へは戻らない（同じ確認の繰り返しにしない）
+  await p.locator('#login').click();await p.locator('#authSheet[open]').waitFor();await p.locator('#authClose').click();await p.waitForTimeout(600);assert(!p.url().includes('connect.html'));await p.goto(SITE+'/connect.html');await asked(p);await p.locator('#allow').click();await said(p,/もう一度ログイン/);
   await p.locator('#login').click();await p.locator('#authSheet[open]').waitFor();await p.fill('#authPw',PW);await p.locator('#pwLogin').click();await p.waitForURL('**/connect.html');await asked(p);await p.locator('#allow').click();await p.waitForURL(u=>u.href.startsWith(BACK));assert(new URL(p.url()).searchParams.get('code'));await c.close();});
  flow('ログインせずに閉じたら戻らず、次のログインでも許可画面へ飛ばない',async()=>{
   const{c,p}=await context(b);await p.goto(start(pkce().c));await said(p,/ログインしてください/);await p.locator('#login').click();await p.locator('#authSheet[open]').waitFor();await p.locator('#authClose').click();await p.waitForTimeout(500);assert(!p.url().includes('connect.html'));assert.equal(await p.evaluate(()=>sessionStorage.getItem('astronotes.rating.login')),null);await c.close();});
@@ -105,7 +107,7 @@ async function layout(p,label){const x=await p.evaluate(()=>({over:document.docu
  const done=await Promise.allSettled(flows);
  // --- 許可の途中で止めた時、ほかの端末をログアウトした時
  {const k=pkce(),{c,p}=await context(b,{},token);await p.goto(start(k.c));await asked(p);await p.locator('#allow').click();await p.waitForURL(u=>u.href.startsWith(BACK));const t=(await swap(new URL(p.url()).searchParams.get('code'),k.v)).data.access_token;assert.equal((await call(t,'tools/list')).status,200);
-  mode('off');assert.equal((await call(t,'tools/list')).status,503);await p.goto(SITE+'/connect.html#r='+'A'.repeat(43));await said(p,/いまは使えません/);mode('owner');assert.equal((await call(t,'tools/list')).status,200);
+  mode('off');assert.equal((await call(t,'tools/list')).status,503);await p.goto(SITE+'/');await p.waitForTimeout(800);await p.evaluate(()=>document.getElementById('authButton').click());await p.locator('#appSettings[open]').getByText('アカウント・ログイン').click();await p.locator('#accountAiNav:visible').click();await p.locator('#accountAiPaused:visible').waitFor();assert(await p.locator('#accountAiNew').isHidden());await p.goto(SITE+'/connect.html#r='+'A'.repeat(43));await said(p,/いまは使えません/);mode('owner');assert.equal((await call(t,'tools/list')).status,200);
   const all=await api('/me/logout-all',token,{});if(all.status===200){assert.equal((await call(t,'tools/list')).status,401);note('停止は次の呼び出しから効き、戻せる。ほかの端末をログアウトすると接続も切れる');}else throw Error('全端末ログアウトの経路が違う '+all.status);await c.close();}
  await b.close();const bad=done.filter(x=>x.status==='rejected');for(const x of bad)console.error('  NG  '+x.reason.stack.split('\n').slice(0,6).join('\n      '));
  console.log(`${done.length-bad.length+2}/${done.length+2} 画像: ${out}`);process.exit(bad.length?1:0);

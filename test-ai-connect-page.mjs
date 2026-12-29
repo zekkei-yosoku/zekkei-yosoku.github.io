@@ -14,9 +14,9 @@ test('初めの選択は撮影候補だけ。枠の中では許可させず、�
  assert.match(js,/window\.top!==window\.self/);assert.match(js,/to\.origin!==GATEWAY\|\|to\.pathname!=='\/connect\/finish'/);
 });
 test('画面とポリシーは、渡す項目・渡さない項目・解除・取り消せないことを同じ内容で書く',()=>{
- for(const t of[html,privacy])for(const w of['お気に入り','登録した建物','線や範囲の撮影場所','正確な位置','予定','写真','メモの本文'])assert(t.includes(w),w);
+ for(const t of[html,privacy])for(const w of['お気に入り','登録した建物','線や範囲の撮影場所','正確な位置','予定','写真','メモの本文','対象を登録'])assert(t.includes(w),w);
  assert.match(js,/渡した情報は取り消せません/);assert.match(privacy,/取り消すことはできません/);
- assert.match(html,/privacy\.html#ai/);assert.match(privacy,/<h3 id="ai">/);assert.match(privacy,/Workers KV/);assert.match(privacy,/35日間使われなかった許可は無効/);
+ assert.match(html,/privacy\.html#ai/);assert.match(privacy,/<h3 id="ai">/);assert.match(privacy,/Workers KV/);assert.match(privacy,/35日間使われなかった許可は、その後の定期的な処理で消去/);
  assert.match(app,/id="accountAiNav" hidden/);assert(app.includes('つないだAIの接続も切れます'));
  assert.equal(read('experiments/moon-map/src/index.html').includes('data-account-view="ai"'),true,'試用版の写しにも同じ欄');
 });

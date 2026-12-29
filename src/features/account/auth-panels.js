@@ -10,13 +10,16 @@ const RATING_LOGIN_KEY = "astronotes.rating.login";
 // ログインを終えたら戻るページ。connect-again は、ログイン中でも確認のために入り直す時（AIの許可、2026-12-30）
 const LOGIN_RETURNS = { "1": "sky-rating.html", connect: "connect.html", "connect-again": "connect.html" };
 const ratingLoginPending = () => { try { return LOGIN_RETURNS[sessionStorage.getItem(RATING_LOGIN_KEY)] ?? false; } catch { return false; } };
+let reauthFrom = null;
 function finishRatingLogin() {
   if (!ratingLoginPending()) return;
   setTimeout(() => {
     const back = ratingLoginPending();
     if (!back || loginSettling || document.querySelector("dialog[open]")) return;
     try { sessionStorage.removeItem(RATING_LOGIN_KEY); } catch{/* 保存できない端末では覚えないだけ */}
-    if (auth) location.href = back;
+    // 確認のための入り直しをやめた時（ログインが前のまま）は戻らない。戻すと、また同じ確認を求める
+    if (auth && auth.token !== reauthFrom) location.href = back;
+    reauthFrom = null;
   }, 0);
 }
 // 起動の画面選び（openStartup）が終わってから開く。先に開くと、起動時の画面の切り替えで閉じられる
@@ -25,6 +28,7 @@ function resumeRatingLogin() {
   if (!auth) { $("authButton").click(); return; }
   if (sessionStorage.getItem(RATING_LOGIN_KEY) !== "connect-again") { finishRatingLogin(); return; }
   sessionStorage.setItem(RATING_LOGIN_KEY, "connect");
+  reauthFrom = auth.token;
   askReauth();
 }
 
