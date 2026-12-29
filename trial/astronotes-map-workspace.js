@@ -354,24 +354,6 @@ function bandHalfWidthKm(s,topM){
   const az=v.map(q=>q[0]).filter(Number.isFinite);if(az.length>1){const spread=Math.max(...az.map(a=>Math.abs(AstroNotesSkyMap.delta(a,az[0]))))*2;return Math.max(pointBody(s.body)?0:.02,Math.tan(spread/2*RAD)*10);}}catch{/* 外形の無い対象は細い柱として扱う */}
  return .03;
 }
-// 探索用の帯は広めに保ち、表示だけを各地点・時刻の薄明境界で切る。
-// 1分の隣接扇形を小さな面に分けるので、対象が昼でも遠方の夜部分は残せる。
-function nightBandShape(body,target,raw,L,R,eyeM){
- const vertex=(p,at)=>({latitude:p.latitude,longitude:p.longitude,at,elevation:eyeM}),inside=p=>nightAllowed(body,p.at,p);
- const centers=raw.map(x=>vertex(target,x.at)),left=L.map((p,i)=>vertex(p,raw[i].at)),right=R.map((p,i)=>vertex(p,raw[i].at));
- const states=new Map(),allowed=p=>{if(!states.has(p))states.set(p,inside(p));return states.get(p);};
- const crossing=(a,b)=>{
- let yes=allowed(a)?a:b,no=allowed(a)?b:a;
- for(let k=0;k<20;k++){
- const longitude=yes.longitude+AstroNotes.Geo.angleDiff(no.longitude,yes.longitude)/2,mid={latitude:(yes.latitude+no.latitude)/2,longitude:AstroNotes.Geo.angleDiff(longitude,0),at:(yes.at+no.at)/2,elevation:eyeM};
- if(inside(mid))yes=mid;else no=mid;}
- return yes;};
- const clip=points=>{const out=[];for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],aa=allowed(a),bb=allowed(b);if(aa)out.push(a);if(aa!==bb)out.push(crossing(a,b));}return out.length>=3?out:[];};
- const polygons=[],outlines=[];
- for(let i=1;i<raw.length;i++)for(const points of [[centers[i-1],left[i-1],left[i],centers[i]],[centers[i-1],right[i-1],right[i],centers[i]],[left[i-1],left[i],right[i],right[i-1]]]){const p=clip(points);if(p.length)polygons.push(p);}
- const edge=[...left,...right.slice().reverse()];for(let i=0;i<edge.length;i++){const a=edge[i],b=edge[(i+1)%edge.length],aa=allowed(a),bb=allowed(b);if(aa||bb)outlines.push([aa?a:crossing(a,b),bb?b:crossing(a,b)]);}
- return {polygons,outlines};
-}
 async function computeBand(h,{cooperate,isCurrent}={}){
  const s={...h.session},t=s.target,day=AstroNotesSkyMap.dayStart(s.at),eyeM=Number.isFinite(s.eyeM)?s.eyeM:EYE_HEIGHT,lines=lineState.key===targetKey(h)?lineState.lines:null,runs=[],topM=bandTopM(s);
  if(!Number.isFinite(topM))return [];
@@ -396,7 +378,7 @@ async function computeBand(h,{cooperate,isCurrent}={}){
   if(d){bearing=back(st.azimuth,d);(run||(runs.push(run=[]),run)).push({at,bearing,d,w:pointBody(s.body)?0:r+margin*.2+.03,hw});}else run=null;
  }
  const dest=(b,d)=>AstroNotesTerrain.destination(t.latitude,t.longitude,b,d),wAt=(x,d)=>x.w+Math.atan(x.hw/Math.max(d,.05))/RAD;
- return runs.filter(q=>q.length>1).map(q=>{const L=q.map(x=>dest(x.bearing-wAt(x,x.d),x.d)),R=q.map(x=>dest(x.bearing+wAt(x,x.d),x.d));return {t0:q[0].at,t1:q.at(-1).at,L,R,raw:q,...(pointBody(s.body)?nightBandShape(s.body,t,q,L,R,eyeM):{})};});
+ return runs.filter(q=>q.length>1).map(q=>{const L=q.map(x=>dest(x.bearing-wAt(x,x.d),x.d)),R=q.map(x=>dest(x.bearing+wAt(x,x.d),x.d));return {t0:q[0].at,t1:q.at(-1).at,L,R,raw:q,...(pointBody(s.body)?AstroNotesSkyMap.bandShape(t,q,L,R,eyeM,p=>nightAllowed(s.body,p.at,p)):{})};});
 }
 function bandFor(h){
  if(lineState.key!==targetKey(h)||lineState.busy||lineState.error)return [];
@@ -418,9 +400,10 @@ function bandFor(h){
  }
  return bandState.base===base?bandState.runs:[];
 }
-// 点が帯の中か（同じ分の扇形のどれかに入るか）。新しい地点の結果を帯と照合するのに使う。
-function inBand(h,p){const t=h.session.target;const d=AstroNotesTerrain.distanceKm(t.latitude,t.longitude,p.latitude,p.longitude),b=AstroNotesTerrain.bearing(t.latitude,t.longitude,p.latitude,p.longitude);
- for(const run of bandFor(h))for(const x of run.raw)if(d<=x.d*1.02&&Math.abs(AstroNotesSkyMap.delta(b,x.bearing))<=x.w+Math.atan(x.hw/Math.max(d,.05))/RAD+.02)return true;return false;}
+// 点が帯の中なら、天体が対象の真ん中にいちばん近く来る時刻。新しい地点の結果を帯と照合する時は、丸めの分だけ広く見る。
+const bandAt=(h,p,options)=>{const t=h.session.target,at=[t.latitude,t.longitude,p.latitude,p.longitude];return AstroNotesSkyMap.bandMoment(bandFor(h),AstroNotesTerrain.distanceKm(...at),AstroNotesTerrain.bearing(...at),options);};
+const inBand=(h,p)=>bandAt(h,p,{reach:1.02,slack:.02})!==null;
+const bandTime=(h,p)=>bandAt(h,p,{allowed:at=>nightAllowed(h.session.body,at,{...p,elevation:EYE_HEIGHT})});
 // 記録の地点＝探すの記録タブと同じ（観測記録のある撮影地点、記録した位置と高さ）。形の地点は代表の位置で描く。
 let recordPlacesCache={revision:null,list:[]};
 function recordPlaces(){
@@ -738,7 +721,7 @@ function tapObsRecord(pixel){
  if(!best)return false;
  const p=best.place;targetSel={kind:'record',key:targetKey(h),obs:obsKey(h),latitude:p.latitude,longitude:p.longitude,name:p.name,place:p,window:{...best.window},windows:best.row.windows?.map(w=>({...w}))||[]};updateTargetCard(h);h.redraw();schedule();return true;
 }
-// 目標物が中心の時のタップ: 地点のピン→その地点、線の近く（26px）→線上の点に吸着、それ以外→選択を外す。
+// 目標物が中心の時のタップ: 地点のピン→その地点、線の近く（26px）→線上の点に吸着、重なる範囲の帯の中→押した点、それ以外→選択を外す。
 function tapTarget(pixel){
  const h=host();if(!h)return false;
  const scope=candidateSnapshot(h);
@@ -748,18 +731,19 @@ function tapTarget(pixel){
  else if(best?.kind==='new'){const c=best.candidate;targetSel={kind:'new',key:selKey,timing:best.scope.timing,latitude:c.latitude,longitude:c.longitude,name:c.name,at:c.at,row:c.row};}
  else{let snap=null,sd=26;for(const hit of tapHits){if(hit.kind!=='segment')continue;const [ax,ay]=hit.a,[bx,by]=hit.b,dx=bx-ax,dy=by-ay,l2=dx*dx+dy*dy,f=l2?Math.max(0,Math.min(1,((pixel.x-ax)*dx+(pixel.y-ay)*dy)/l2)):0,d=Math.hypot(ax+dx*f-pixel.x,ay+dy*f-pixel.y);
   if(d<sd){sd=d;snap={kind:'line',key:selKey,latitude:hit.pa.latitude+(hit.pb.latitude-hit.pa.latitude)*f,longitude:hit.pa.longitude+(hit.pb.longitude-hit.pa.longitude)*f,at:hit.pa.at+(hit.pb.at-hit.pa.at)*f,side:hit.side,name:'線上の地点'};}}
+  if(!snap){const p=h.map.coordinateAt(pixel.x,pixel.y),at=bandTime(h,p);if(at!==null)snap={kind:'band',key:selKey,latitude:p.latitude,longitude:p.longitude,at,name:BAND_PLACE};}
   targetSel=snap;}
  // Keep the selected map point and its action in sync on the same tap.
  updateTargetCard(h);h.redraw();schedule();return true;
 }
-// 選んだ点を撮影地点にして、撮影地点が中心へ切り替える。
+// 選んだ点を撮影地点にして、そのまま見え方を開く。地図へ戻ると撮影地点が中心。
 function useSelectionAsObserver(){
  const h=host();if(!h)return;clearStaleObsSelection(h);if(!targetSelectionCurrent(h))return;const sel=targetSel;
  if(sel.kind==='record'&&sel.place?.source&&globalThis.AstroNotesShooting?.savedObserver){const o=AstroNotesShooting.savedObserver(sel.place.source);h.restoreObserver(o,Number.isFinite(sel.place.groundManualM)?sel.place.groundManualM:null);}
  else{placingName=sel.kind==='line'?'線上の地点':sel.name||PLACED;h.placePoint('observer',{latitude:sel.latitude,longitude:sel.longitude});placingName=null;}
  // 点天体は数十秒の丸めでも対象から外れるため、解いた時刻をそのまま渡す。
- if(sel.kind==='line'&&Number.isFinite(sel.at))h.setTime(pointBody(h.session.body)?sel.at:Math.round(sel.at/60000)*60000);
- targetSel=null;setViewMode('obs');h.redraw();schedule();
+ if(['line','band'].includes(sel.kind)&&Number.isFinite(sel.at))h.setTime(pointBody(h.session.body)?sel.at:Math.round(sel.at/60000)*60000);
+ targetSel=null;setViewMode('obs');h.redraw();schedule();document.dispatchEvent(new Event('astronotes-explore-open-view'));
 }
 function setViewMode(mode){
  if(mode===viewMode)return;
@@ -780,6 +764,7 @@ function updateTargetCard(h){
  if(sel){
   set(place,sel.kind==='line'?'線上の地点':sel.name);
   if(sel.kind==='line'){set(meta,bodyName+'の中心が先端に来るのは '+fmtAt(sel.at));overlap.hidden=true;}
+  else if(sel.kind==='band'){set(meta,bodyName+'が対象に重なるのは '+fmtAt(sel.at)+'頃');overlap.hidden=true;}
   else if(sel.kind==='record'){
   set(meta,'記録の地点');
   const w=sel.obs?sel.windows:recordState.key.startsWith(targetKey(h))?recordState.rows?.find(r=>r.place.id===sel.place.id)?.windows:undefined;
@@ -789,10 +774,10 @@ function updateTargetCard(h){
   overlap.disabled=!w?.length;
   overlap.classList.toggle('map-ws-card-hit',!!w?.length);}
   else{set(meta,'新しい地点（新規探索）'+(Number.isFinite(sel.at)?' ・ '+fmtAt(sel.at):''));overlap.hidden=true;}
-  view.firstElementChild.textContent=sel.kind==='new'?'見え方':'ここを撮影地点にする';
+  view.firstElementChild.textContent='見え方';
   view.dataset.action=sel.kind==='new'?'candidate':'use';
   view.disabled=false;
-  view.setAttribute('aria-label',sel.kind==='new'?'この新しい地点の見え方を開く':'この地点を撮影地点にして、地図の中心を撮影地点に切り替える');
+  view.setAttribute('aria-label',sel.kind==='new'?'この新しい地点の見え方を開く':'この地点を撮影地点にして、見え方を開く');
   second.firstElementChild.textContent='戻す';
   second.dataset.action='clear';
   second.disabled=false;
@@ -1097,7 +1082,7 @@ function resetBodyCalculations(){
  schedule();
 }
 // 上部の地点名を押すと、今の条件欄がそのまま地図の上に開く。検索の入口を1か所にする。
-const PLACED='地図で置いた地点';
+const PLACED='地図で置いた地点',BAND_PLACE='重なる範囲の地点';
 function conditionsOpen(){return $('skyMapView').classList.contains('map-ws-conditions');}
 function openPanel(){const c=$('exploreConditions');if(!c)return;$('skyMapView').classList.add('map-ws-conditions');c.open=true;c.scrollTop=0;}
 function closePanel(){$('skyMapView').classList.remove('map-ws-conditions');}

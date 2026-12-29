@@ -4395,7 +4395,8 @@ if(typeof module==='object'&&module.exports)module.exports={requestKey,regionsFo
 /* 場所カード: 対象が見える立ち位置と、そこから対象のまわりで「何度から上なら空が見えるか」を、前もって1回だけ調べたもの
  * （data/candidate-places/、tools/build-candidate-places.cjs が作る）。日付によらないので、どの日でも天体の通り道を重ねるだけで答えが出る。
  * 2026-12-28 ユーザー「基本同じ場所で撮れるのは一年に2回だよね? なんかアルゴリズムでいい感じに導き出せないの?」。
- * 輪郭すれすれは推定の誤りが多いので候補にしない。確かな候補が無く、すれすれか不明の場所だけがある日は、答えずに今までの検索へ回す。
+ * 輪郭すれすれは推定の誤りが多いので候補にしない。確かな候補が無く、すれすれか不明の場所だけがある日は、カードを作る時にその場所を
+ * 今までの検索と同じ判定で確かめておき（settled、これから数年分）、その結果で答える。確かめていない日は、答えずに今までの検索へ回す。
  * ここは計算だけ。通信・画面・保存に触れない。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPlaceCards=api;})(globalThis,function(){
 'use strict';
@@ -4521,9 +4522,12 @@ function create(file,{bodies,align,photographability}){
  if(file?.format!==FORMAT||!Array.isArray(file.places)||!Array.isArray(file.profiles))return null;
  const cards=file.places.map(place=>{const {surface,evidence,...observer}=place.row.assumedObserver,sourceEvidence=file.evidence[evidence];
   return open({...place,row:{...place.row,sourceEvidence,assumedObserver:{...observer,surfaceGeometry:file.surfaces[surface],sourceEvidence}}},file.profiles[place.shape],align);});
- function answer({body,start,accept=()=>true}){
-  const points=track(bodies,body,file.target,start),rows=[],refused={};let unsure=0,blocked=0,shownPlaces=0;
-  for(const card of cards){
+ // 前もって確かめた日。{doubtful:確かめた場所の番号, unverified:見通しを確かめられなかった数, hits:[場所の番号, 時刻, 始まり, 終わり（その日の0時からの秒）]}
+ const settledOn=(body,start)=>{const s=file.settled;return s?.[body]?.[Math.round((start-s.first)/DAY)]||null;};
+ // onDoubt: カードを作る道具が、確かめる場所の番号を受け取る。
+ function answer({body,start,accept=()=>true,onDoubt=null}){
+  const points=track(bodies,body,file.target,start),rows=[],refused={},doubts=[];let unsure=0,blocked=0,shownPlaces=0;
+  for(const [n,card] of cards.entries()){
    const found=passes(card,{bodies,align,body,start,points});let doubtful=false,shown=false,reason='';
    for(const pass of found){
     // 1年通して確かな日が無かった場所（borderline）は、どの日も候補にしない。
@@ -4537,9 +4541,20 @@ function create(file,{bodies,align,photographability}){
     if(accepted===true){rows.push(row);shown=true;}else if(typeof accepted==='string')reason=accepted;
    }
    // 件数は場所ごとに1つ。
-   if(shown)shownPlaces++;else if(doubtful)unsure++;else if(reason)refused[reason]=(refused[reason]||0)+1;else if(found.hidden)blocked++;
+   if(shown)shownPlaces++;else if(doubtful)unsure=doubts.push(n);else if(reason)refused[reason]=(refused[reason]||0)+1;else if(found.hidden)blocked++;
   }
-  if(!rows.length&&unsure)return null;
+  if(!rows.length&&unsure){
+   onDoubt?.(doubts);const known=settledOn(body,start);
+   if(!known||doubts.some(n=>!known.doubtful.includes(n)))return null;
+   const places=new Set(known.hits.map(h=>h[0]));
+   for(const [n,at,from,to] of known.hits){
+    const card=cards[n],time=start+at*1000,pass=sample(card,bodies,body,time);if(!pass)return null;
+    const row=rowOf(card,{at:time,sample:pass,interval:[start+from*1000,start+to*1000]},{bodies,body,start,photographability});
+    // その時刻に入れない施設は、ほかの時刻をここでは探さないので、今までの検索へ回す。
+    if(accept(row)!==true)return null;rows.push(row);
+   }
+   shownPlaces=places.size;unsure=known.unverified;blocked+=known.doubtful.length-shownPlaces-unsure;
+  }
   rows.sort((a,b)=>a.event.at-b.event.at);
   const others=blocked+unsure+shownPlaces+Object.values(refused).reduce((a,b)=>a+b,0);
   return {rows,preparedOn:file.preparedOn,counts:{checked:cards.length,unknown:0,blocked,noOverlap:cards.length-others,unverified:unsure,heightUnknown:0,nearBuilding:0,
@@ -4553,31 +4568,39 @@ return {FORMAT,BLOCKED,create,open,distanceTo:(card,[x,y])=>nearest(card.rows,x,
 
 /* 標準の条件の検索に、前もって作った場所カード（place-cards.js、data/candidate-places/）で答える。日付の期限は無い。
  * 2026-12-28 ユーザー「太陽の条件も30秒以内にして」: 1日分の検索はiPhone 15で224秒かかり、計算の工夫では30秒に届かないため。
+ * 富士山は立つ場所が日ごとに公園や道の中を動き、固定の場所のカードにできないので、1日ずつ探した答え（期限あり）を配る。
  * 日付以外の条件が1つでも違う、規則（検索に効くコードとデータ）の版が違う、読めない、確かに答えられない時は null を返し、今までどおり探す。
  * 読み込みと照合だけ。画面・保存に触れない。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPreparedAnswers=api;})(globalThis,function(){
 'use strict';
 const Core=globalThis.AstroNotes||(()=>{throw Error('astronotes-core.js must load first');})(),FORMAT=2;
 // requestKey（generic-search.js）の並び。0は利用者のIDなので空にし、11は日付なので別に取り出す。
-const OWNER=0,TIME=11;
+const OWNER=0,TIME=11,DAY=86400000;
 function conditions(requestKey){
  const parts=JSON.parse(requestKey),time=parts[TIME];if(time?.kind!=='day'||!Number.isFinite(time.at))return null;
  parts[OWNER]='';parts[TIME]={...time,at:0};
  return {body:parts[1],targetId:parts[2]?.id,start:time.at,key:JSON.stringify(parts)};
 }
+// 1日ずつ探した答え。今の営業時間で入れない候補があれば、ほかの時刻や場所を探し直す必要があるので答えない。
+function dayCards(file){
+ if(file?.format!==FORMAT||!Array.isArray(file.result?.rows))return null;
+ return {answer:({body,start,accept=()=>true})=>file.body!==body||file.start!==start||!file.result.rows.every(row=>row.event?.at>=start&&row.event.at<start+DAY&&accept(row)===true)?null
+  :{...file.result,preparedOn:file.preparedOn}};
+}
 // open(file): 届いたカードから {answer({body,start,accept})} を作る。1つの対象のカードは一度だけ読み、どの日にも使う。
 function create({load,open,rules,fetchImpl=(typeof fetch==='function'?fetch.bind(globalThis):null),base='data/candidate-places/',timeoutMs=8000}={}){
  const opened=new Map();
- async function read(targetId,hash,signal){
-  const r=await fetchImpl(base+targetId+'.json.gz?v='+hash,{signal});if(!r.ok)throw Error('place-cards');
+ async function read(name,hash,signal,make){
+  const r=await fetchImpl(base+name+'.json.gz?v='+hash,{signal});if(!r.ok)throw Error('place-cards');
   const bytes=await r.arrayBuffer();if(!(await Core.Digest.sha256Hex(bytes)).startsWith(hash))throw Error('place-cards-version');
-  const cards=open(JSON.parse(await decompressCandidateBytes(bytes).text()));if(!cards)throw Error('place-cards-format');return cards;
+  const cards=make(JSON.parse(await decompressCandidateBytes(bytes).text()));if(!cards)throw Error('place-cards-format');return cards;
  }
  async function cardsFor(requestKey,signal){
   const wanted=conditions(requestKey);if(!wanted||!rules)return null;
   const index=await load('candidate-places/index.json');if(index?.format!==FORMAT||index.rules!==rules)return null;
-  const own=index.targets?.[wanted.targetId];if(!own?.hash||own.keys?.[wanted.body]!==wanted.key)return null;
-  const held=opened.get(own.hash)||await read(wanted.targetId,own.hash,signal);opened.set(own.hash,held);
+  const own=index.targets?.[wanted.targetId];if(!own||own.keys?.[wanted.body]!==wanted.key)return null;
+  const day=own.days?Math.round((wanted.start-own.first)/DAY):null,hash=own.days?own.days[wanted.body]?.[day]:own.hash;if(!hash)return null;
+  const held=opened.get(hash)||await read(own.days?wanted.targetId+'/'+wanted.body+'-'+Core.Jst.date(wanted.start):wanted.targetId,hash,signal,own.days?dayCards:open);if(!own.days)opened.set(hash,held);
   return {wanted,cards:held};
  }
  // 電波が悪い所で待たせ続けない。間に合わなければ今までどおり探す。
@@ -4594,7 +4617,7 @@ function create({load,open,rules,fetchImpl=(typeof fetch==='function'?fetch.bind
  }
  return {find};
 }
-return {FORMAT,conditions,create};
+return {FORMAT,conditions,create,dayCards};
 });
 
 /* Trial-only composition draft. Canvas picks the visible surface of the existing approximate drawing model; not surveyed geometry. */
@@ -5773,7 +5796,7 @@ function distanceRange(target,composed=false){
  return {...(choice==='near'?{maxDistanceM:m}:{minDistanceM:m}),distanceChosen:choice!=='far'};
 }
 const dataTag=new URL(document.currentScript.src,location.href).searchParams.get('v')||'0';
-const dataHashes={"candidate-viewpoints.json":"f9496da00f09be194ea770c3c7e851afd84f388fe5fa388922635e53c86950c5","candidate-surveyed-viewpoints.json":"04cdbec2b777e9e2725cca737e194efb8cfcab94544cedaa62f16ed9873187ff","candidate-facility-hours.json":"acfbe6f0f37eb2897fefae237d85bc2f7168e6ff9e530ff15afea2635977895e","candidate-stations.json":"ee6c6248b7258bd02fc7df40f7cc4e6eec7e810ab0b1285285e6d9a5f1881c0e","candidate-terrain.json":"5c78165203510383eab45feb0e2195a06c6f4d8ec5f3e682db941ca705279779","candidate-buildings.json":"e4ec51ed732be60108959a7854cdd5ae8aab46a94aaa026f0d5094101e1f4c8a","building-heights/index.json":"77a390e9e8a76264d0aad3e53b60a8ed1f7efc4243abc39c1dd65e9d5994fb12","building-shapes/index.json":"0298fc54cd928ed403b637b456b0871fe984d3978a02961a40e89e07c7d6c10c","osm-places/index.json":"101f0c969fcfdf205b775f6dad761b00b99264fd4c6905a751da38de859a4bdc","candidate-surfaces.json":"de16ae6e56aa05a1d4a7d6d0fa8974a4373183f35e8282f412f7fbd7c637751f","candidate-sidewalks.json":"efc42ec01902232f52ec36e84808dc3400892d91c5ddf663d91ef34bb123e48a","candidate-label-addresses.json":"3919fc5e919863ba593174cdd805f860d41882938667055ab456b9abe33d869b","candidate-label-facilities.json":"ca92359defa9b765fe86db8bf5053cd5921182a39af1975b9324274615efdf53","candidate-towns/index.json":"5ef17e0a21bd0dbad7d4b7244b157cafa0205a07d0e088d1f1876c06435df1b1","visibility/tokyotower.json":"c84ac9ff18a62aa3441c6a7a099f94de7873e7a4c49e86c39cec7dd52d65fdc6","visibility/skytree.json":"014ae6629d51233b56fb73f8dcafdfd7df45a632070e08c030defeae75cb7630","visibility/tocho-building.json":"9d953e2b62591e2b67fafd7f841cfc8d4643ab945309bb2eb89f495e88c40458","visibility/shibuya-sky.json":"fb4c4990b1fcd55dac45d92a96cffc0062c0fb5dbaaedc14b31c466f2e3b6bc5","visibility/azabudai-hills.json":"ac28e1b2ec05a20d5e98159e19961428e2e137e70a33e1ad644c1f2c2a907a64","visibility/kabukicho-tower.json":"f237c33491c5643248c5a8e5acd40671b604b5cc559fe1f05440d4df7903c298","visibility/tower-terror.json":"8c7c0e667c8ee8699cfe44db094b40668a8596f36edd9e9558554451f07c037f","visibility/cinderella.json":"d8df5afa0b15b14d1ccfb448c4a035c3821f9f0b63f34895d6ac112dc9902201","visibility/tinkerbell.json":"4f8936733b89e0816c1146e71b1dd20f57f79e99020a1202f31fd52e005b50ac","candidate-places/index.json":"770190d2937c81b10767451a72eadd14db3eedf8ca15ed3ea55f3fa6f80de4c9"};
+const dataHashes={"candidate-viewpoints.json":"f9496da00f09be194ea770c3c7e851afd84f388fe5fa388922635e53c86950c5","candidate-surveyed-viewpoints.json":"04cdbec2b777e9e2725cca737e194efb8cfcab94544cedaa62f16ed9873187ff","candidate-facility-hours.json":"acfbe6f0f37eb2897fefae237d85bc2f7168e6ff9e530ff15afea2635977895e","candidate-stations.json":"ee6c6248b7258bd02fc7df40f7cc4e6eec7e810ab0b1285285e6d9a5f1881c0e","candidate-terrain.json":"5c78165203510383eab45feb0e2195a06c6f4d8ec5f3e682db941ca705279779","candidate-buildings.json":"e4ec51ed732be60108959a7854cdd5ae8aab46a94aaa026f0d5094101e1f4c8a","building-heights/index.json":"77a390e9e8a76264d0aad3e53b60a8ed1f7efc4243abc39c1dd65e9d5994fb12","building-shapes/index.json":"0298fc54cd928ed403b637b456b0871fe984d3978a02961a40e89e07c7d6c10c","osm-places/index.json":"101f0c969fcfdf205b775f6dad761b00b99264fd4c6905a751da38de859a4bdc","candidate-surfaces.json":"de16ae6e56aa05a1d4a7d6d0fa8974a4373183f35e8282f412f7fbd7c637751f","candidate-sidewalks.json":"efc42ec01902232f52ec36e84808dc3400892d91c5ddf663d91ef34bb123e48a","candidate-label-addresses.json":"3919fc5e919863ba593174cdd805f860d41882938667055ab456b9abe33d869b","candidate-label-facilities.json":"ca92359defa9b765fe86db8bf5053cd5921182a39af1975b9324274615efdf53","candidate-towns/index.json":"5ef17e0a21bd0dbad7d4b7244b157cafa0205a07d0e088d1f1876c06435df1b1","visibility/tokyotower.json":"c84ac9ff18a62aa3441c6a7a099f94de7873e7a4c49e86c39cec7dd52d65fdc6","visibility/skytree.json":"014ae6629d51233b56fb73f8dcafdfd7df45a632070e08c030defeae75cb7630","visibility/tocho-building.json":"9d953e2b62591e2b67fafd7f841cfc8d4643ab945309bb2eb89f495e88c40458","visibility/shibuya-sky.json":"fb4c4990b1fcd55dac45d92a96cffc0062c0fb5dbaaedc14b31c466f2e3b6bc5","visibility/azabudai-hills.json":"ac28e1b2ec05a20d5e98159e19961428e2e137e70a33e1ad644c1f2c2a907a64","visibility/kabukicho-tower.json":"f237c33491c5643248c5a8e5acd40671b604b5cc559fe1f05440d4df7903c298","visibility/tower-terror.json":"8c7c0e667c8ee8699cfe44db094b40668a8596f36edd9e9558554451f07c037f","visibility/cinderella.json":"d8df5afa0b15b14d1ccfb448c4a035c3821f9f0b63f34895d6ac112dc9902201","visibility/tinkerbell.json":"4f8936733b89e0816c1146e71b1dd20f57f79e99020a1202f31fd52e005b50ac","candidate-places/index.json":"89b9208db12322c2064f4986eb3c31097ea547f2639b755a2b841d27c5d9f14e"};
 // The trial keeps no copy of this data: its page points at the production folder (build-preview.py).
 const dataBase=document.querySelector('meta[name="astronotes-data-base"]')?.content||'data/';
 async function readData(name,{signal,expectedHash=dataHashes[name],version=dataTag,priority}={}){
@@ -6049,7 +6072,7 @@ evaluationBudgetStarted=true;}
 if(point.surveyedTargets){live.allow();try{return await model.evaluate(p,point,data,options);}finally{if(options.isCurrent())live.allow();}}
 return model.evaluate(p,point,data,options);}});
 // 前もって作った場所カード（prepared-answers.js）。条件が同じなら、探した結果としてそのまま一覧に出す。「候補を探し直す」はいつもここで探す。
-const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-places/',rules:"0b1ef294f378920a",
+const preparedAnswers=AstroNotesPreparedAnswers.create({load:loaded,base:dataBase+'candidate-places/',rules:"e8dbecd2ac411893",
  open:file=>AstroNotesPlaceCards.create(file,{bodies:AstroNotesBodies,align:AstroNotesAlign,photographability:AstroNotesCandidateModel.photographability})});
 async function recall(plan,isCurrent,signal){
  try{
@@ -6883,4 +6906,4 @@ sync();
 })();
 
 
-// data-release 0a2f734a11ef5002e3e294910ea892e732c643f8ee0ed4dbed2865d1fe96611f
+// data-release 0507c37799a18c821183c129352490e52385c13d2fbdffe233670f24ae2ad335

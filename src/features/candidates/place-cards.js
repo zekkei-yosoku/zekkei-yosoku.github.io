@@ -1,7 +1,8 @@
 /* 場所カード: 対象が見える立ち位置と、そこから対象のまわりで「何度から上なら空が見えるか」を、前もって1回だけ調べたもの
  * （data/candidate-places/、tools/build-candidate-places.cjs が作る）。日付によらないので、どの日でも天体の通り道を重ねるだけで答えが出る。
  * 2026-12-28 ユーザー「基本同じ場所で撮れるのは一年に2回だよね? なんかアルゴリズムでいい感じに導き出せないの?」。
- * 輪郭すれすれは推定の誤りが多いので候補にしない。確かな候補が無く、すれすれか不明の場所だけがある日は、答えずに今までの検索へ回す。
+ * 輪郭すれすれは推定の誤りが多いので候補にしない。確かな候補が無く、すれすれか不明の場所だけがある日は、カードを作る時にその場所を
+ * 今までの検索と同じ判定で確かめておき（settled、これから数年分）、その結果で答える。確かめていない日は、答えずに今までの検索へ回す。
  * ここは計算だけ。通信・画面・保存に触れない。 */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.AstroNotesPlaceCards=api;})(globalThis,function(){
 'use strict';
@@ -127,9 +128,12 @@ function create(file,{bodies,align,photographability}){
  if(file?.format!==FORMAT||!Array.isArray(file.places)||!Array.isArray(file.profiles))return null;
  const cards=file.places.map(place=>{const {surface,evidence,...observer}=place.row.assumedObserver,sourceEvidence=file.evidence[evidence];
   return open({...place,row:{...place.row,sourceEvidence,assumedObserver:{...observer,surfaceGeometry:file.surfaces[surface],sourceEvidence}}},file.profiles[place.shape],align);});
- function answer({body,start,accept=()=>true}){
-  const points=track(bodies,body,file.target,start),rows=[],refused={};let unsure=0,blocked=0,shownPlaces=0;
-  for(const card of cards){
+ // 前もって確かめた日。{doubtful:確かめた場所の番号, unverified:見通しを確かめられなかった数, hits:[場所の番号, 時刻, 始まり, 終わり（その日の0時からの秒）]}
+ const settledOn=(body,start)=>{const s=file.settled;return s?.[body]?.[Math.round((start-s.first)/DAY)]||null;};
+ // onDoubt: カードを作る道具が、確かめる場所の番号を受け取る。
+ function answer({body,start,accept=()=>true,onDoubt=null}){
+  const points=track(bodies,body,file.target,start),rows=[],refused={},doubts=[];let unsure=0,blocked=0,shownPlaces=0;
+  for(const [n,card] of cards.entries()){
    const found=passes(card,{bodies,align,body,start,points});let doubtful=false,shown=false,reason='';
    for(const pass of found){
     // 1年通して確かな日が無かった場所（borderline）は、どの日も候補にしない。
@@ -143,9 +147,20 @@ function create(file,{bodies,align,photographability}){
     if(accepted===true){rows.push(row);shown=true;}else if(typeof accepted==='string')reason=accepted;
    }
    // 件数は場所ごとに1つ。
-   if(shown)shownPlaces++;else if(doubtful)unsure++;else if(reason)refused[reason]=(refused[reason]||0)+1;else if(found.hidden)blocked++;
+   if(shown)shownPlaces++;else if(doubtful)unsure=doubts.push(n);else if(reason)refused[reason]=(refused[reason]||0)+1;else if(found.hidden)blocked++;
   }
-  if(!rows.length&&unsure)return null;
+  if(!rows.length&&unsure){
+   onDoubt?.(doubts);const known=settledOn(body,start);
+   if(!known||doubts.some(n=>!known.doubtful.includes(n)))return null;
+   const places=new Set(known.hits.map(h=>h[0]));
+   for(const [n,at,from,to] of known.hits){
+    const card=cards[n],time=start+at*1000,pass=sample(card,bodies,body,time);if(!pass)return null;
+    const row=rowOf(card,{at:time,sample:pass,interval:[start+from*1000,start+to*1000]},{bodies,body,start,photographability});
+    // その時刻に入れない施設は、ほかの時刻をここでは探さないので、今までの検索へ回す。
+    if(accept(row)!==true)return null;rows.push(row);
+   }
+   shownPlaces=places.size;unsure=known.unverified;blocked+=known.doubtful.length-shownPlaces-unsure;
+  }
   rows.sort((a,b)=>a.event.at-b.event.at);
   const others=blocked+unsure+shownPlaces+Object.values(refused).reduce((a,b)=>a+b,0);
   return {rows,preparedOn:file.preparedOn,counts:{checked:cards.length,unknown:0,blocked,noOverlap:cards.length-others,unverified:unsure,heightUnknown:0,nearBuilding:0,

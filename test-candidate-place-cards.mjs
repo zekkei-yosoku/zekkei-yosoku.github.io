@@ -10,7 +10,7 @@ const target=A.targetById('skytree'),DAY=86400000,first=Date.parse('2027-01-01T0
 // 里見公園の公開済みの立ち位置。輪郭はこの検査で決める。
 const observer={latitude:35.7468907,longitude:139.8987804,elevation:20.66,eyeM:1.5,surface:0,evidence:0},g=A.geometryFrom(observer,target,{eyeM:1.5});
 const profile=Array.from({length:126},(_,n)=>[n*5,n*5+5,-6-n*.12,6+n*.12]);
-const cards=(sky,{places=1,borderline=false,profiles=[profile],shape=0}={})=>C.create({format:2,preparedOn:'2026-12-28',target:{id:'skytree',latitude:target.latitude,longitude:target.longitude},profiles,surfaces:[null],evidence:[{kind:'osm'}],regions:1,
+const cards=(sky,{places=1,borderline=false,profiles=[profile],shape=0,settled=null}={})=>C.create({format:2,settled,preparedOn:'2026-12-28',target:{id:'skytree',latitude:target.latitude,longitude:target.longitude},profiles,surfaces:[null],evidence:[{kind:'osm'}],regions:1,
  places:Array.from({length:places},()=>({borderline,shape,sky:Array.from({length:61},(_,i)=>typeof sky==='function'?sky(i):sky),step:.05,azimuth:g.azimuth,angle:g.angle,distanceM:g.distanceKm*1000,
   row:{status:'model-visible',recommend:true,surfaceId:'s1',place:{name:'里見公園',latitude:observer.latitude,longitude:observer.longitude},quality:{visibility:'model-clear'},assumedObserver:observer}}))},{bodies:B,align:A,photographability});
 // 今の計算の時間帯は2分30秒刻みの点の両端なので、本当の端はその1刻み外までありうる。
@@ -128,4 +128,20 @@ test('refused rows are counted by their reason, and the row carries the values o
  const [from,to]=row.event.timeInterval,opens=to-30000;assert(to-from>=60000&&row.event.at<opens);
  const later=open.answer({body:'moon',start,accept:q=>q.event.at>=opens||'facilityClosed'});assert.equal(later.rows.length,1);assert(later.rows[0].event.at>=opens&&later.rows[0].event.at<=to);assert.equal(later.counts.facilityClosed,undefined);assert.equal(later.counts.shown,1);
  assert.equal(C.create({format:9},{}),null);
+});
+test('a day left to doubtful places is answered with what was checked beforehand, and only then',()=>{
+ const seen=days(cards(-600),'sun').find(d=>d.r?.rows[0]?.event.intersects),start=seen.start,at=(seen.r.rows[0].event.at-start)/1000,n=20;
+ const on=(day,extra={})=>({settled:{first:start-n*DAY,moon:{},sun:{[n]:day}},...extra}),ask=(settled,q={})=>cards(null,settled).answer({body:'sun',start,...q});
+ let asked=null;assert.equal(ask({places:2},{onDoubt:d=>{asked=d;}}),null);assert.deepEqual(asked,[0,1]);
+ // 候補あり: 確かめた時刻の候補を、その時刻の値で出す。
+ const hit=ask(on({doubtful:[0,1],unverified:1,hits:[[1,at,at-60,at+60]]},{places:2}));
+ assert.equal(hit.rows.length,1);assert.equal(hit.rows[0].event.at,start+at*1000);assert.deepEqual(hit.rows[0].event.timeInterval,[start+(at-60)*1000,start+(at+60)*1000]);assert.equal(hit.counts.shown,1);assert.equal(hit.counts.unverified,1);assert.equal(hit.counts.blocked,0);
+ // 同じ場所が1日に2回重なっても、場所は1つと数える。
+ const twice=ask(on({doubtful:[0],unverified:0,hits:[[0,at,at,at],[0,at+60,at+60,at+60]]}));assert.equal(twice.rows.length,2);assert.equal(twice.counts.shown,1);assert.equal(twice.counts.noOverlap,0);
+ // 候補なし: 遮られると確かめた場所として数え、0件と答える。
+ const none=ask(on({doubtful:[0],unverified:0,hits:[]}));assert.deepEqual(none.rows,[]);assert.equal(none.counts.blocked,1);assert.equal(none.counts.unverified,0);
+ // 確かめていない場所が混じる日、確かめていない日と天体、入れない時刻の候補は、今までの検索へ回す。
+ assert.equal(ask(on({doubtful:[0],unverified:0,hits:[]},{places:2})),null);
+ assert.equal(ask({settled:{first:start,moon:{},sun:{1:{doubtful:[0],unverified:0,hits:[]}}}}),null);
+ assert.equal(ask(on({doubtful:[0],unverified:0,hits:[[0,at,at,at]]}),{accept:()=>'facilityClosed'}),null);
 });

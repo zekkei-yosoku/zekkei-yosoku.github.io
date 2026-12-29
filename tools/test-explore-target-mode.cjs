@@ -1,5 +1,5 @@
 // 2026-11-26 trial 探すの全画面地図（段階②）の受入: 撮影地点が中心／目標物が中心の切替、目標物中心の方位リング・
-// 重なる範囲（帯）・天体の中心が先端に来る線と時刻、記録の地点のその日の重なり、線のタップ→「ここを撮影地点にする」、
+// 重なる範囲（帯）・天体の中心が先端に来る線と時刻、記録の地点のその日の重なり、線と帯の中のタップ→「見え方」、
 // 「新しい地点を探す」の下部シート（地図のピン、候補→見え方→シートへ戻る）と、記録の地点の「重なる日」（今の条件で絞る）。
 require('./no-open-meteo.cjs');
 const {chromium,webkit}=require('playwright');
@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
 const base=process.env.TARGET_MODE_BASE||'http://127.0.0.1:8992/trial/';
 const out=process.env.TARGET_MODE_OUT||'/tmp/astronotes-target-mode';
 const realTiles=process.env.TARGET_MODE_REAL_TILES==='1';
-let offChecked=0;
+let offChecked=0,bandChecked=0;
 const tools=['records','tower','diamond','pearl','skymap','multiscene'];
 const engines=(process.env.TARGET_MODE_ENGINES||'chrome,webkit').split(',');
 const widths=(process.env.TARGET_MODE_WIDTHS||'320,390').split(',').map(Number);
@@ -46,6 +46,11 @@ async function toTarget(page){
  const centerButton=page.locator('#mapWsCenterToggle');
  if(await centerButton.getAttribute('data-center')!=='target')await centerButton.click();
  await page.waitForFunction(()=>{const s=AstroNotesMapWorkspace.targetState();return s.line&&!s.lineBusy&&s.band>0&&!document.getElementById('mapWsCardView').disabled&&/中心が先端に来る線: /.test(document.getElementById('mapWsCardMeta').textContent);},null,{timeout:30000});
+}
+// 見え方の絵が出てから地図へ戻る。
+async function backFromScene(page){
+ await page.waitForFunction(()=>{const s=SkyMapUI.selectionState(),h=document.getElementById('aimLook');return document.getElementById('skyMapView').dataset.exploreStage==='preview'&&!!s?.observer&&!h.hidden&&Math.abs(h._lookAt-s.at)<1000&&Math.abs(h._lookSpec?.obs.latitude-s.observer.latitude)<1e-9;});
+ await page.evaluate(()=>document.getElementById('exploreBackToCandidates').click());await page.waitForFunction(()=>document.getElementById('skyMapView').dataset.exploreStage==='map');
 }
 // 地図上の緯度経度を画面の点へ。
 const screenPoint=(page,p)=>page.evaluate(p=>{const m=SkyMapUI.workspaceHost().map,[x,y]=m.project(p.latitude,p.longitude),r=document.getElementById('skyMapCanvas').getBoundingClientRect();return {x:r.left+x,y:r.top+y,inside:x>8&&y>8&&x<r.width-8&&y<r.height-8};},p);
@@ -111,7 +116,7 @@ async function records(type,engine,width,theme,results){
    await page.waitForFunction(()=>document.getElementById('mapWsCardPlace').textContent==='確認地点の記録');assert.match(await page.locator('#mapWsCardOverlap').innerText(),/^重なる \d\d:\d\d〜\d\d:\d\d$/);
    await page.locator('#mapWsCardSecond').click();await page.waitForFunction(()=>!AstroNotesMapWorkspace.targetState().selection);
    await page.evaluate(async p=>{const h=SkyMapUI.workspaceHost();h.map.setCenter(p.latitude,p.longitude);h.redraw();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));},savedCenter);
-   // 線の近くをタップ→線上に吸着→「ここを撮影地点にする」→撮影地点が中心、名前は線上の地点、時刻はその点の時刻。
+   // 線の近くをタップ→線上に吸着→「見え方」1回で見え方が開く→地図へ戻ると撮影地点が中心、名前は線上の地点、時刻はその点の時刻。
    const target=await page.evaluate(()=>{const m=SkyMapUI.workspaceHost().map,c=document.getElementById('skyMapCanvas'),w=c.clientWidth,h=c.clientHeight;
     return AstroNotesMapWorkspace.targetState().line.length&&null;});void target;
    const linePoint=await page.evaluate(async()=>{const s=SkyMapUI.selectionState(),lines=await AstroNotesAlign.line(s.target,'moon',AstroNotesSkyMap.dayStart(s.at),{partId:'__whole',limb:'center',eyeM:1.5,elevationAt:async()=>30});
@@ -121,8 +126,8 @@ async function records(type,engine,width,theme,results){
    const lp=await screenPoint(page,linePoint);await page.mouse.click(lp.x+6,lp.y);
    await page.waitForFunction(()=>AstroNotesMapWorkspace.targetState().selection?.kind==='line');
    const sel=(await state(page)).selection;await page.waitForFunction(()=>document.getElementById('mapWsCardPlace').textContent==='線上の地点');
-   assert.match(await page.locator('#mapWsCardMeta').innerText(),/^月の中心が先端に来るのは \d\d:\d\d$/);assert.equal((await page.locator('#mapWsCardView').innerText()).trim(),'ここを撮影地点にする');
-   await page.locator('#mapWsCardView').click();
+   assert.match(await page.locator('#mapWsCardMeta').innerText(),/^月の中心が先端に来るのは \d\d:\d\d$/);assert.equal((await page.locator('#mapWsCardView').innerText()).trim(),'見え方');
+   await page.locator('#mapWsCardView').click();await backFromScene(page);
    await page.waitForFunction(()=>document.getElementById('skyMapView').dataset.mapCenter==='obs'&&SkyMapUI.selectionState().observer?.name==='線上の地点');
    const after=await page.evaluate(()=>{const s=SkyMapUI.selectionState();return {at:s.at,lat:s.observer.latitude,lon:s.observer.longitude};});
    assert.equal(after.at,Math.round(sel.at/60000)*60000);assert(Math.abs(after.lat-sel.latitude)<1e-6&&Math.abs(after.lon-sel.longitude)<1e-6);
@@ -138,6 +143,29 @@ async function records(type,engine,width,theme,results){
     await page.screenshot({path:`${out}/${label}-time-follow-failure.png`});throw error;
    }
    await toTarget(page);
+   // 線から離れた薄い帯の中も、押した点をそのまま選べる。帯の外を押すと選択が外れる。
+   const bandPoint=await page.evaluate(async names=>{const h=SkyMapUI.workspaceHost(),c=document.getElementById('skyMapCanvas'),r=c.getBoundingClientRect(),W=AstroNotesMapWorkspace,s=h.session,px=p=>h.map.project(p.latitude,p.longitude),alignment=(await AstroNotesAlign.line(s.target,'moon',AstroNotesSkyMap.dayStart(s.at),{partId:'__whole',limb:'center',eyeM:1.5,elevationAt:async()=>30}));
+    const scan=()=>{const hits=[],outs=[],lines=alignment.map(l=>l.points.map(px)),pins=[s.target,s.observer,...names].map(px);
+    const toLine=(x,y)=>Math.min(...lines.flatMap(l=>l.slice(1).map(([bx,by],i)=>{const [ax,ay]=l[i],dx=bx-ax,dy=by-ay,n=dx*dx+dy*dy,f=n?Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/n)):0;return Math.hypot(ax+dx*f-x,ay+dy*f-y);})));
+    for(let y=20;y<c.clientHeight-10;y+=5)for(let x=10;x<c.clientWidth-10;x+=5){if(document.elementFromPoint(r.left+x,r.top+y)!==c||pins.some(p=>Math.hypot(x-p[0],y-p[1])<40)||toLine(x,y)<34)continue;
+     const around=[[0,0],[4,0],[-4,0],[0,4],[0,-4]].map(([dx,dy])=>W.inBand(h.map.coordinateAt(x+dx,y+dy))),point={x:r.left+x,y:r.top+y,...h.map.coordinateAt(x,y)};if(around.every(Boolean))hits.push(point);else if(!around.some(Boolean))outs.push(point);}
+    return {hit:hits[Math.floor(hits.length/2)]||null,out:outs[Math.floor(outs.length/2)]||null,hits:hits.length};};
+    // 狭い画面では、線から離れた帯が最初の表示に入らない。線に沿って地図を寄せ、押せる所が出るまで動かす。
+    let found=scan();
+    for(const l of alignment)for(const f of [.5,.25,.75,.1,.9])for(const zoom of [14,15,13]){if(found.hit&&found.out)return found;
+     const p=l.points[Math.floor((l.points.length-1)*f)];h.map.setView(p.latitude,p.longitude,zoom);h.redraw();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));found=scan();}
+    return found;},FAVORITES);
+   if(bandPoint.hit&&bandPoint.out){bandChecked++;
+    await page.waitForTimeout(520);await page.mouse.click(bandPoint.hit.x,bandPoint.hit.y);
+    await page.waitForFunction(()=>AstroNotesMapWorkspace.targetState().selection?.kind==='band');const band=(await state(page)).selection;
+    assert(Math.abs(band.latitude-bandPoint.hit.latitude)<1e-4&&Math.abs(band.longitude-bandPoint.hit.longitude)<1e-4,label+': 帯では押した点を選ぶ '+JSON.stringify({band,bandPoint}));
+    await page.waitForFunction(()=>/^月が対象に重なるのは \d\d:\d\d頃$/.test(document.getElementById('mapWsCardMeta').textContent));
+    await page.waitForTimeout(520);await page.mouse.click(bandPoint.out.x,bandPoint.out.y);await page.waitForFunction(()=>!AstroNotesMapWorkspace.targetState().selection);
+    await page.waitForTimeout(520);await page.mouse.click(bandPoint.hit.x,bandPoint.hit.y);await page.waitForFunction(()=>AstroNotesMapWorkspace.targetState().selection?.kind==='band');
+    await page.locator('#mapWsCardView').click();await backFromScene(page);
+    const s=await page.evaluate(()=>{const s=SkyMapUI.selectionState();return {name:s.observer.name,at:s.at};});assert.equal(s.name,'重なる範囲の地点');assert.equal(s.at,Math.round(band.at/60000)*60000);
+    await toTarget(page);
+   }
    // 条件帯はその場で展開し、目標物が中心のまま。帯で畳む。
    await page.locator('#mapWsTitle').click();assert.deepEqual(await view(page),{stage:'map',sheet:false,center:'target'});assert(await page.evaluate(()=>document.getElementById('skyMapView').hasAttribute('data-explore-dropdown')));
    await page.locator('#mapWsTitle').click();assert(!await page.evaluate(()=>document.getElementById('skyMapView').hasAttribute('data-explore-dropdown')));
@@ -233,7 +261,7 @@ async function recordTimeFollow(page,near,label){
  await setAt(w.from);await waitAlpha(1);await positionPin();await tapPin();
  await page.waitForFunction(name=>AstroNotesMapWorkspace.targetState().selection?.kind==='record'&&document.getElementById('mapWsCardPlace').textContent===name,name);
  const card=await page.locator('#mapWsCardOverlap').innerText();assert.match(card,/^重なる \d\d:\d\d〜\d\d:\d\d$/);
- assert.equal((await page.locator('#mapWsCardView').innerText()).trim(),'ここを撮影地点にする');
+ assert.equal((await page.locator('#mapWsCardView').innerText()).trim(),'見え方');
  await setAt(w.to+120*minute);await waitAlpha(1);assert.equal(await page.locator('#mapWsCardOverlap').innerText(),card,label+': 範囲外であってもカードは実際の重なる時刻');
  await clearSelection();await waitAlpha(0);
  // 条件から手動で撮影地点を変えたら、古い選択を残さない。
@@ -516,6 +544,7 @@ async function newPlaces(type,engine,center){
   for(const width of widths)for(const theme of themes)await records(type,engine,width,theme,results);
   for(const center of ['target','obs']){await newPlaces(type,engine,center);results.push({label:engine+'-new-places-'+center});}
  }
+ assert(bandChecked>0,'線から離れた帯の中を少なくとも1回は押して確かめた');
  assert(offChecked>0,'重ならない記録の地点を少なくとも1回は押して確かめた');
  console.log(JSON.stringify(results));
 })().catch(e=>{console.error(e);process.exit(1);});

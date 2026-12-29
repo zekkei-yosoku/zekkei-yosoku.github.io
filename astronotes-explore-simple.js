@@ -109,7 +109,21 @@ function create(deps){
  }
  return {mount,unmount,get mounted(){return mounted;},get conditions(){return conditions;}};
 }
-return {create};
+// 撮影位置を動かす地図の下地。歩ける道は青い線、公園などの外周は灰色の点線（同じ青だと道に見える）。
+function drawWalkingArea(ctx,project,{geometry,boundary}){
+ const trace=points=>points.forEach(([lon,lat],i)=>ctx[i?'lineTo':'moveTo'](...project(lat,lon))),outer=boundary||geometry.polygons||[];
+ ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+ ctx.setLineDash([4,5]);ctx.fillStyle='rgba(159,197,224,.08)';
+ for(const poly of outer){ctx.beginPath();for(const ring of poly){trace(ring);ctx.closePath();}ctx.fill('evenodd');
+  // 白い地図でも航空写真でも見えるように、暗い縁の上に明るい点線を重ねる。
+  for(const [colour,width] of [['rgba(40,46,54,.7)',3],['rgba(225,228,232,.95)',1.5]]){ctx.strokeStyle=colour;ctx.lineWidth=width;ctx.stroke();}}
+ ctx.setLineDash([]);ctx.strokeStyle='#9fc5e0';
+ // 広場は面のどこでも歩けるので、道と同じ青で囲む。
+ ctx.lineWidth=2;for(const poly of geometry.polygons||[]){ctx.beginPath();for(const ring of poly){trace(ring);ctx.closePath();}ctx.stroke();}
+ ctx.lineWidth=5;for(const line of geometry.lines){ctx.beginPath();trace(line);ctx.stroke();}
+ ctx.restore();
+}
+return {create,drawWalkingArea};
 });
 /* 探す: one map-owned plan, two result panes (scene / map). */
 (()=>{
@@ -359,13 +373,7 @@ function resetObserverMovement(close=true){
 }
 function drawObserverMoveMap(ctx,{project,width,height}){
  const s=SkyMapUI.selectionState(),o=s?.observer;if(!o)return;ctx.save();
- const domain=observerSurface;if(domain){
-  ctx.strokeStyle='#9fc5e0';ctx.lineWidth=5;ctx.lineJoin='round';ctx.lineCap='round';
-  for(const line of domain.geometry.lines){ctx.beginPath();line.forEach(([lon,lat],i)=>ctx[i?'lineTo':'moveTo'](...project(lat,lon)));ctx.stroke();}
-  ctx.strokeStyle='#9fc5e0';ctx.lineWidth=2;ctx.fillStyle='rgba(159,197,224,.12)';
-  for(const poly of domain.boundary||domain.geometry.polygons||[]){ctx.beginPath();for(const ring of poly){ring.forEach(([lon,lat],i)=>ctx[i?'lineTo':'moveTo'](...project(lat,lon)));ctx.closePath();}ctx.fill('evenodd');ctx.stroke();}
- }
-
+ if(observerSurface)AstroNotesExploreLayout.drawWalkingArea(ctx,project,observerSurface);
  if(s.target){const a=project(o.latitude,o.longitude),b=project(s.target.latitude,s.target.longitude);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.strokeStyle='#e9b94f';ctx.lineWidth=2;ctx.stroke();}
  for(const choice of previewPositions?.choices||[]){const p=AstroNotesCandidatePicker.positionPlace(choice.row);if(!observerSurface||!AstroNotesCandidatePicker.movementPoint(observerSurface,p,.5))continue;const q=project(p.latitude,p.longitude);if(q[0]<0||q[0]>width||q[1]<0||q[1]>height)continue;
  ctx.beginPath();ctx.arc(...q,3,0,2*Math.PI);ctx.fillStyle='#738ba0';ctx.fill();}
@@ -386,9 +394,8 @@ function updateObserverMoveDraft(point){
  const applyLabel=observerDraftGuide?'この位置・時刻に移動':'この位置に移動';if(observerMoveApply.textContent!==applyLabel)observerMoveApply.textContent=applyLabel;
  const o=SkyMapUI.selectionState()?.observer;
  const picked=o&&AstroNotesShooting.meters(o,point)<.01?point:snapped||point,text=picked.latitude.toFixed(6)+', '+picked.longitude.toFixed(6);if(observerMoveCoordinate.textContent!==text)observerMoveCoordinate.textContent=text;
- observerMoveApply.disabled=!snapped||!o||!observerMovePending&&AstroNotesShooting.meters(o,picked)<.01&&(!observerDraftGuide||observerDraftGuide.at===SkyMapUI.selectionState().at)||!!observerMovePending&&AstroNotesShooting.meters(observerMovePending.point,point)<.01;
- syncObserverUndo(o);
-
+ observerMoveApply.disabled=observerSurfaceLoading||!o||!observerMovePending&&AstroNotesShooting.meters(o,picked)<.01&&(!observerDraftGuide||observerDraftGuide.at===SkyMapUI.selectionState().at)||!!observerMovePending&&AstroNotesShooting.meters(observerMovePending.point,point)<.01;
+ syncObserverUndo(o);paintObserverMoveNote();
 }
 function syncObserverUndo(observer){
  const draftChanged=observerMoveSection.open&&observer&&observerMoveDraft&&AstroNotesShooting.meters(observer,observerMoveDraft)>=.01;
@@ -419,10 +426,13 @@ function syncObserverMovement(s){
   loadObserverSurface(s);updateObserverGuides(s);observerMoveMapHasOpened=true;
  }
  observerMoveRetry.hidden=!!observerSurface||observerSurfaceLoading;
- syncObserverUndo(s.observer);
+ syncObserverUndo(s.observer);paintObserverMoveNote(s);
+}
+function paintObserverMoveNote(s=SkyMapUI.selectionState()){
+ if(!s?.observer)return;
  const distance=observerMovement?AstroNotesShooting.meters(observerMovement.origin.observer,s.observer):0;
  const text=observerMovePending?'移動先の標高を確認中…':scene.getAttribute('aria-busy')==='true'&&observerMovement?.moved?'見え方を更新中…':observerMovement?.error||
-  (distance>=.01?'移動前の位置から約'+Math.round(distance*10)/10+'m'+(observerMovement.timeChanged?' ・ 部位に重なる時刻へ移動':' ・ 日時はそのまま'):(observerMoveSection.dataset.onSurface==='true'?'青い園路・歩道に沿って撮影位置を選べます':'青い園路・歩道の近くを選んでください'));
+  (observerMoveSection.open&&!observerSurfaceLoading&&observerMoveSection.dataset.onSurface!=='true'?'十字の位置は、歩ける道か確認できていません。入れる場所か確かめてください':distance>=.01?'移動前の位置から約'+Math.round(distance*10)/10+'m'+(observerMovement.timeChanged?' ・ 部位に重なる時刻へ移動':' ・ 日時はそのまま'):'青い園路・歩道に沿って撮影位置を選べます');
  if(observerMoveNote.textContent!==text)observerMoveNote.textContent=text;
 }
 function observerMoveVisual(s){return !!observerMovement?.moved&&observerMovement.context===observerMoveContext()&&observerMovement.anchor===AstroNotesShooting.observerMoveKey(s);}
@@ -432,7 +442,7 @@ function adjustedPreviewPlace(place){
 }
 observerMoveApply.onclick=()=>{
  if(!resultActive()||selectionPending||!observerMoveSection.open||!observerMoveDraft)return;const s=SkyMapUI.selectionState(),host=SkyMapUI.workspaceHost();if(!s?.observer||!host)return;
- const center=observerMoveMap.center(),point=observerSurface&&AstroNotesCandidatePicker.movementPoint(observerSurface,center,20);if(!point)return;
+ const center=observerMoveMap.center(),point=observerSurface&&AstroNotesCandidatePicker.movementPoint(observerSurface,center,20)||{latitude:center.latitude,longitude:center.longitude};if(observerSurfaceLoading)return;
  const guide=observerDraftGuide&&AstroNotesShooting.meters(observerDraftGuide,point)<.5?observerDraftGuide:null;
  if(guide?.row){point.latitude=guide.latitude;point.longitude=guide.longitude;}
  if(AstroNotesShooting.meters(s.observer,point)<.01&&(!guide||guide.at===s.at)){cancelObserverMoveLookup();observerMoveSection.open=false;syncObserverMovement(s);return;}

@@ -69,5 +69,19 @@ function create(deps){
  }
  return {mount,unmount,get mounted(){return mounted;},get conditions(){return conditions;}};
 }
-return {create};
+// 撮影位置を動かす地図の下地。歩ける道は青い線、公園などの外周は灰色の点線（同じ青だと道に見える）。
+function drawWalkingArea(ctx,project,{geometry,boundary}){
+ const trace=points=>points.forEach(([lon,lat],i)=>ctx[i?'lineTo':'moveTo'](...project(lat,lon))),outer=boundary||geometry.polygons||[];
+ ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+ ctx.setLineDash([4,5]);ctx.fillStyle='rgba(159,197,224,.08)';
+ for(const poly of outer){ctx.beginPath();for(const ring of poly){trace(ring);ctx.closePath();}ctx.fill('evenodd');
+  // 白い地図でも航空写真でも見えるように、暗い縁の上に明るい点線を重ねる。
+  for(const [colour,width] of [['rgba(40,46,54,.7)',3],['rgba(225,228,232,.95)',1.5]]){ctx.strokeStyle=colour;ctx.lineWidth=width;ctx.stroke();}}
+ ctx.setLineDash([]);ctx.strokeStyle='#9fc5e0';
+ // 広場は面のどこでも歩けるので、道と同じ青で囲む。
+ ctx.lineWidth=2;for(const poly of geometry.polygons||[]){ctx.beginPath();for(const ring of poly){trace(ring);ctx.closePath();}ctx.stroke();}
+ ctx.lineWidth=5;for(const line of geometry.lines){ctx.beginPath();trace(line);ctx.stroke();}
+ ctx.restore();
+}
+return {create,drawWalkingArea};
 });

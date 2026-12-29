@@ -83,7 +83,7 @@ function workspace({body='sirius',bodies=B,align=A}={}){
   AstroNotesBodies:bodies,AstroNotesAlign:align,AstroNotesShooting:S,AstroNotesSkyMap:Sky,AstroNotesAstro:Astro,AstroNotesTerrain:Geo,AstroNotesAtmosphere:Atmosphere,groundAt:async()=>30,aimIsMountain:()=>false,SkyMapUI:{workspaceHost:()=>h}});
  const source=readFileSync(new URL('./astronotes-map-workspace.js',import.meta.url),'utf8');
  assert(source.includes('\ninit();\n'));
- vm.runInContext(source.replace('\ninit();\n','\nactive=true;viewMode="target";g.probe={lineFor,computeBand,nightBandShape,windowsAt,state:()=>lineState,band:()=>bandState,setMode:v=>viewMode=v,setBand:v=>bandState=v,setLine:v=>lineState=v,key:()=>targetKey(host())};\n'),c);
+ vm.runInContext(source.replace('\ninit();\n','\nactive=true;viewMode="target";g.probe={lineFor,computeBand,nightBandShape:(body,target,raw,L,R,eyeM)=>AstroNotesSkyMap.bandShape(target,raw,L,R,eyeM,p=>nightAllowed(body,p.at,p)),windowsAt,state:()=>lineState,band:()=>bandState,setMode:v=>viewMode=v,setBand:v=>bandState=v,setLine:v=>lineState=v,key:()=>targetKey(host())};\n'),c);
  return {h,c,probe:c.probe};
 }
 async function finishLine(f){f.probe.lineFor(f.h);for(let i=0;i<2000&&f.probe.state().busy;i++)await new Promise(r=>setTimeout(r,10));assert.equal(f.probe.state().busy,false,'線計算は20秒内に完了');assert(!f.probe.state().error);return f.probe.state().lines;}

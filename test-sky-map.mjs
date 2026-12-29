@@ -28,3 +28,12 @@ test('北の折返し/反対方向/複数通過/地平線下を区別し、翌�
 test('天頂付近の急な方位変化でも有効な通過を捨てず、方位の角度収束まで精密化する',()=>{
  const day=1900000000000,root=day+60000.123,state=(_,at)=>({azimuth:180+Math.atan((at-root)/20)*180/Math.PI,altitude:89.999}),data={points:[{at:day,...state('',day)},{at:day+120000,...state('',day+120000)}]};const passes=M.passages(data,180,'sun',{},state);assert.equal(passes.length,1);assert.ok(Math.abs(passes[0].at-root)<.001);assert.ok(Math.abs(passes[0].azimuth-180)<.001);
 });
+test('重なる範囲の帯の中の点は、天体が真ん中にいちばん近い時刻を返し、外は返さない',()=>{
+ const run={raw:[0,1,2,3].map(i=>({at:i*60000,bearing:359.5+i*.5,d:10+i,w:.4,hw:.05}))},ask=(km,bearing,options)=>M.bandMoment([run],km,bearing,options);
+ assert.equal(ask(5,0),60000);assert(Math.abs(ask(5,.95)-174000)<1);assert(Math.abs(ask(5,359.75)-30000)<1);// 分の間も、北をまたいでも同じ
+ assert.equal(ask(5,3),null);assert.equal(ask(13.1,1),null);assert.equal(ask(13.1,1,{reach:1.02}),180000);
+ // いちばん近い時刻に天体が見えなければ、見える時刻のうち近いもの。どれも見えなければ選ばない。
+ assert.equal(ask(5,0,{allowed:at=>at!==60000}),0);assert.equal(ask(5,0,{allowed:()=>false}),null);assert.equal(M.bandMoment([],5,0),null);
+ // 1分で帯の幅より大きく動いても、塗った面の途中に選べない隙間を作らない。
+ const thin={raw:[0,1].map(i=>({at:i*60000,bearing:i,d:10,w:.25,hw:0}))};assert.equal(M.bandMoment([thin],5,.5),30000);assert.equal(M.bandMoment([thin],5,1.3),null);
+});

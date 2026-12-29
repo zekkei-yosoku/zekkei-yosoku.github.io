@@ -4,8 +4,8 @@
   "revision": 58,
   "baselineCommit": "fad6e359f9cc239f4708fb42403e0620ee5ed3fa",
   "baselineSha256": {
-    "index.html": "5c658d8a4f2be85edee4a1b14cf0b67b4a7a20d8aeeb31ea8a4bb3f5c5c94f6c",
-    "app-version.txt": "8c6fa0d85bbff51908f52db82771e304db3db1c868ab8d5ec28a25a43ff82628",
+    "index.html": "7b3c30f7124317dfe60a191dc43dd3a38a2c7de9ce157f81adfbff4efdc46cfc",
+    "app-version.txt": "a436e8abe89a656a195217b968840ea531d362af10afce07c32bc8c1ea0807a1",
     "src/features/home/controller.js": "6c9df375e3f96c7d375ad076ce4dd28a6f8fce21664e298b38829c6c7b4944d9",
     "astronotes-almanac-dashboard.js": "164e1b694aa825071384ce24b195ce1f45585797206b3c9de51991f77731bb29",
     "astronotes-almanac-home.css": "0eccd22256dbc2e91a02da028cbecfc10ef529eb7da72a5cdbebe48b2ab87612",

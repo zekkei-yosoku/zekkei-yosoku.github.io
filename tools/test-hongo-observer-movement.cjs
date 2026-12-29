@@ -44,6 +44,13 @@ async function prepare(p){
    assert(await p.evaluate(()=>JSON.stringify(SkyMapUI.selectionState().observer)===JSON.stringify(hongoBefore.observer)&&SkyMapUI.workspaceHost().session.ground===hongoGround));
    assert.equal(await p.evaluate(()=>groundReads),1);assert(await undo.isHidden(),'completed undo disappears while the map is closed');
    await move.locator('summary').click();await p.waitForFunction(()=>document.getElementById('exploreObserverMove').dataset.onSurface==='true');assert.equal(reads,1);
+   // 2026-12-29 ユーザー「この位置に移動が押せないのは?」: 歩ける道から離れた位置も、確認できていないと断って移動できる。
+   const off=await p.evaluate(async()=>{const o=hongoBefore.observer,at=n=>({latitude:o.latitude+n*.0004,longitude:o.longitude});for(let n=1;n<20;n++){hongoMap.setCenter(at(n).latitude,at(n).longitude);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(document.getElementById('exploreObserverMove').dataset.onSurface==='false')return at(n);}return null;});
+   assert(off,'道から20m以上離れた位置がある');assert(await apply.isEnabled(),'道から離れた位置でも押せる');
+   assert.match(await p.locator('#exploreObserverMoveNote').innerText(),/歩ける道か確認できていません/);await apply.click();
+   await p.waitForFunction(()=>!document.getElementById('exploreObserverMove').open);await ready(p);
+   assert(await p.evaluate(q=>{const o=SkyMapUI.selectionState().observer;return Math.abs(o.latitude-q.latitude)<1e-6&&Math.abs(o.longitude-q.longitude)<1e-6;},off),'十字の位置のまま動く');
+   await undo.click();await ready(p);await move.locator('summary').click();await p.waitForFunction(()=>document.getElementById('exploreObserverMove').dataset.onSurface==='true');
    fail=true;const retryPage=await context.newPage();retryPage.on('pageerror',e=>errors.push(e.message));await prepare(retryPage);
    await retryPage.evaluate(()=>{AstroNotesCandidatePicker.movementGuides=async()=>({guides:[],partial:true});});
    await retryPage.locator('#exploreObserverMove>summary').click();await retryPage.locator('#exploreObserverMoveRetry').waitFor({state:'visible'});assert(await retryPage.locator('#exploreObserverMoveApply').isDisabled());

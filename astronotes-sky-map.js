@@ -37,7 +37,39 @@ function passages(data,bearing,body,o,provider){
  }
  out.sort((a,b)=>a.at-b.at);saved.set(bearing,out);if(saved.size>16)saved.delete(saved.keys().next().value);return out;
 }
-const api={dayStart,context,daily,delta,passages};g.AstroNotesSkyMap=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
+// 重なる範囲の帯（run.raw = 1分ごとの {at, bearing, d 届く距離km, w 半幅°, hw 対象の横幅の半分km}）。
+// 対象から distanceKm・bearing の点が帯の中なら、天体が真ん中にいちばん近い時刻を返す。外なら null。
+// 帯は隣り合う分をつないで塗るので、分の間も同じようにつないで調べる（分ごとだけだと、塗った所に選べない隙間が残る）。
+function bandMoment(runs,distanceKm,bearing,{reach=1,slack=0,allowed=()=>true}={}){
+ let best=null,nearest=Infinity;
+ const between=(a,b,f)=>({at:a.at+(b.at-a.at)*f,bearing:a.bearing+delta(b.bearing,a.bearing)*f,d:a.d+(b.d-a.d)*f,w:a.w+(b.w-a.w)*f,hw:a.hw+(b.hw-a.hw)*f});
+ const closest=(a,b)=>{const step=delta(b.bearing,a.bearing);return between(a,b,step?Math.max(0,Math.min(1,delta(bearing,a.bearing)/step)):0);};
+ for(const {raw} of runs)for(let i=0;i<raw.length;i++)for(const x of i?[raw[i],closest(raw[i-1],raw[i])]:[raw[i]]){
+  const off=Math.abs(delta(bearing,x.bearing));
+  if(distanceKm>x.d*reach||off>=nearest||off>x.w+Math.atan(x.hw/Math.max(distanceKm,.05))*180/Math.PI+slack||!allowed(x.at))continue;
+  best=x.at;nearest=off;
+ }
+ return best;
+}
+// 探索用の帯は広めに保ち、表示だけを各地点・時刻の薄明境界で切る。
+// 1分の隣接扇形を小さな面に分けるので、対象が昼でも遠方の夜部分は残せる。
+function bandShape(target,raw,L,R,eyeM,inside){
+ const vertex=(p,at)=>({latitude:p.latitude,longitude:p.longitude,at,elevation:eyeM});
+ const centers=raw.map(x=>vertex(target,x.at)),left=L.map((p,i)=>vertex(p,raw[i].at)),right=R.map((p,i)=>vertex(p,raw[i].at));
+ const states=new Map(),allowed=p=>{if(!states.has(p))states.set(p,inside(p));return states.get(p);};
+ const crossing=(a,b)=>{
+ let yes=allowed(a)?a:b,no=allowed(a)?b:a;
+ for(let k=0;k<20;k++){
+ const longitude=yes.longitude+delta(no.longitude,yes.longitude)/2,mid={latitude:(yes.latitude+no.latitude)/2,longitude:delta(longitude,0),at:(yes.at+no.at)/2,elevation:eyeM};
+ if(inside(mid))yes=mid;else no=mid;}
+ return yes;};
+ const clip=points=>{const out=[];for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],aa=allowed(a),bb=allowed(b);if(aa)out.push(a);if(aa!==bb)out.push(crossing(a,b));}return out.length>=3?out:[];};
+ const polygons=[],outlines=[];
+ for(let i=1;i<raw.length;i++)for(const points of [[centers[i-1],left[i-1],left[i],centers[i]],[centers[i-1],right[i-1],right[i],centers[i]],[left[i-1],left[i],right[i],right[i-1]]]){const p=clip(points);if(p.length)polygons.push(p);}
+ const edge=[...left,...right.slice().reverse()];for(let i=0;i<edge.length;i++){const a=edge[i],b=edge[(i+1)%edge.length],aa=allowed(a),bb=allowed(b);if(aa||bb)outlines.push([aa?a:crossing(a,b),bb?b:crossing(a,b)]);}
+ return {polygons,outlines};
+}
+const api={dayStart,context,daily,delta,passages,bandMoment,bandShape};g.AstroNotesSkyMap=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
 
 /* Legacy global names remain aliases for cached integrations. */
