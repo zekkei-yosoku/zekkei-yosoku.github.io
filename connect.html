@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://zekkei-api.okayu-sorami.workers.dev http://localhost:8787; object-src 'none'; base-uri 'none'; form-action 'none'"><title>AIをつなぐ · AstroNotes</title><link rel="icon" href="icon-192.png"><script src="sky-rating-theme.js?v=bb29398a0f16e025"></script><link rel="stylesheet" href="sky-rating.css?v=b25f71a6423a8011"><link rel="stylesheet" href="connect.css?v=62ba27919a539d11"><script defer src="connect.js?v=f19e0b68f8760ab9"></script></head>
+<body><div class="rating-shell"><header class="rating-header"><a href="./#/" class="back" aria-label="AstroNotesへ戻る">← 戻る</a><span class="brand">AstroNotes</span></header>
+<main><section id="message" class="card" aria-labelledby="messageTitle"><h1 id="messageTitle" tabindex="-1">確認しています…</h1><p id="messageText" role="status"></p><button id="login" class="fav-btn primary" hidden>ログインして続ける</button><button id="retry" class="fav-btn" hidden>もう一度確認する</button></section>
+<section id="ask" class="card" hidden aria-labelledby="askTitle"><h1 id="askTitle" tabindex="-1"></h1>
+<dl class="connect-facts"><div><dt>つなぐ相手</dt><dd id="who"></dd></div><div><dt>戻り先</dt><dd id="returnsTo"></dd></div><div><dt>ログイン中のID</dt><dd id="loginId"></dd></div></dl>
+<p id="caution" class="connect-caution"></p>
+<fieldset class="connect-scope"><legend>読める範囲</legend>
+<label><input type="radio" name="scope" value="candidates" checked><span><strong>撮影候補だけ</strong><span>建物に太陽や月が重なる日と場所。あなたの情報は渡りません。</span></span></label>
+<label><input type="radio" name="scope" value="personal"><span><strong>自分の情報も読む</strong><span>撮影候補に加えて、お気に入りの場所・登録した建物・線や範囲の撮影場所（どれも正確な位置）、見えた記録、予定。写真とメモの本文は渡りません。</span></span></label></fieldset>
+<p id="personalNote" class="connect-caution" hidden></p>
+<button id="allow" class="fav-btn primary">許可する</button><button id="deny" class="fav-btn">許可しない</button><p id="answerStatus" class="status" role="status" aria-live="polite"></p>
+<ul class="send-note"><li>AIができるのは読むことだけです。追加・変更・削除はできません。</li><li>「設定」→「アカウント・ログイン」→「つないだAI」から、いつでも解除できます。</li><li>ほかの端末をログアウトした時や、パスワードを変えた時も、接続は切れます。</li></ul></section></main>
+<footer><a href="./privacy.html#ai">AIへ渡る情報について</a></footer></div></body></html>

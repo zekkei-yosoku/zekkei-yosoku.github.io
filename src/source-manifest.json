@@ -58,6 +58,7 @@
     "src/features/account/password-policy.js",
     "src/features/account/account-actions.js",
     "src/features/account/recovery-codes.js",
+    "src/features/account/connected-ai.js",
     "src/features/account/retirement.js",
     "src/features/account/admin-view.js",
     "src/features/account/guidance.js",
@@ -287,6 +288,10 @@
     },
     {
       "path": "src/features/account/recovery-codes.js",
+      "kind": "classic-fragment"
+    },
+    {
+      "path": "src/features/account/connected-ai.js",
       "kind": "classic-fragment"
     },
     {
@@ -1025,6 +1030,13 @@
       },
       {
         "path": "src/features/account/recovery-codes.js",
+        "layer": "presentation",
+        "scope": "classic-composition",
+        "provides": [],
+        "requires": []
+      },
+      {
+        "path": "src/features/account/connected-ai.js",
         "layer": "presentation",
         "scope": "classic-composition",
         "provides": [],

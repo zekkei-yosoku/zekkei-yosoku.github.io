@@ -60,4 +60,4 @@ for (const row of document.querySelectorAll(".coord-row")) {
   row.querySelector("[data-map-app-change]").onclick = () => { if (ready()) openMapAppSheet(coordText(center())); };
 }
 renderCoordRows();
-export {MAP_APPS,coordText,openMapApp,openMapAppSheet,savedMapApp};
+export {MAP_APPS,coordText,copyText,openMapApp,openMapAppSheet,savedMapApp};

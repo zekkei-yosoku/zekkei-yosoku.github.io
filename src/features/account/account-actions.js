@@ -6,7 +6,8 @@ import {adoptToken} from './remember-and-token.js';
 import {b64uToBuf,bufToB64u} from './passkey-login.js';
 import {clearShownCodes} from './recovery-codes.js';
 import {nextStep} from './guidance.js';
-const ACCOUNT_VIEWS = { overview: "アカウント", passkeys: "パスキー", password: "パスワード", recovery: "回復コード", history: "ログイン履歴", sessions: "ほかの端末" };
+import {loadConnectedAi} from './connected-ai.js';
+const ACCOUNT_VIEWS = { overview: "アカウント", passkeys: "パスキー", password: "パスワード", recovery: "回復コード", history: "ログイン履歴", sessions: "ほかの端末", ai: "つないだAI" };
 function leaveAccountCodes() {
   if ($("recoveryShown").hidden) return true;
   if (!confirm("回復コードを保存しましたか？\nこの画面を離れると、発行済みのコードは再表示できません。")) return false;
@@ -36,7 +37,7 @@ function showAccountView(view, focus = false) {
 }
 for (const button of $("accountSheet").querySelectorAll('[data-account-open]')) button.onclick = () => {
   showAccountView(button.dataset.accountOpen, true);
-  if (button.dataset.accountOpen === 'history') loadAccountHistory();
+  loadAccountDetail(button.dataset.accountOpen);
 };
 $("accountTitle").tabIndex = -1;
 
@@ -72,6 +73,8 @@ async function openAccountSheet() {
     $("changePw").hidden = pwState === "未設定";
     $("enablePwWay").hidden = true;
     $("deleteAccount").hidden = !!me.ownerAdmin;
+    // AIをつなぐ機能は、まず運営者のアカウントだけで試す（2026-12-30）。ほかの人には入口を出さない
+    $("accountAiNav").hidden = !me.ownerAdmin;
     const when = (t) => (t ? new Date(t).toLocaleDateString("ja-JP") : "未使用");
     const passkeys = (me.credentials || []).length;
     $("accountBody").innerHTML =
@@ -127,7 +130,7 @@ async function openAccountSheet() {
     panel.dataset.accountReady='true';
     showAccountView(view);
     if(refresh)$("accountTitle").focus?.({preventScroll:true});
-    if(view==='history')loadAccountHistory();
+    loadAccountDetail(view);
   } catch (e) {
     if(auth?.token!==token||panel.dataset.loadId!==request)return;
     if (refresh) {
@@ -156,11 +159,12 @@ async function resumeAccount({ view, form }) {
   const panel = $("accountSheet");
   if (!panel.open || panel.dataset.accountReady !== 'true') return;
   showAccountView(view, true);
-  if (view === 'history') loadAccountHistory();
+  loadAccountDetail(view);
   // 端末の時計がずれていても先へ進めるよう、ここでは確認し直しを判定しない
   if (view === 'password' && form) { $("enablePwWay").hidden = false; $("newAccPw").focus(); }
 }
 
+const loadAccountDetail = (view) => { if (view === 'history') loadAccountHistory(); else if (view === 'ai') loadConnectedAi(); };
 // 履歴は詳細を開いたときだけ取得し、別利用者や閉じた画面へ書き戻さない。
 async function loadAccountHistory() {
   const panel=$("accountSheet"),token=auth?.token,loadId=panel.dataset.loadId;

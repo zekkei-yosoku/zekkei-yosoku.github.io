@@ -62,7 +62,7 @@ $("pwSwitch").onclick = async () => {
 // **取り消しの唯一の手段。** トークンは署名だけで検証でき、サーバーに残らないので、
 // 世代番号を進める以外に「あの端末を切る」方法が無い。
 $("logoutAll").onclick = async () => {
-  if (!confirm("ほかの端末のログインをすべて切ります。\nこの端末は入ったままです。\n\n続けますか？")) return;
+  if (!confirm("ほかの端末のログインをすべて切ります。\nこの端末は入ったままです。\nつないだAIの接続も切れます。\n\n続けますか？")) return;
   try {
     adoptToken(await apiTransport("POST", "/me/logout-all"));
     alert("ほかの端末のログインを切りました。");

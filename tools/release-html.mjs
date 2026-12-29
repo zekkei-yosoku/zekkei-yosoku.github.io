@@ -25,6 +25,7 @@ export function hashCsp(input){
  if(!hashes.length)throw Error('No inline script hashes found');
  return {html:input.replace(/script-src[^;]+;/,`script-src 'self' blob: ${hashes.join(' ')};`),hashes};
 }
+// 本体とは別に読むページ（写真の評価・AIの許可）の資産に、内容の版を付ける
 export function versionRating(input,readAsset){
- return input.replace(/(sky-rating(?:-theme)?\.(?:js|css))\?v=[A-Za-z0-9]+/g,(_,name)=>name+'?v='+createHash('sha256').update(readAsset(name)).digest('hex').slice(0,16));
+ return input.replace(/((?:sky-rating(?:-theme)?|connect)\.(?:js|css))\?v=[A-Za-z0-9]+/g,(_,name)=>name+'?v='+createHash('sha256').update(readAsset(name)).digest('hex').slice(0,16));
 }

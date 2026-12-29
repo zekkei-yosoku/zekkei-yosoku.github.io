@@ -18,7 +18,7 @@ def emit(target,data):
  if not check:target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data)
 # Only public app runtime assets, never repository metadata or development inputs.
 runtime_assets=set()
-for pattern in ['astronotes-*.js','overlap-calculation*.js','sorami-*.js','sky-rating*.js','spots.js','*-ui.js','icon-*.png','app-icon-*.png','astronotes-*.png','almanac-*.png','almanac-*.webp','*.css']:
+for pattern in ['astronotes-*.js','overlap-calculation*.js','sorami-*.js','sky-rating*.js','connect.js','spots.js','*-ui.js','icon-*.png','app-icon-*.png','astronotes-*.png','almanac-*.png','almanac-*.webp','*.css']:
  runtime_assets.update(root.glob(pattern))
 for f in sorted(runtime_assets):emit(out/f.name,f.read_bytes())
 # 探すの大きなデータは本体の data/ に1つだけ置き、試用版は ../data/ から読む（Pages の容量。上の meta で指す）。
@@ -40,7 +40,8 @@ emit(out/'overlap-calculation.html',(root/'overlap-calculation.html').read_bytes
 # 2026-10-28 写真の評価と規約・プライバシーも本体から作る（試用版の表示だけ変える）
 r=(root/'sky-rating.html').read_text().replace('· AstroNotes</title>','· AstroNotes 試用版</title>').replace('<span class="brand">AstroNotes</span>','<span class="brand">AstroNotes <span>試用版</span></span>')
 emit(out/'sky-rating.html',r.encode())
-for name in ['privacy.html','terms.html']:emit(out/name,(root/name).read_bytes())
+# AIの許可（connect.html）は窓口が本体の方だけを開く。試用版にはリンク切れを作らないために置く
+for name in ['privacy.html','terms.html','connect.html']:emit(out/name,(root/name).read_bytes())
 m=json.loads((root/'manifest.json').read_text());m.update(name='AstroNotes 試用版',short_name='AstroNotes 試用版',id='./',scope='./',start_url='./')
 emit(out/'manifest.json',(json.dumps(m,ensure_ascii=False,indent=2)+'\n').encode())
 if check:

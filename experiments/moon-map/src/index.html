@@ -951,6 +951,7 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
       <h3 class="account-sec">ログイン管理</h3>
 <button type="button" class="list-item account-nav" data-account-open="history"><span>ログイン履歴</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
       <button type="button" class="list-item account-nav" data-account-open="sessions"><span>ほかの端末をログアウト</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button type="button" class="list-item account-nav" data-account-open="ai" id="accountAiNav" hidden><span>つないだAI</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
       <h3 class="account-sec">サービスについて</h3>
     <nav id="accountLegal" aria-label="サービスについて"><a class="list-item" href="terms.html" target="_blank" rel="noopener" aria-label="利用規約（新しいタブで開く）"><span>利用規約</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M10 3H3v18h18v-7"/></svg></a><a class="list-item" href="privacy.html" target="_blank" rel="noopener" aria-label="プライバシーポリシー（新しいタブで開く）"><span>プライバシーポリシー</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M10 3H3v18h18v-7"/></svg></a></nav>
 
@@ -997,8 +998,17 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
     </section>
     <section data-account-view="sessions" aria-label="ほかの端末のログイン" hidden>
       <p>ほかの端末のログインをまとめて終了できます。</p>
-      <p class="tiny">端末を失くしたときや、身に覚えのないログインがあったときに使えます。この端末はログインしたままです。</p>
+      <p class="tiny">端末を失くしたときや、身に覚えのないログインがあったときに使えます。この端末はログインしたままです。つないだAIの接続も切れます。</p>
       <button id="logoutAll" class="fav-btn">ほかの端末をログアウト</button>
+    </section>
+    <section data-account-view="ai" aria-label="つないだAI" hidden>
+      <p class="tiny">許可したAIは、選んだ範囲の情報を読めます。変更はできません。</p>
+      <div id="accountAiList" aria-live="polite"></div>
+      <button id="accountAiRetry" class="chip" hidden>もう一度読み込む</button>
+      <h3 class="account-sec">AIをつなぐ</h3>
+      <p class="tiny">Claudeの設定の「コネクタ」で、カスタムコネクタとしてこのURLを追加すると、許可の画面が開きます。</p>
+      <p id="accountAiUrl" class="tiny" style="overflow-wrap:anywhere;font-weight:700">https://astronotes-mcp.okayu-sorami.workers.dev/mcp</p>
+      <button id="accountAiCopy" class="fav-btn">URLをコピー</button>
     </section>
   </div>
 </dialog>

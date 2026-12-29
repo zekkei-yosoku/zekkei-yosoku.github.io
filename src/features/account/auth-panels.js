@@ -1,5 +1,5 @@
 import {$} from '../../ui/presentation-helpers.js';
-import {auth,pendingAccountPanels} from './session-and-access.js';
+import {askReauth,auth,pendingAccountPanels} from './session-and-access.js';
 import {showSheet} from '../../app/overlays.js';
 import {wantsRemember} from './remember-and-token.js';
 import {loginSettling,onLoggedIn} from './login-session.js';
@@ -7,17 +7,26 @@ import {ID_MSG,ID_RE} from './password-policy.js';
 import {leaveAccountCodes,openAccountSheet,signupWithPasskey} from './account-actions.js';
 import {clearShownCodes,openAccountSheet2,showCodes} from './recovery-codes.js';
 const RATING_LOGIN_KEY = "astronotes.rating.login";
-const ratingLoginPending = () => { try { return sessionStorage.getItem(RATING_LOGIN_KEY) === "1"; } catch { return false; } };
+// ログインを終えたら戻るページ。connect-again は、ログイン中でも確認のために入り直す時（AIの許可、2026-12-30）
+const LOGIN_RETURNS = { "1": "sky-rating.html", connect: "connect.html", "connect-again": "connect.html" };
+const ratingLoginPending = () => { try { return LOGIN_RETURNS[sessionStorage.getItem(RATING_LOGIN_KEY)] ?? false; } catch { return false; } };
 function finishRatingLogin() {
   if (!ratingLoginPending()) return;
   setTimeout(() => {
-    if (!ratingLoginPending() || loginSettling || document.querySelector("dialog[open]")) return;
+    const back = ratingLoginPending();
+    if (!back || loginSettling || document.querySelector("dialog[open]")) return;
     try { sessionStorage.removeItem(RATING_LOGIN_KEY); } catch{/* 保存できない端末では覚えないだけ */}
-    if (auth) location.href = "sky-rating.html";
+    if (auth) location.href = back;
   }, 0);
 }
 // 起動の画面選び（openStartup）が終わってから開く。先に開くと、起動時の画面の切り替えで閉じられる
-function resumeRatingLogin() { if (!ratingLoginPending()) return; if (auth) finishRatingLogin(); else $("authButton").click(); }
+function resumeRatingLogin() {
+  if (!ratingLoginPending()) return;
+  if (!auth) { $("authButton").click(); return; }
+  if (sessionStorage.getItem(RATING_LOGIN_KEY) !== "connect-again") { finishRatingLogin(); return; }
+  sessionStorage.setItem(RATING_LOGIN_KEY, "connect");
+  askReauth();
+}
 
 const authFail = (el, msg) => {
   el.textContent=msg;el.hidden=false;el.setAttribute('role','alert');

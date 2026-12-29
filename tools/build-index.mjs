@@ -108,7 +108,7 @@ export function releaseProducts(directory=root){
  const versioned=versionAssets(rendered.html,readAsset),csp=hashCsp(versioned.html);
  checkClassicScripts(csp.html,readAsset);products.set('index.html',csp.html);
  products.set('app-version.txt',versioned.id+'\n');
- products.set('sky-rating.html',versionRating(readFileSync(resolve(directory,'sky-rating.html'),'utf8'),readAsset));
+ for(const name of ['sky-rating.html','connect.html'])products.set(name,versionRating(readFileSync(resolve(directory,name),'utf8'),readAsset));
  return {products,sources,hashes:csp.hashes};
 }
 export function releaseIndex(directory=root){const result=releaseProducts(directory);return {html:result.products.get('index.html'),sources:renderIndex({directory}).sources,hashes:result.hashes};}
