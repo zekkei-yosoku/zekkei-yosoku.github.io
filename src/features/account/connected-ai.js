@@ -8,7 +8,7 @@ async function loadConnectedAi() {
   const current = () => own === aiListRequest && panel.open && auth?.token === token && panel.dataset.accountView === 'ai';
   $("accountErr").hidden = true;
   $("accountAiRetry").hidden = true;
-  $("accountAiNew").hidden = true;
+  $("accountAiNew").hidden = $("accountAiPaused").hidden = true;
   $("accountAiList").textContent = '確認しています…';
   try {
     const { grants, available } = await apiTransport("GET", "/ai/grants");

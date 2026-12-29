@@ -27,7 +27,6 @@ function resumeRatingLogin() {
   if (!ratingLoginPending()) return;
   if (!auth) { $("authButton").click(); return; }
   if (sessionStorage.getItem(RATING_LOGIN_KEY) !== "connect-again") { finishRatingLogin(); return; }
-  sessionStorage.setItem(RATING_LOGIN_KEY, "connect");
   reauthFrom = auth.token;
   askReauth();
 }
