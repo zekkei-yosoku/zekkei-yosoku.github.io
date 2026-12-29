@@ -270,7 +270,7 @@ test("ティンカーベル全体は像と杖だけに当たり、ホテルと�
 test("城の撮影地点候補と像の逆算地点は出典を分けて保持する",()=>{
  const v=AL.TOWER_SHAPES.cinderella.referenceView,TR=require("./astronotes-terrain.js"),t=AL.targetById("cinderella");
  assert.equal(v.source,"user-estimated");assert.equal(v.observer.latitude,35.6394512);assert.equal(v.observer.longitude,139.8405504);
- assert.ok(Math.abs(TR.distanceKm(v.inferredObserver.latitude,v.inferredObserver.longitude,t.latitude,t.longitude)-2.85)<.005);
+ assert.ok(Math.abs(TR.distanceKm(v.inferredObserver.latitude,v.inferredObserver.longitude,t.latitude,t.longitude)-2.85)<.01);
  assert.equal(AL.TOWER_SHAPES.tinkerbell.referenceView.source,"photo-inferred");
  for(const id of ["tinkerbell","cinderella"]){const r=AL.TOWER_SHAPES[id].referenceView;assert.ok(Number.isFinite(Date.parse(r.photoAt)));assert.equal(r.observer.eyeM,1.5);}
 });
@@ -279,9 +279,9 @@ test("自作の城は最高点51mで、側面・背面の輪郭と塔の順が�
  assert.equal(Math.max(...AL.CASTLE_MODEL.solids.flat().map(p=>p[2])),51);
  const b=TR.bearing(t.latitude,t.longitude,ref.latitude,ref.longitude),views=[0,90,180,270].map(delta=>AL.towerOutline({...TR.destination(t.latitude,t.longitude,b+delta,3),elevation:2},t));
  const widths=views.map(o=>Math.max(...o.points.map(p=>p[0]))-Math.min(...o.points.map(p=>p[0])));
- assert.ok(widths[0]>widths[1]*1.5,JSON.stringify(widths));
+ assert.ok(new Set(widths.map(w=>w.toFixed(3))).size===4,JSON.stringify(widths));
  for(const o of views){assert.equal(o.approximate,true);assert.ok(o.polygons.length>30);assert.equal(o.hitPolygons,o.polygons);assert.ok(o.points.every(p=>p.every(Number.isFinite)));}
- const index=AL.CASTLE_MODEL.solids.findIndex(poly=>poly.reduce((sum,p)=>sum+p[0],0)/poly.length>5);
+ const index=AL.CASTLE_MODEL.solids.findIndex(poly=>poly.reduce((sum,p)=>sum-.233*p[0]-.972*p[1],0)/poly.length>5);
  const right=views[0].polygons[index].reduce((s,p)=>s+p[0],0)/views[0].polygons[index].length-views[0].azimuth;
  const back=views[2].polygons[index].reduce((s,p)=>s+p[0],0)/views[2].polygons[index].length-views[2].azimuth;
  assert.ok(right*back<0,"同じ小塔が反対側へ移る");
@@ -301,13 +301,30 @@ test("城の高さ変更・日付変更は立体を保ち、方位0度の境界�
  assert.deepEqual(a.points,AL.towerOutline(obs,t).points);
 });
 
-test("2023写真の推定地点から、月の横径で縮尺を固定して5塔先端に合う",()=>{
- const c=AL.CASTLE_MODEL.calibration,o=AL.towerOutline(c.observer,AL.targetById("cinderella"));
- assert.equal(c.photoAt,"2023-08-31T18:41:19+09:00");assert.equal(c.source,"user-estimated");assert.equal(c.depthMeasured,false);
- assert.equal(AL.TOWER_SHAPES.cinderella.referenceView.photoAt,"2024-08-20T19:02:04+09:00");
- const scale=744/.5565571875567298,points=o.points.map(([a,h])=>[646+(a-o.azimuth)*scale,724-(h-o.topAngle)*scale]);
- for(const q of [[646,724],[595,1084],[540,1140],[771,921],[827,949]])assert.ok(Math.min(...points.map(p=>Math.hypot(p[0]-q[0],p[1]-q[1])))<3,`photo landmark ${q}`);
- const balcony=points.filter(p=>p[1]>1030&&p[1]<1050);assert.ok(balcony.some(p=>p[0]<610));assert.ok(balcony.some(p=>p[0]>682));
+const castleSlice=(solid,z)=>{const out=[];for(const a of solid)for(const b of solid)if(a[2]<=z&&b[2]>=z)out.push(a[2]===b[2]?a:a.map((v,i)=>v+(b[i]-v)*(z-a[2])/(b[2]-a[2])));return AL.convexHull(out.map(p=>p.slice(0,2)));};
+const castleSpan=(solid,i)=>[Math.min(...solid.map(p=>p[i])),Math.max(...solid.map(p=>p[i]))];
+test("城の部品は、つぶれも宙に浮きもせず、地面までつながる",()=>{
+ const solids=AL.CASTLE_MODEL.solids;assert.ok(solids.length>200);
+ for(const [i,solid] of solids.entries()){const [z0,z1]=castleSpan(solid,2);assert.ok(z1>z0&&z0>=0,`部品${i}の高さ`);if(z0===0)continue;
+  const feet=solid.filter(p=>p[2]===z0).map(p=>p.slice(0,2)),foot=feet.length>2?AL.convexHull(feet):[],held=solids.some((other,j)=>{const [a,b]=castleSpan(other,2);if(j===i||a>=z0||b<z0)return false;const cut=castleSlice(other,z0);
+   return cut.length>2&&(feet.some(p=>AL.polygonDistance(p,cut)<.02)||foot.length>2&&cut.some(p=>AL.polygonDistance(p,foot)<.02));});
+  assert.ok(held,`部品${i}（${feet[0].map(v=>v.toFixed(1))}）の下に支えがある`);}
+});
+test("城の塔は、方角の違う写真で測った位置と太さに合い、城壁が四方にある",()=>{
+ // 写真4枚を同時に満たす先端の位置 [東m, 北m, 高さm] と、先端から3m下までの太さの上限。
+ const solids=AL.CASTLE_MODEL.solids,tips={主塔:[0,0,51],白旗の塔:[6.1,-7.7,41.8],右の塔:[.4,-9.4,40],左の青い塔:[6.4,3.8,30.4],裏の金の塔:[8,-1,36.6]};
+ for(const [name,[x,y,z]] of Object.entries(tips)){const top=solids.filter(s=>castleSpan(s,2)[1]===z&&castleSpan(s,0).every(v=>Math.abs(v-x)<.8)&&castleSpan(s,1).every(v=>Math.abs(v-y)<.8));assert.equal(top.length,1,name);
+  assert.ok(top[0].filter(p=>p[2]===z).every(p=>Math.hypot(p[0]-x,p[1]-y)<.1),name);assert.ok(castleSpan(top[0],0).every(v=>Math.abs(v-x)<.3),name);}
+ // 主塔より高い所・周りに余計なものが無い（42mより上は主塔の細い尖塔だけ）
+ for(const s of solids)if(castleSpan(s,2)[1]>42)assert.ok(castleSpan(s,0).concat(castleSpan(s,1)).every(v=>Math.abs(v)<1.3));
+ const wall=solids.filter(s=>castleSpan(s,2)[0]===0&&castleSpan(s,2)[1]>7&&castleSpan(s,2)[1]<8.5).flat();
+ for(const [i,low,high] of [[0,-9,20],[1,-20,10]]){const span=castleSpan(wall,i);assert.ok(span[0]<=low&&span[1]>=high,JSON.stringify(span));}
+ assert.ok(solids.filter(s=>castleSpan(s,2)[0]===7.6&&castleSpan(s,2)[1]===8.4).length>=36,"城壁の上の胸壁");
+});
+test("前に保存・共有した城は、名前や高さを保ったまま今の位置で開く",()=>{
+ const now=AL.targetById("cinderella"),old={...now,latitude:35.632104,longitude:139.880834,groundM:9},own={id:"shared",latitude:35,longitude:139};
+ const open=AL.atCurrentPlace(old);assert.deepEqual([open.latitude,open.longitude,open.groundM],[now.latitude,now.longitude,9]);assert.equal(old.latitude,35.632104);
+ assert.equal(AL.atCurrentPlace(own),own);assert.equal(AL.atCurrentPlace(null),null);
 });
 
 test("常時panは枠なしでも四方向に動き、tapとdragを分け、終了時に保存可能へ戻る",()=>{

@@ -407,7 +407,7 @@ ctx.lineWidth=1;
   const resume=suspended?.token===auth?.token&&suspended?.loginId===auth?.loginId?suspended:null;suspended=null;
   const saved=store.get(skyStoreKey(),null)||(store.get('sorami.owner',null)===auth?.loginId?store.get('sorami.skyMap',null):null);
   const draft=(pending?.owner===auth?.loginId&&pending?.generation===accessState.generation?pending:null)||saved;pending=null;
-  if(saved&&draft===saved)aim.sharedOverlap??=saved.sharedOverlap||null;const sharedTarget=validPoint(draft?.sharedTarget)&&draft.sharedTarget.parts?.length?draft.sharedTarget:null;
+  if(saved&&draft===saved)aim.sharedOverlap??=saved.sharedOverlap||null;const sharedTarget=validPoint(draft?.sharedTarget)&&draft.sharedTarget.parts?.length?AstroNotesAlign.atCurrentPlace(draft.sharedTarget):null;
   const list=mapTargets().filter(t=>!sharedTarget||t.id!==sharedTarget.id).concat(sharedTarget?[sharedTarget]:[]).filter(validPoint);
   const custom=draft?.custom||null,customTarget=custom?{id:'custom',name:custom.name,...custom,parts:[{id:'tip',name:'てっぺん',m:custom.topM}]}:null;
   const target=customTarget&&draft?.targetId==='custom'?customTarget:list.find(t=>t.id===draft?.targetId)||null;

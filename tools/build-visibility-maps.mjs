@@ -8,6 +8,10 @@ import fs from 'node:fs';import os from 'node:os';import path from 'node:path';i
 const require=createRequire(import.meta.url),W=path.resolve(path.dirname(new URL(import.meta.url).pathname),'..')+'/';
 const VM=require(W+'src/features/candidates/visibility-map.js'),H=require(W+'src/features/candidates/height-grid.js'),T=require(W+'src/features/candidates/tree-heights.js');
 const G=require(W+'astronotes-terrain.js'),{createLive}=require(W+'src/features/candidates/live-terrain.js'),A=require(W+'astronotes-align.js');
+// 圧縮を解く関数は、画面では束の先頭にある共通の関数。ここでは同じ定義をそのまま使う（無いと木と建物が全部「無し」になる）。
+const entry=fs.readFileSync(W+'src/features/candidates/entry.inc','utf8'),from=entry.indexOf('function decompressCandidateBytes('),end=entry.indexOf('\n}',from)+2;
+if(from<0||end<2)throw Error('decompressCandidateBytes が entry.inc に無い');
+globalThis.decompressCandidateBytes=new Function(entry.slice(from,end)+';return decompressCandidateBytes;')();
 const cacheDir=process.env.CACHE_DIR||path.join(os.tmpdir(),'astronotes-visibility-cache');fs.mkdirSync(cacheDir,{recursive:true});
 let fetched=0,hits=0;
 async function cachedFetch(url,options={}){
@@ -22,6 +26,9 @@ async function cachedFetch(url,options={}){
 const local=async u=>new Response(fs.readFileSync(W+u.split('?')[0]));
 const ground=createLive({geo:G,fetchImpl:cachedFetch,maxTiles:1e6,maxDurationMs:1e12,timeoutMs:30000,layers:[['dem',14]]});
 const buildings=H.create({fetchImpl:local,base:'data/building-heights/'}),trees=T.create({fetchImpl:cachedFetch,maxBlocks:400});
+// 計算の側は、読めない木や建物を「無い」とみなして進む。配る地図では、1件でも読めなければ書かずに止める。
+const failed=new Map(),watch=(name,load)=>async(...at)=>{try{return await load(...at);}catch(e){const k=name+': '+(e?.message||e);failed.set(k,(failed.get(k)||0)+1);throw e;}};
+buildings.loadAt=watch('建物',buildings.loadAt);trees.canopy=watch('木',trees.canopy);
 const vm=VM.create({ground,buildings,trees,yieldTask:async()=>{}});
 const ids=process.argv.slice(2).length?process.argv.slice(2):A.TARGETS.filter(t=>!t.rim).map(t=>t.id);
 fs.mkdirSync(W+'data/visibility',{recursive:true});
@@ -30,6 +37,7 @@ for(const id of ids){
  const sectors={};let levels=null,maxM=null,steps=null;
  for(let i=0;i<360;i++){const s=await vm.sector(target,i);if(!s)break;levels=s.levels;maxM=s.maxM;steps=s.steps;sectors[i]=s.rays.map(r=>Buffer.from(VM.encodeRay(r)).toString('base64'));
   if(i%30===29)console.log(id,'sector',i+1,'/360',Math.round((Date.now()-t0)/1000)+'s','fetched',fetched,'cached',hits);}
+ if(failed.size){console.error('読めなかった地図があるので書かない',id,JSON.stringify([...failed]));process.exitCode=1;break;}
  if(!levels){console.log('no levels',id);continue;}
  const out={v:1,version:VM.VERSION,key:VM.mapKey(target),levels,maxM,steps,sectors};
  fs.writeFileSync(W+'data/visibility/'+id+'.json',JSON.stringify(out));

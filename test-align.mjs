@@ -451,9 +451,9 @@ console.log("== 見え方の図（2026-10-02） ==");
   const cin = AL.towerOutline(TAKAO, AL.targetById("cinderella"));
   ok(cin.known && cin.points.length > 40, "シンデレラ城は左右の小塔まで描く", `${cin.points.length}点`);
   ok(Math.abs(Math.max(...cin.points.map((p) => p[1])) - cin.topAngle) < 1e-9, "シンデレラ城の上端は尖塔");
-  // 城の位置は OpenStreetMap の建物の中心（2026-10-02 まで 95m 北西にずれていた）。形はユーザーの写真（2024-08-20 19:02、西北西 3.7km）から
+  // 城の位置は主塔の真下（2026-12-29 まで建物の中心で、てっぺんが5m南東にずれていた）。形はユーザーの写真（2024-08-20 19:02、西北西 3.7km）から
   const ct = AL.targetById("cinderella");
-  ok(TR.distanceKm(ct.latitude, ct.longitude, 35.6320784, 139.8808364) * 1000 < 10, "シンデレラ城は建物の中心に置く");
+  ok(TR.distanceKm(ct.latitude, ct.longitude, 35.632128, 139.880783) * 1000 < 1, "シンデレラ城は、てっぺん（主塔。OpenStreetMap の51mの区画）の真下に置く");
   const cw = AL.TOWER_SHAPES.cinderella.outline;
   ok(Math.max(...cw.map((p) => p[1])) === 51 && cw[0][1] === 0 && cw[cw.length - 1][1] === 0, "写真の輪郭: 尖塔の先が51m、両端は地面まで");
   const span = cw[cw.length - 1][0] - cw[0][0];

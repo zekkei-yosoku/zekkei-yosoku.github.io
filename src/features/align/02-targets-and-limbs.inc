@@ -35,9 +35,10 @@
     { id: "tower-terror", name: "タワー・オブ・テラー", latitude: 35.6240957, longitude: 139.8882684,
       groundM: 4.8, note: "写真参照の輪郭。高さ59m、位置・奥行き・遮蔽された下部は目安",
       parts: [{ id: "tip", name: "頂部", m: 63.8 }] },
-    // 位置は OpenStreetMap の建物の中心（35.6320784, 139.8808364）とユーザーの座標が3mで合う所。
+    // 位置は主塔（てっぺん）の真下＝OpenStreetMap の51mの区画の中心。航空写真と写真4枚の計算でも同じ所。2026-12-29 まで建物の中心
+    // （35.632104, 139.880834）で、てっぺんが実際より5m南東だった。
     // 2026-10-02 まで 95m 北西（35.632896, 139.880394）に置いていて、3km 先からの方角が 1° 以上（月2つ分）ずれていた
-    { id: "cinderella", name: "シンデレラ城", latitude: 35.632104, longitude: 139.880834,
+    { id: "cinderella", name: "シンデレラ城", latitude: 35.632128, longitude: 139.880782,
       note: "高さ51m ＋ 地面の標高およそ3m", groundM: 3,
       parts: [{ id: "tip", name: "てっぺん", m: 54 }] },
     // 東京ディズニーランドホテルの屋根のドームに立つティンカーベルの像。いちばん上は掲げた杖の先。
@@ -50,6 +51,8 @@
       parts: [{ id: "tip", name: "杖の先", m: 56, adjustable: true }] },
   ];
   const targetById = (id) => TARGETS.find((t) => t.id === id) || null;
+  // 前に保存・共有された組み込みの対象を、今の位置で開く（位置を直した後に古いリンクだけずれないように）。
+  const atCurrentPlace = (t) => { const own = targetById(t?.id); return own ? { ...t, latitude: own.latitude, longitude: own.longitude } : t; };
 
   /**
    * 富士山の火口の縁（build-fuji-rim.mjs が作る）。国土地理院 DEM5A の 3690m 以上を 20m 格子に間引いたもの。

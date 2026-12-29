@@ -107,7 +107,7 @@ function restoreSharedPlan(recent = null, options = {}) {
   // Only known fields reach rendering; keep unknown protocol extensions in storage/codec for compatibility.
   const t=p.t,shared={id:t.id,name:t.name,latitude:t.latitude,longitude:t.longitude,groundM:t.groundM,parts:t.parts.map(q=>({id:q.id,name:q.name,m:q.m,...(q.latitude!==undefined?{latitude:q.latitude,longitude:q.longitude}:{})})),...(t.kind?{kind:t.kind}:{}),...(t.widthM!==undefined?{
   widthM:t.widthM}:{})};
-  aim.sharedTarget={...(builtin || {}),...shared,id:builtin?.id || retainedId || 'shared'};
+  aim.sharedTarget=AstroNotesAlign.atCurrentPlace({...(builtin || {}),...shared,id:builtin?.id || retainedId || 'shared'});
   aim.candPick=null;aim.spot=null;aim.wantSpot=null;aim.wantKey=null;aim.candKey=null;aim.centerKey=null;aim.reverse=null;clearAimAirCompare();
   $('aimLimb').innerHTML='';
   aim.matchMode=p.matchMode||'limb';aim.body=p.body;aim.limb=p.limb;aim.partId=p.part;aim.limbsByBody[p.body]=p.limb;
