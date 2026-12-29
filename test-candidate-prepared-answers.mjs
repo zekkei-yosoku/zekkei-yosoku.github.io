@@ -64,7 +64,7 @@ test('the delivered cards match their index and the current search rules',()=>{
  assert.equal(index.rules,searchRules(),'検索の規則かデータが変わった。候補の選び方・計算・地図データの変更なら node tools/build-candidate-places.cjs で作り直す。答えが変わるはずのない整理だけ --verify-only（抜き取りで確かめ、正しければ版だけ更新）');
  for(const [id,t] of Object.entries(index.targets))if(!t.days)assert.equal(t.measured,sha(fs.readFileSync('tools/build-candidate-places.cjs','utf8').split('// ---- ')[1]).slice(0,16),id+': 空の測り方が変わった。node tools/build-candidate-places.cjs で作り直す');
  // 標準の条件をすぐ出す対象。
- const TARGETS=['azabudai-hills','cinderella','kabukicho-tower','shibuya-sky','skytree','tinkerbell','tocho-building','tokyotower','tower-terror'];
+ const TARGETS=['azabudai-hills','cinderella','fuji','kabukicho-tower','shibuya-sky','skytree','tinkerbell','tocho-building','tokyotower','tower-terror'];
  assert.deepEqual(Object.keys(index.targets).sort(),TARGETS);for(const t of Object.values(index.targets))assert.deepEqual(Object.keys(t.keys).sort(),['moon','sun']);
  assert.deepEqual(Object.keys(index.targets).sort(),fs.readdirSync(dir).filter(n=>n!=='index.json').map(n=>n.replace(/\.json\.gz$/,'')).sort());
  for(const [id,{hash,keys,days,first}] of Object.entries(index.targets)){

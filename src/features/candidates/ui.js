@@ -351,8 +351,10 @@ function snapshot(){
  // With one target overlapped as a whole, only the body and what it overlaps have to fit (2026-11-11 ユーザー「天体と重なる所
  // だけ確認」): no lens drops a place then, so the lens stays out of the search. Choosing a place sets the focal length and the
  // frame for its view; leaving the lens in the key would drop the found places on the way back.
- const searchLens=s.partId==='__whole'&&!extraTargets.length?{mode:'unspecified'}:lens;
- const composed=globalThis.AstroNotesTrialComposition?.plan(s)||{},seedBand=onlyMapBand?globalThis.AstroNotesMapWorkspace?.searchBand?.(s):null;
+ // The same holds for a mountain: the body overlaps the summit itself, so the two are always in one frame.
+ const composed=globalThis.AstroNotesTrialComposition?.plan(s)||{},onSummit=s.matchMode==='overlap'&&!s.partId&&!composed.composition&&aimIsMountain(s.target);
+ const searchLens=(s.partId==='__whole'||onSummit)&&!extraTargets.length?{mode:'unspecified'}:lens;
+ const seedBand=onlyMapBand?globalThis.AstroNotesMapWorkspace?.searchBand?.(s):null;
  const selected={...s,authGeneration:mainWorkspace()?.epoch(),owner:auth.loginId,expected:context(s),atmosphere:air(),lens:searchLens,extraTargets,timeSpec:timeSpec(s.at),pointNight:!AstroNotesBodies.definition(s.body)?.limbs,profile:typeof aimIsMountain==='function'&&aimIsMountain(s.target)?'summit-contact':'building-near',
   ...composed,...(globalThis.AstroNotesTrialOverlap?.searchPlan?.(s)||{}),includeRoads,
   ...distanceRange(s.target,!!composed.composition),

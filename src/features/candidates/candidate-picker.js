@@ -15,9 +15,10 @@ function compositionScore(row){
  return parts.length?parts.reduce((a,b)=>a+b,0)/parts.length:null;
 }
 // The same in words under the row: what shows, how high the place stands, the sky beside it.
-function compositionText(row){
+// A mountain's own slope counts as hiding it in visibleFraction (Mt Fuji: always 1-2%), so its share is not shown.
+function compositionText(row,ofMountain){
  const c=row.quality?.composition;if(!c)return '';const out=[];
- if(Number.isFinite(c.visibleFraction))out.push('見える部分'+Math.round(c.visibleFraction*100)+'%');
+ if(!ofMountain&&Number.isFinite(c.visibleFraction))out.push('見える部分'+Math.round(c.visibleFraction*100)+'%');
  if(Number.isFinite(c.heightGainM)&&c.heightGainM>=3)out.push('周りより'+Math.round(c.heightGainM)+'m高い');
  if(Number.isFinite(c.cleanSky))out.push(c.cleanSky>=.75?'背景すっきり':c.cleanSky<=.35?'横に他のビル':'');
  return out.filter(Boolean).join(' ・ ');
@@ -392,7 +393,8 @@ function formatRow(node,row,types,plan,compact=compactMode){
  const passage=passageOf(row,plan);let position=node.querySelector('[data-candidate-passage]');
  if(passage){if(!position){position=document.createElement('span');position.dataset.candidatePassage='';position.className='tiny sub-line';Object.assign(position.style,{gridColumn:'1 / -1',whiteSpace:'normal',overflowWrap:'anywhere'});
   const before=node.querySelector('[data-candidate-composition],[data-candidate-uncertainty]');if(before)node.insertBefore(position,before);else node.append(position);}if(position.textContent!==passage)position.textContent=passage;}else position?.remove();
- const framed=compositionText(row);let line=node.querySelector('[data-candidate-composition]');
+ const own=row.event?.overlapTargetId,overlapped=own&&plan.overlapMembers?.find(m=>m.target.id===own)?.target||plan.target;
+ const framed=compositionText(row,mountain(overlapped));let line=node.querySelector('[data-candidate-composition]');
  if(framed){if(!line){line=document.createElement('span');line.dataset.candidateComposition='';line.className='tiny sub-line';Object.assign(line.style,{gridColumn:'1 / -1',whiteSpace:'normal',overflowWrap:'anywhere'});
   const before=node.querySelector('[data-candidate-uncertainty]');if(before)node.insertBefore(line,before);else node.append(line);}line.textContent=framed;}else line?.remove();
  const w=row.spatialWindow,movement=w?(w.kind==='line'?'線上':'範囲内')+(w.count>1&&w.toAt>w.fromAt?'で移動':'の候補'):row.shapeType?(row.shapeType==='line'?'線上':'範囲内')+'の候補':'';
