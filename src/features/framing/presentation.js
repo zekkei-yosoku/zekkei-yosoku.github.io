@@ -195,7 +195,8 @@ let resetAimCalSwipe = () => {};
   const portraitButton=look.querySelector('[data-lens-portrait]');if(portraitButton){const text=portraitButton.getAttribute('aria-pressed')==='true'?'縦位置':'横位置';if(portraitButton.textContent!==text)portraitButton.textContent=text;}
 
 
-  const note=look.querySelector('[data-look-note]'),outside=look.querySelector('[data-look-outside]');if(note&&outside&&note.previousElementSibling!==outside)outside.after(note);
+  // 図の断り（データが無い・稜線を読めない）は図のすぐ下。操作欄の下では、スマホで図と一緒に見えなかった（2026-12-29）
+  const note=look.querySelector('[data-look-note]'),figure=look.querySelector('.aim-look-figure');if(note&&figure&&note.previousElementSibling!==figure)figure.after(note);
   const selected=el('aimCandList').querySelector('[data-cand][aria-pressed="true"]');let back=look.querySelector('.preview-return');
   const caption=look.querySelector('.aim-look-cap');if(!back&&caption){back=document.createElement('button');back.type='button';back.className='tap preview-return';back.textContent='撮影地点の見え方に戻す';caption.after(back);
   back.onclick=()=>{const current=el('aimCandList').querySelector('[data-cand][aria-pressed="true"]');if(current)current.click();else aimUpdateLook();};}if(back)back.hidden=!selected;

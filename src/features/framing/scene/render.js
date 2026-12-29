@@ -4,9 +4,11 @@ import {AimMap,aim,aimIsMountain,aimSceneBackdrop} from '../controller.js';
 import {aimLookRidge,aimTerrainBeyond,aimTerrainFront} from './terrain.js';
 import {AIM_SENSOR,aimDrawGrid,aimLens,aimLookHMS,aimLookHosts,aimLookRel,aimLookVisible} from './lens.js';
 import {aimLookSolidSilhouette,aimLookForeground} from './silhouette.js';
+import {readRoughTown,roughTownNote,withRoughTowers} from './rough-town.js';
 import {aimLookEphemeris,aimLookSceneGeometry,warmLookEphemeris} from './calculations.js';
 import {aimLookPick} from './input.js';
 import {aimAirAngle,aimAirCompare,aimAirDescribe,aimLookKey,aimReverseClear} from '../reverse-and-entry.js';
+import {tallBuildings} from '../candidates.js';
 import {auth} from '../../account/session-and-access.js';
 const AIM_MOUNTAIN_SKY_SPAN = 45;
 // 天体に寄る is for a body on or near the target: within the height of the target plus 10 deg of its top.
@@ -270,7 +272,9 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
     const span = Math.min(85, Math.max(win.halfW, ...corners));
     const n = Math.max(16, Math.min(241, Math.ceil(2 * span * k / 3))), step = 2 * span / n;
     const bearings = Array.from({length:n}, (_, i) => (win.az0 - span + (i + .5) * step + 360) % 360);
-    trackWork(AstroNotesCandidatePicker.skylineView(lookObs, t, bearings, currentLook)).then(rows=>{
+    let town = null, rough = null;
+    const paint = () => {
+      const rows = rough?.towers.length ? withRoughTowers(town, bearings, step, rough.towers) : town;
       if (!currentLook() || rows?.length !== n) return;
       const bounds = [-panLimit * W, -H, (1 + panLimit) * W, footY + Math.max(12, Math.min(24, H * .04))];
       if (bounds[3] <= bounds[1]) return;
@@ -280,7 +284,17 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
       skyAboveFrontage.rect(bounds[0], bounds[1], bounds[2] - bounds[0], bounds[3] - bounds[1]);
       sceneVersion++;
       draw(cur, host._lookAt);
-    },()=>{/* Keep the diagram usable if the roof tiles cannot be read. */});
+    };
+    trackWork(AstroNotesCandidatePicker.skylineView(lookObs, t, bearings, currentLook)).then(rows=>{ town = rows; paint(); },()=>{/* Keep the diagram usable if the roof tiles cannot be read. */});
+    trackWork(readRoughTown({ observer: lookObs, target: t, distanceKm: D, azimuth: win.az0, spanDeg: span },
+      { buildings: tallBuildings, angleOf: (d, topM) => aimAirAngle(d, eye, topM), halfWidthDeg: win.halfW })).then(got => {
+      if (!currentLook()) return;
+      rough = got;
+      note.dataset.primary = roughTownNote(got);
+      note.textContent = [note.dataset.primary, ...scene.filter(x => x.failed).map(x => `${x.target.name}の稜線を読み込めませんでした`)].filter(Boolean).join(" / ");
+      note.hidden = !note.textContent;
+      if (got.towers.length) paint();
+    },()=>{/* 区画の一覧を読めない時は、データが無いとは言わない */});
   }
   // 山の稜線は山の幅しか読まない。広角ではその外も実際の地形でつなぎ、山を黒い箱にしない。山の幅の内側は稜線のまま
   const mountainHorizonY = mountain ? toPx(proj(az, seaAngle))[1] : null;
