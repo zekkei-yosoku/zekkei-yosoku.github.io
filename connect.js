@@ -44,13 +44,15 @@ async function load(){
  }catch(e){failed(e);}
 }
 const scope=()=>document.querySelector('input[name="scope"]:checked').value;
-const sync=()=>{$('personalNote').hidden=scope()!=='personal';};
+// 追加は「自分の情報も読む」を選んだ時だけ選べる。範囲を戻したら、付けた印も外す
+const sync=()=>{const own=scope()==='personal';$('personalNote').hidden=$('addBox').hidden=!own;if(!own)$('add').checked=false;
+ $('can').textContent=$('add').checked?'AIができるのは、読むことと、予定とお気に入りを足すことだけです。書き換えと削除はできません。':'AIができるのは読むことだけです。追加・変更・削除はできません。';};
 async function answer(decision){
  if(sending)return;let done=false;sending=true;for(const id of['allow','deny'])$(id).disabled=true;$('answerStatus').dataset.error='false';$('answerStatus').textContent='送信しています…';
  try{
   // 表示した後に別のアカウントへ替わっていたら、見ていた人の許可として送らない。
   const now=storedAuth();if(now?.loginId!==account.loginId)return void load();account=now;
-  const {next}=await api('/ai/connect/answer',{request,decision,personal:scope()==='personal'}),to=new URL(next);
+  const {next}=await api('/ai/connect/answer',{request,decision,personal:scope()==='personal',add:$('add').checked}),to=new URL(next);
   if(to.origin!==GATEWAY||to.pathname!=='/connect/finish')throw Error('戻り先を確認できませんでした。AIの画面からつなぎ直してください。');
   forget();$('answerStatus').textContent='AIの画面へ戻ります…';done=true;location.replace(to.href);return;
  }catch(e){if(e.retry){$('answerStatus').textContent=e.message;$('answerStatus').dataset.error='true';}else failed(e);}
@@ -65,7 +67,7 @@ if(window.top!==window.self){show('この画面は直接開いてください','
  if(location.hash)history.replaceState(null,'',location.pathname);
 }
 $('login').onclick=()=>goLogin(again);$('retry').onclick=load;$('allow').onclick=()=>answer('approve');$('deny').onclick=()=>answer('deny');
-for(const r of document.querySelectorAll('input[name="scope"]'))r.onchange=sync;
+for(const r of document.querySelectorAll('input[name="scope"]'))r.onchange=sync;$('add').onchange=sync;
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
 sync();void load();
 })();

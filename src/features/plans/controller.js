@@ -152,7 +152,7 @@ function renderNotebook(){
     const when=document.createElement('span');when.className='schedule-when';const d=day(r.start)-day(now);
     when.textContent=globalThis.AstroNotesJourney?AstroNotesJourney.dayLabel(r,now):isPast?'済':d<=0?'今日':d===1?'明日':d<100?`あと${d}日`:`${new Date(r.start+32400000).getUTCFullYear()}年`;
     const title=document.createElement('strong');title.textContent=(v.ov?r.title.replace(' × 全て（',' × いずれか（'):r.title)||`${v.t.name} × ${AstroNotesBodies.definition(v.body)?.name||v.body}`;
-    const sub=document.createElement('span');sub.className='tiny sub-line';sub.textContent=`${AstroNotesPlan.dateTime(r.start)} ・ ${AstroNotesPlan.expandPoint(v.o).name}`;
+    const sub=document.createElement('span');sub.className='tiny sub-line';sub.textContent=`${AstroNotesPlan.dateTime(r.start)} ・ ${AstroNotesPlan.expandPoint(v.o).name}${r.by?` ・ ${r.by}が追加`:''}`;
     const text=document.createElement('span');text.className='schedule-text';text.append(title,sub);b.append(when,text);
     b.setAttribute('aria-label',`${title.textContent}、${sub.textContent}。構図で開く`);
     b.onclick=()=>{const issue=notebookPlanIssue(v);if(issue){notebookPlanNotice(issue);return;}void openNotebookPlan(r);};

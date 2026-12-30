@@ -10,7 +10,8 @@ function create({ read, write, validate, scope = () => 'guest', now = Date.now, 
     if (!r || typeof r.id !== 'string' || r.id.length > 40 || !Number.isFinite(r.start) || !Number.isFinite(r.savedAt)) return null;
     const value = validate(r.value); if (!value) return null;
     const title = typeof r.title === 'string' && r.title.length <= 200 ? r.title : '';
-    return { id: r.id, value, title, start: r.start, end: Number.isFinite(r.end) && r.end >= r.start ? r.end : r.start, savedAt: r.savedAt };
+    return { id: r.id, value, title, start: r.start, end: Number.isFinite(r.end) && r.end >= r.start ? r.end : r.start, savedAt: r.savedAt,
+      ...(typeof r.by === 'string' && r.by && r.by.length <= 40 ? { by: r.by } : {}) };   // つないだAIが足した予定（窓口の add.js）
   };
   const stored = () => { const s = read(key(), null); return Array.isArray(s) ? s : []; };
   const list = () => stored().map(clean).filter(Boolean).sort((a, b) => a.start - b.start);
