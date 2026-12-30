@@ -26,7 +26,7 @@ run(){
 # API のソース（../public-api か ../api、非公開）と突き合わせる test-access-table は、それが無い場所（GitHub）では回せない。
 # test-layout は API との照合1件だけを自分で飛ばすので、どこでも回す（2026-12-20。外していた間に42件ずれていた）
 units=(test-*.mjs)
-if [ ! -f ../public-api/src/index.js ] && [ ! -f ../api/src/index.js ]; then units=(); for f in test-*.mjs; do case $f in test-access-table.mjs) echo "skip $f (API のソースが無い)";; *) units+=("$f");; esac; done; fi
+if [ ! -f ../public-api/src/index.js ] && [ ! -f ../api/src/index.js ]; then units=(); for f in test-*.mjs; do case $f in test-access-table.mjs) [ -n "$LIST" ] || echo "skip $f (API のソースが無い)";; *) units+=("$f");; esac; done; fi
 if [ -z "$SKIP_UNIT" ]; then run unit node --test "${units[@]}"; fi
 run source-check node tools/build-index.mjs --check
 run overlap-check python3 tools/build-overlap-products.py --check
