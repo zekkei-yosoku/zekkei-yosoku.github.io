@@ -24,7 +24,12 @@ jobs:
         run: OUT="$RUNNER_TEMP/checks" SKIP_BROWSER=1 tools/run-trial-checks.sh
       - if: failure()
         run: tail -n 80 "$RUNNER_TEMP"/checks/*.log
+  # 1台で順に回すと約38分かかり、遅い機械で45分の上限に当たった（2026-12-30）。3台で手分けする
   browser:
+    strategy:
+      fail-fast: false # 1組が落ちても、ほかの組の結果は最後まで見る
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -38,8 +43,9 @@ jobs:
         run: |
           python3 tools/serve-checks.py 8992 &
           sleep 2
-          NODE_PATH="$RUNNER_TEMP/pw/node_modules" OUT="$RUNNER_TEMP/checks" SKIP_UNIT=1 tools/run-trial-checks.sh
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" OUT="$RUNNER_TEMP/checks" SKIP_UNIT=1 SHARD="${{ matrix.shard }}" tools/run-trial-checks.sh
       - name: 共有リンクの復元とログイン後の保存
+        if: matrix.shard == '2/3' # いちばん早く終わる組
         run: |
           python3 tools/serve-checks.py 8993 &
           preview_pid=$!

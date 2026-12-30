@@ -4,11 +4,20 @@
 #   NODE_PATH=<playwright のある node_modules> OUT=<ログ置き場> tools/run-trial-checks.sh
 # SKIP_UNIT=1 で単体を、SKIP_BROWSER=1 で実ブラウザ確認を飛ばす。GitHub では .github/workflows/checks.yml が push のたびに回す。
 # 各検査は既定300秒で失敗終了する。長時間検査が必要なら CHECK_TIMEOUT_SECONDS で明示する。
+# SHARD=1/3 のように渡すと、実ブラウザ確認を順に配って、その組だけを回す（GitHubで同時に走らせる用）。全部の組で1回ずつ、抜けなく回る。
+# LIST=1 で、回す確認の名前だけを出す。
 # 失敗した確認があれば終了コード 1。ログは $OUT/<名前>.log。
 cd "$(dirname "$0")/.." || exit 2
 B=${BASE:-http://127.0.0.1:8992/trial/}; OUT=${OUT:-${TMPDIR:-/tmp}/astronotes-checks}; mkdir -p "$OUT"; failed=0
 # 落ちた確認はログの末尾を出す（GitHubでは $OUT が残らない）
+n=0; shard=0; shards=1
+if [ -n "$SHARD" ]; then
+  [[ $SHARD =~ ^([1-9])/([1-9])$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] || { echo "SHARD は 1/3 の形で渡す: $SHARD"; exit 2; }
+  shard=$((BASH_REMATCH[1]-1)); shards=${BASH_REMATCH[2]}
+fi
 run(){
+  if [ -n "$browser" ]; then n=$((n+1)); [ $(( (n-1) % shards )) -eq $shard ] || return 0; fi
+  [ -z "$LIST" ] || { echo "$1"; return 0; }
   name=$1; shift; start=$(date +%s); echo "$name start (timeout ${CHECK_TIMEOUT_SECONDS:-300}s)"
   python3 tools/run-check-command.py "${CHECK_TIMEOUT_SECONDS:-300}" env "$@" > "$OUT/$name.log" 2>&1
   code=$?; echo "$name exit $code $(( $(date +%s)-start ))s"
@@ -23,6 +32,7 @@ run source-check node tools/build-index.mjs --check
 run overlap-check python3 tools/build-overlap-products.py --check
 run build-check python3 build-preview.py --check
 [ -n "$SKIP_BROWSER" ] && exit $failed
+browser=1
 run sky-events SKY_EVENTS_BASE=$B SKY_EVENTS_OUT="$OUT/sky-events" node tools/test-sky-events.cjs
 run overlap-cancellation OVERLAP_CANCEL_BASE=$B node tools/test-overlap-cancellation.cjs
 run generic CANDIDATE_GENERIC_BASE=$B CANDIDATE_GENERIC_OUT="$OUT/generic" node tools/test-candidate-generic-runtime.cjs
