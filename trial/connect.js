@@ -38,7 +38,7 @@ async function load(){
  try{
   const r=await api('/ai/connect/request',{request});
   $('askTitle').textContent=r.name+'をつなぎますか？';$('who').textContent=r.name+'（'+r.company+'）';$('returnsTo').textContent=r.local?'この端末のアプリ（'+r.returnsTo+'）':r.returnsTo;$('loginId').textContent=r.loginId;
-  $('caution').textContent=r.local?'今この端末で、自分で'+r.name+'から始めた時だけ許可してください。相手が本物の'+r.name+'かどうかは、AstroNotesからは確かめられません。':'自分で始めた覚えがなければ、許可しないでください。';
+  $('caution').textContent=r.local?'今この端末で、自分で'+r.name+'から始めた時だけ許可してください。相手が本物の'+r.name+'かどうかは、AstroNotesからは確かめられません。':'今、自分の'+r.name+'の画面から始めた時だけ許可してください。だれの'+r.name+'から始まった依頼かは、AstroNotesからは確かめられません。';
   $('personalNote').textContent='読んだ情報は、'+r.name+'を提供する'+r.company+'に渡ります。解除すると新しくは読めなくなりますが、渡した情報は取り消せません。';
   $('message').hidden=true;$('ask').hidden=false;$('askTitle').focus({preventScroll:true});
  }catch(e){failed(e);}
