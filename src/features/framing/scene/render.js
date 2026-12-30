@@ -3,7 +3,7 @@ import {blendBodyState,lightTimingText,moonGlyphAt} from '../../forecast/view.js
 import {AimMap,aim,aimIsMountain,aimSceneBackdrop} from '../controller.js';
 import {aimLookRidge,aimTerrainBeyond,aimTerrainFront} from './terrain.js';
 import {AIM_SENSOR,aimDrawGrid,aimLens,aimLookHMS,aimLookHosts,aimLookRel,aimLookVisible} from './lens.js';
-import {aimLookSolidSilhouette,aimLookForeground} from './silhouette.js';
+import {aimLookSolidSilhouette,aimLookForeground,aimLookCovered} from './silhouette.js';
 import {readRoughTown,roughTownNote,withRoughTowers} from './rough-town.js';
 import {aimLookEphemeris,aimLookSceneGeometry,warmLookEphemeris} from './calculations.js';
 import {aimLookPick} from './input.js';
@@ -79,7 +79,7 @@ async function aimLookRender(host, spec) {
       <div class="aim-look-pick"><button type="button" class="chip" data-lens-move aria-pressed="false">構図を動かす</button><button type="button" class="chip" data-lens-center>対象を中央に</button><button type="button" class="chip" data-lens-compose aria-pressed="false">天体に寄る</button></div>
       <p class="tiny aim-look-hint" data-look-hint hidden></p>
       <div class="aim-look-found" data-look-found hidden></div>
-      <p class="tiny aim-look-note" data-look-note hidden></p>`;
+      <p class="tiny aim-look-note" data-look-note hidden></p><p class="tiny aim-look-note" data-look-covered hidden></p>`;
   }
   if(host.id==="aimLook")host.querySelector(".aim-time-controls").append($("aimAir"));
   const cv = host.querySelector("[data-look-canvas]"), range = host.querySelector("[data-look-range]");
@@ -262,7 +262,10 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
   // Reuse the projected roof outline while dragging or changing time. Start a new
   // read only after the camera has settled, so every intermediate zoom does not scan tiles.
   const canReadFrontage = outline && D > 0 && typeof AstroNotesCandidatePicker === "object" && typeof AstroNotesCandidatePicker.skylineView === "function";
-  let frontage = null, skyAboveFrontage = null;
+  let frontage = null, skyAboveFrontage = null, townRows = null;
+  // 描き直しのたびに文を消すと点滅するので、場所・目標・天体が同じ間は前の文を残す
+  const covered = host.querySelector("[data-look-covered]"), coveredKey = JSON.stringify([spec.obs.latitude, spec.obs.longitude, spec.eyeM, t.id, body]);
+  if (host._coveredKey !== coveredKey) { host._coveredKey = coveredKey; covered.hidden = true; covered.textContent = ""; }
   function loadFrontage(){
     if (!canReadFrontage || !currentLook()) return;
     const unproject = AstroNotesAlign.viewUnprojector(win.az0, win.alt0);
@@ -278,6 +281,7 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
       if (!currentLook() || rows?.length !== n) return;
       const bounds = [-panLimit * W, -H, (1 + panLimit) * W, footY + Math.max(12, Math.min(24, H * .04))];
       if (bounds[3] <= bounds[1]) return;
+      townRows = { rows, bearings, half: step / 2 };
       frontage = aimLookForeground(rows, bearings, step / 2, win, k, bounds);
       if (!frontage) return;
       skyAboveFrontage = new Path2D(frontage);
@@ -602,6 +606,12 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
     const outside = host.querySelector("[data-look-outside]");
     outside.hidden = !!c && c[0] + panX >= 0 && c[0] + panX <= W && c[1] + panY >= 0 && c[1] + panY <= clipBottom;
     outside.textContent = outside.hidden ? "" : `${AstroNotesBodies.definition(body).name}は図の外です。時刻を動かすと通り方を確認できます`;
+    if (townRows) {
+      // 一度出したら行の高さは残す（時刻を動かす間に、図の下の操作欄を上下させない）
+      const gone = outside.hidden && aimLookCovered(townRows.rows, townRows.bearings, townRows.half, p);
+      if (gone && covered.hidden) { covered.textContent = `この時刻の${AstroNotesBodies.definition(body).name}は、手前の建物に隠れます`; covered.hidden = false; }
+      covered.style.visibility = gone ? "" : "hidden";
+    }
     cur = v;
     out.innerHTML = `${S.JstCal.sameDay(p.at,spec.at) ? "" : p.at < spec.at ? "前日 " : "翌日 "}${aimLookHMS(p.at)}<span class="sub-line">${esc(aimLookRel(p.at - spec.at, spec.atName))}</span>`;
     cv.setAttribute("aria-label", `${spec.title || "ここから"}見た${visibleTargets.map(x => x.item.target.name).join("、") || t.name}と${AstroNotesBodies.definition(body).name}の動き。`

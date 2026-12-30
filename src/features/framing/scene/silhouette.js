@@ -56,6 +56,17 @@ function aimLookSolidSilhouette(polygons,{closeBase=false,basePoints=[],view=nul
   c.putImageData(image,0,0);return {canvas,x,y,width:w/scaleX,height:h/scaleY,filled};
 }
 
+// 月や太陽の円盤が、手前の街並みに全部隠れるか。一部でも見えるか、街並みを読めていない方位に掛かる時は false。
+// 街並みが図いっぱいに立つ所では天体が黙って消え、理由が分からなかった（2026-12-30）
+function aimLookCovered(rows, bearings, halfStep, disc) {
+  const up = disc.upperRadius ?? disc.radius, cos = Math.cos(disc.altitude * Math.PI / 180);
+  if (!rows?.length || !(disc.radius > 0) || !(cos > .01) || !(disc.altitude + up > 0)) return false;
+  const near = bearings.map(b => Math.max(0, Math.abs(AstroNotes.Geo.angleDiff(b, disc.azimuth)) - halfStep) * cos / disc.radius);
+  const across = near.flatMap((d, i) => d < 1 ? [i] : []);
+  // 端の方位に掛かる円盤は、読んだ範囲の外が分からない
+  if (!across.length || across.includes(0) || across.includes(rows.length - 1)) return false;
+  return across.every(i => rows[i].angle >= disc.altitude + up * Math.sqrt(1 - near[i] * near[i]));
+}
 // In the gnomonic view, bearing boundaries are straight lines even when a high
 // roof moves towards the center of the picture. Clip each known bearing strip.
 function aimLookForeground(rows, bearings, halfStep, view, scale, bounds) {
@@ -98,4 +109,4 @@ function aimLookForeground(rows, bearings, halfStep, view, scale, bounds) {
   return hasRoof ? path : null;
 }
 
-export {aimLookSolidSilhouette,aimLookForeground};
+export {aimLookSolidSilhouette,aimLookForeground,aimLookCovered};

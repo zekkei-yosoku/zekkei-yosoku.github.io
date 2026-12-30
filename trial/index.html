@@ -15,8 +15,8 @@
 <meta name="shape-tower" content="astronotes-tower-models.js?v=18096173220502742430">
 <meta name="shape-surface-integrity" content="sha256-KIoZP+4Nov6SYNEncGT6DRAzPZrVahtxa7scLtTCLcM=">
 <meta name="shape-surface" content="astronotes-scene-hulls.js?v=2921175070670693118">
-<meta name="app-version" content="12503316363016328222">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-56jmg3BuQK9ZbzaCr6EG5R+se0UIaJmcbxe0qnaV8D0=' 'sha256-XnkxL+31Hx09oZeO9sriA/FwZyogJfEg5OgDo5tTME0=' 'sha256-NtA/uk33SVj91ozptvw49sz3mfv4sTPocS50w9xJpbI=' 'sha256-ANYnvux9A4BzRcaAwGppngTpu1WiLX8rVIS2Q3hQkZ0=' 'sha256-o8qxPJ2Rfhldd8+nmFPf9eYEPcQKKO5R3Z8LbO3wDfA=' 'sha256-POEbdChJaPuS+UMZj6nPpB4Qp3UcrpM/g+myTeTdTU8=' 'sha256-MBWQdpftnvNbD2TjiZlu7p9m+ZWlQYI6gmNq8njulb8=' 'sha256-OJlkVP9hufrghSR3MJ27wX9WVke/fnQnW0IaBWJlsM8=' 'sha256-PXfRim6e5oUuXkRxfWkVR4w8BPzm/BAMc94/yPcXf0M=' 'sha256-hH1D8g9lm+6r4sx9DiFDiFgelaeW9BpYjB3Rtt2MTJw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp; font-src 'self'; connect-src 'self' https://data.source.coop https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://msearch.gsi.go.jp https://mreversegeocoder.gsi.go.jp https://overpass-api.de https://z.overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://api.open-meteo.com https://historical-forecast-api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://www.jma.go.jp https://nominatim.openstreetmap.org https://www.wikidata.org https://djlorenz.github.io https://celestrak.org https://zekkei-api.okayu-sorami.workers.dev http://localhost:8787 https://api.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="app-version" content="13370633222278850253">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-56jmg3BuQK9ZbzaCr6EG5R+se0UIaJmcbxe0qnaV8D0=' 'sha256-XnkxL+31Hx09oZeO9sriA/FwZyogJfEg5OgDo5tTME0=' 'sha256-NtA/uk33SVj91ozptvw49sz3mfv4sTPocS50w9xJpbI=' 'sha256-OAttioTOAMEQdTrNxuRhKDZVprNRUi2nrmh1QFf4piY=' 'sha256-o8qxPJ2Rfhldd8+nmFPf9eYEPcQKKO5R3Z8LbO3wDfA=' 'sha256-ZDj6LjQP4g1zeIoi7pV9+kWARYCkyc/uAfO/KU8y3dE=' 'sha256-MBWQdpftnvNbD2TjiZlu7p9m+ZWlQYI6gmNq8njulb8=' 'sha256-OJlkVP9hufrghSR3MJ27wX9WVke/fnQnW0IaBWJlsM8=' 'sha256-PXfRim6e5oUuXkRxfWkVR4w8BPzm/BAMc94/yPcXf0M=' 'sha256-hH1D8g9lm+6r4sx9DiFDiFgelaeW9BpYjB3Rtt2MTJw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp; font-src 'self'; connect-src 'self' https://data.source.coop https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://msearch.gsi.go.jp https://mreversegeocoder.gsi.go.jp https://overpass-api.de https://z.overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://api.open-meteo.com https://historical-forecast-api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://www.jma.go.jp https://nominatim.openstreetmap.org https://www.wikidata.org https://djlorenz.github.io https://celestrak.org https://zekkei-api.okayu-sorami.workers.dev http://localhost:8787 https://api.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link data-script-preload rel="preload" as="script" href="astronotes-icons.js?v=3426077809046103708">
 <link data-script-preload rel="preload" as="script" href="astronotes-core.js?v=7113115246753339040">
 <link data-script-preload rel="preload" as="script" href="astronotes-open-location-code.js?v=2815142847583356887">
@@ -12100,6 +12100,17 @@ function aimLookSolidSilhouette(polygons,{closeBase=false,basePoints=[],view=nul
   c.putImageData(image,0,0);return {canvas,x,y,width:w/scaleX,height:h/scaleY,filled};
 }
 
+// 月や太陽の円盤が、手前の街並みに全部隠れるか。一部でも見えるか、街並みを読めていない方位に掛かる時は false。
+// 街並みが図いっぱいに立つ所では天体が黙って消え、理由が分からなかった（2026-12-30）
+function aimLookCovered(rows, bearings, halfStep, disc) {
+  const up = disc.upperRadius ?? disc.radius, cos = Math.cos(disc.altitude * Math.PI / 180);
+  if (!rows?.length || !(disc.radius > 0) || !(cos > .01) || !(disc.altitude + up > 0)) return false;
+  const near = bearings.map(b => Math.max(0, Math.abs(AstroNotes.Geo.angleDiff(b, disc.azimuth)) - halfStep) * cos / disc.radius);
+  const across = near.flatMap((d, i) => d < 1 ? [i] : []);
+  // 端の方位に掛かる円盤は、読んだ範囲の外が分からない
+  if (!across.length || across.includes(0) || across.includes(rows.length - 1)) return false;
+  return across.every(i => rows[i].angle >= disc.altitude + up * Math.sqrt(1 - near[i] * near[i]));
+}
 // In the gnomonic view, bearing boundaries are straight lines even when a high
 // roof moves towards the center of the picture. Clip each known bearing strip.
 function aimLookForeground(rows, bearings, halfStep, view, scale, bounds) {
@@ -12355,7 +12366,7 @@ async function aimLookRender(host, spec) {
       <div class="aim-look-pick"><button type="button" class="chip" data-lens-move aria-pressed="false">構図を動かす</button><button type="button" class="chip" data-lens-center>対象を中央に</button><button type="button" class="chip" data-lens-compose aria-pressed="false">天体に寄る</button></div>
       <p class="tiny aim-look-hint" data-look-hint hidden></p>
       <div class="aim-look-found" data-look-found hidden></div>
-      <p class="tiny aim-look-note" data-look-note hidden></p>`;
+      <p class="tiny aim-look-note" data-look-note hidden></p><p class="tiny aim-look-note" data-look-covered hidden></p>`;
   }
   if(host.id==="aimLook")host.querySelector(".aim-time-controls").append($("aimAir"));
   const cv = host.querySelector("[data-look-canvas]"), range = host.querySelector("[data-look-range]");
@@ -12538,7 +12549,10 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
   // Reuse the projected roof outline while dragging or changing time. Start a new
   // read only after the camera has settled, so every intermediate zoom does not scan tiles.
   const canReadFrontage = outline && D > 0 && typeof AstroNotesCandidatePicker === "object" && typeof AstroNotesCandidatePicker.skylineView === "function";
-  let frontage = null, skyAboveFrontage = null;
+  let frontage = null, skyAboveFrontage = null, townRows = null;
+  // 描き直しのたびに文を消すと点滅するので、場所・目標・天体が同じ間は前の文を残す
+  const covered = host.querySelector("[data-look-covered]"), coveredKey = JSON.stringify([spec.obs.latitude, spec.obs.longitude, spec.eyeM, t.id, body]);
+  if (host._coveredKey !== coveredKey) { host._coveredKey = coveredKey; covered.hidden = true; covered.textContent = ""; }
   function loadFrontage(){
     if (!canReadFrontage || !currentLook()) return;
     const unproject = AstroNotesAlign.viewUnprojector(win.az0, win.alt0);
@@ -12554,6 +12568,7 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
       if (!currentLook() || rows?.length !== n) return;
       const bounds = [-panLimit * W, -H, (1 + panLimit) * W, footY + Math.max(12, Math.min(24, H * .04))];
       if (bounds[3] <= bounds[1]) return;
+      townRows = { rows, bearings, half: step / 2 };
       frontage = aimLookForeground(rows, bearings, step / 2, win, k, bounds);
       if (!frontage) return;
       skyAboveFrontage = new Path2D(frontage);
@@ -12878,6 +12893,12 @@ const runAt=t=>nearestPathRun(fullPath,relevantRuns.length?relevantRuns:pathRuns
     const outside = host.querySelector("[data-look-outside]");
     outside.hidden = !!c && c[0] + panX >= 0 && c[0] + panX <= W && c[1] + panY >= 0 && c[1] + panY <= clipBottom;
     outside.textContent = outside.hidden ? "" : `${AstroNotesBodies.definition(body).name}は図の外です。時刻を動かすと通り方を確認できます`;
+    if (townRows) {
+      // 一度出したら行の高さは残す（時刻を動かす間に、図の下の操作欄を上下させない）
+      const gone = outside.hidden && aimLookCovered(townRows.rows, townRows.bearings, townRows.half, p);
+      if (gone && covered.hidden) { covered.textContent = `この時刻の${AstroNotesBodies.definition(body).name}は、手前の建物に隠れます`; covered.hidden = false; }
+      covered.style.visibility = gone ? "" : "hidden";
+    }
     cur = v;
     out.innerHTML = `${S.JstCal.sameDay(p.at,spec.at) ? "" : p.at < spec.at ? "前日 " : "翌日 "}${aimLookHMS(p.at)}<span class="sub-line">${esc(aimLookRel(p.at - spec.at, spec.atName))}</span>`;
     cv.setAttribute("aria-label", `${spec.title || "ここから"}見た${visibleTargets.map(x => x.item.target.name).join("、") || t.name}と${AstroNotesBodies.definition(body).name}の動き。`
@@ -17166,6 +17187,7 @@ function uiVisualChoices(select, kind) {
 
   // 図の断り（データが無い・稜線を読めない）は図のすぐ下。操作欄の下では、スマホで図と一緒に見えなかった（2026-12-29）
   const note=look.querySelector('[data-look-note]'),figure=look.querySelector('.aim-look-figure');if(note&&figure&&note.previousElementSibling!==figure)figure.after(note);
+  const covered=look.querySelector('[data-look-covered]');if(covered&&note&&note.nextElementSibling!==covered)note.after(covered);
   const selected=el('aimCandList').querySelector('[data-cand][aria-pressed="true"]');let back=look.querySelector('.preview-return');
   const caption=look.querySelector('.aim-look-cap');if(!back&&caption){back=document.createElement('button');back.type='button';back.className='tap preview-return';back.textContent='撮影地点の見え方に戻す';caption.after(back);
   back.onclick=()=>{const current=el('aimCandList').querySelector('[data-cand][aria-pressed="true"]');if(current)current.click();else aimUpdateLook();};}if(back)back.hidden=!selected;
