@@ -15,8 +15,8 @@
 <meta name="shape-tower" content="astronotes-tower-models.js?v=18096173220502742430">
 <meta name="shape-surface-integrity" content="sha256-KIoZP+4Nov6SYNEncGT6DRAzPZrVahtxa7scLtTCLcM=">
 <meta name="shape-surface" content="astronotes-scene-hulls.js?v=2921175070670693118">
-<meta name="app-version" content="17479071344922836156">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-56jmg3BuQK9ZbzaCr6EG5R+se0UIaJmcbxe0qnaV8D0=' 'sha256-XnkxL+31Hx09oZeO9sriA/FwZyogJfEg5OgDo5tTME0=' 'sha256-NtA/uk33SVj91ozptvw49sz3mfv4sTPocS50w9xJpbI=' 'sha256-Jx9/o9p5EyEd5Rto92bLGIv3fhMf+XPykD5H+aDUzoM=' 'sha256-o8qxPJ2Rfhldd8+nmFPf9eYEPcQKKO5R3Z8LbO3wDfA=' 'sha256-POEbdChJaPuS+UMZj6nPpB4Qp3UcrpM/g+myTeTdTU8=' 'sha256-MBWQdpftnvNbD2TjiZlu7p9m+ZWlQYI6gmNq8njulb8=' 'sha256-OJlkVP9hufrghSR3MJ27wX9WVke/fnQnW0IaBWJlsM8=' 'sha256-PXfRim6e5oUuXkRxfWkVR4w8BPzm/BAMc94/yPcXf0M=' 'sha256-hH1D8g9lm+6r4sx9DiFDiFgelaeW9BpYjB3Rtt2MTJw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp; font-src 'self'; connect-src 'self' https://data.source.coop https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://msearch.gsi.go.jp https://mreversegeocoder.gsi.go.jp https://overpass-api.de https://z.overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://api.open-meteo.com https://historical-forecast-api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://www.jma.go.jp https://nominatim.openstreetmap.org https://www.wikidata.org https://djlorenz.github.io https://celestrak.org https://zekkei-api.okayu-sorami.workers.dev http://localhost:8787 https://api.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="app-version" content="12503316363016328222">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'sha256-56jmg3BuQK9ZbzaCr6EG5R+se0UIaJmcbxe0qnaV8D0=' 'sha256-XnkxL+31Hx09oZeO9sriA/FwZyogJfEg5OgDo5tTME0=' 'sha256-NtA/uk33SVj91ozptvw49sz3mfv4sTPocS50w9xJpbI=' 'sha256-ANYnvux9A4BzRcaAwGppngTpu1WiLX8rVIS2Q3hQkZ0=' 'sha256-o8qxPJ2Rfhldd8+nmFPf9eYEPcQKKO5R3Z8LbO3wDfA=' 'sha256-POEbdChJaPuS+UMZj6nPpB4Qp3UcrpM/g+myTeTdTU8=' 'sha256-MBWQdpftnvNbD2TjiZlu7p9m+ZWlQYI6gmNq8njulb8=' 'sha256-OJlkVP9hufrghSR3MJ27wX9WVke/fnQnW0IaBWJlsM8=' 'sha256-PXfRim6e5oUuXkRxfWkVR4w8BPzm/BAMc94/yPcXf0M=' 'sha256-hH1D8g9lm+6r4sx9DiFDiFgelaeW9BpYjB3Rtt2MTJw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://cyberjapandata.gsi.go.jp; font-src 'self'; connect-src 'self' https://data.source.coop https://cyberjapandata.gsi.go.jp https://cyberjapandata2.gsi.go.jp https://msearch.gsi.go.jp https://mreversegeocoder.gsi.go.jp https://overpass-api.de https://z.overpass-api.de https://lz4.overpass-api.de https://overpass.kumi.systems https://maps.mail.ru https://api.open-meteo.com https://historical-forecast-api.open-meteo.com https://ensemble-api.open-meteo.com https://air-quality-api.open-meteo.com https://www.jma.go.jp https://nominatim.openstreetmap.org https://www.wikidata.org https://djlorenz.github.io https://celestrak.org https://zekkei-api.okayu-sorami.workers.dev http://localhost:8787 https://api.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link data-script-preload rel="preload" as="script" href="astronotes-icons.js?v=3426077809046103708">
 <link data-script-preload rel="preload" as="script" href="astronotes-core.js?v=7113115246753339040">
 <link data-script-preload rel="preload" as="script" href="astronotes-open-location-code.js?v=2815142847583356887">
@@ -2649,10 +2649,22 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
       <button id="accountAiRetry" class="chip" hidden>もう一度読み込む</button>
       <p id="accountAiPaused" class="tiny" hidden>いまはAIとの接続を止めています。つないだAIも読めません。</p>
       <div id="accountAiNew" hidden>
-      <h3 class="account-sec">AIをつなぐ</h3>
-      <p class="tiny">Claudeの設定の「コネクタ」で、カスタムコネクタとしてこのURLを追加すると、許可の画面が開きます。</p>
+      <h3 class="account-sec">Claudeをつなぐ</h3>
+      <p class="tiny">Claudeの追加画面が、名前とURLの入った状態で開きます。確かめて追加し、接続すると、許可の画面が開きます。</p>
+      <a id="accountAiClaude" class="fav-btn" style="display:block;box-sizing:border-box;text-align:center;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://claude.ai/customize/connectors?modal=add-custom-connector&amp;connectorName=AstroNotes&amp;connectorUrl=https%3A%2F%2Fastronotes-mcp.okayu-sorami.workers.dev%2Fmcp">Claudeの追加画面を開く</a>
+      <button id="accountAiCodeAsk" class="chip" style="margin:10px 0">Claude Codeへの頼み文をコピー</button>
+      <p class="tiny">手で追加するときのURL</p>
       <p id="accountAiUrl" class="tiny" style="overflow-wrap:anywhere;font-weight:700">https://astronotes-mcp.okayu-sorami.workers.dev/mcp</p>
       <button id="accountAiCopy" class="fav-btn">URLをコピー</button>
+      <h3 class="account-sec">Museをつなぐ</h3>
+      <p class="tiny">1. 頼み文をコピーして、Museのチャットに貼って送ります。</p>
+      <button id="accountAiMuseAsk" class="fav-btn">Museへの頼み文をコピー</button>
+      <p class="tiny">2. Museが出した「連携する」を押し、「クライアントID」に下の自分専用のIDを貼ると、許可の画面が開きます。</p>
+      <p id="accountAiMuseId" class="tiny" style="overflow-wrap:anywhere;font-weight:700" hidden></p>
+      <button id="accountAiMuseIssue" class="fav-btn">Muse用のIDを発行</button>
+      <button id="accountAiMuseCopy" class="fav-btn" hidden>IDをコピー</button>
+      <button id="accountAiMuseRenew" class="chip" style="margin:10px 0" hidden>IDを作り直す</button>
+      <p class="tiny">このIDで始めた依頼は、このアカウントでだけ許可できます。ほかの人には渡さないでください。</p>
       </div>
     </section>
   </div>
@@ -16216,11 +16228,12 @@ async function loadConnectedAi() {
   $("accountAiNew").hidden = $("accountAiPaused").hidden = true;
   $("accountAiList").textContent = '確認しています…';
   try {
-    const { grants, available } = await apiTransport("GET", "/ai/grants");
+    const { grants, available, muse } = await apiTransport("GET", "/ai/grants");
     if (!current()) return;
     // 停止中は新しくつなげない。つなぎ方の代わりに、止まっていることを出す
     $("accountAiNew").hidden = !available;
     $("accountAiPaused").hidden = available;
+    showMuseId(muse);
     const when = (t) => new Date(t).toLocaleDateString("ja-JP");
     $("accountAiList").innerHTML = grants.length ? grants.map((g) => `<div class="fav-row">
           <div class="list-item" style="border-top:none">${esc(g.name)}${g.local ? '<span class="tiny"> ・ 端末のアプリ</span>' : ""}
@@ -16240,11 +16253,37 @@ async function loadConnectedAi() {
     accountFail(e.message);
   }
 }
+// 自分専用のID。発行した本人のアカウントでだけ許可できる
+function showMuseId(id) {
+  $("accountAiMuseId").textContent = id || "";
+  $("accountAiMuseIssue").hidden = id !== null;   // 前の版のAPIは返さない。その時は発行も出さない
+  $("accountAiMuseId").hidden = $("accountAiMuseCopy").hidden = $("accountAiMuseRenew").hidden = !id;
+}
+const issueMuseId = (button, replace) => withPendingAction($("accountSheet"), button, async () => {
+  if (replace && !confirm("Muse用のIDを作り直します。\n今つないでいるMuseは切れます。新しいIDで、つなぎ直してください。\n\n作り直しますか？")) return;
+  const token = auth?.token;
+  $("accountErr").hidden = true;
+  try {
+    await apiTransport("POST", "/ai/clients/issue", { kind: "muse", replace });
+    if (auth?.token === token) await loadConnectedAi();
+  } catch (e) { if (auth?.token === token) accountFail(e.message); }
+});
+$("accountAiMuseIssue").onclick = issueMuseId($("accountAiMuseIssue"), false);
+$("accountAiMuseRenew").onclick = issueMuseId($("accountAiMuseRenew"), true);
 $("accountAiRetry").onclick = loadConnectedAi;
-$("accountAiCopy").onclick = async () => {
-  const button = $("accountAiCopy"), copied = await copyText($("accountAiUrl").textContent);
-  button.textContent = copied ? "コピーしました" : "コピーできませんでした";
-  setTimeout(() => { button.textContent = "URLをコピー"; }, 2000);
+// Museのチャットへ貼る頼み文。IDは入れない（Museでは本人が接続の画面で入れる。会話にも残さない）
+const museRequest = () => `AstroNotesをカスタムコネクタとして追加してください。
+URL：${$("accountAiUrl").textContent}
+認証：OAuth（PKCE S256）。クライアントシークレットは無し（token endpoint の認証方式は none）
+scope：candidates:read
+クライアントIDは、私が接続の画面で入力します。準備ができたら「連携する」のカードを出してください。ログインと許可は私がします。`;
+const codeRequest = () => `AstroNotesをMCPサーバーとして追加してください。次のコマンドを実行してください。
+claude mcp add --transport http --scope user astronotes ${$("accountAiUrl").textContent}
+追加したら、/mcp からログインする方法を教えてください。ログインと許可は私がします。`;
+for (const [id, text] of [["accountAiCodeAsk", codeRequest], ["accountAiCopy", () => $("accountAiUrl").textContent], ["accountAiMuseAsk", museRequest], ["accountAiMuseCopy", () => $("accountAiMuseId").textContent]]) $(id).onclick = async () => {
+  const label = $(id).dataset.label ||= $(id).textContent;
+  $(id).textContent = await copyText(text()) ? "コピーしました" : "コピーできませんでした";
+  setTimeout(() => { $(id).textContent = label; }, 2000);
 };
 function clearRetiredStorage(loginId) {
   const suffix = encodeURIComponent(loginId);

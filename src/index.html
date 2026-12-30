@@ -1003,10 +1003,22 @@ button[data-ui-control="back"]:focus-visible{outline:2px solid var(--accent)!imp
       <button id="accountAiRetry" class="chip" hidden>もう一度読み込む</button>
       <p id="accountAiPaused" class="tiny" hidden>いまはAIとの接続を止めています。つないだAIも読めません。</p>
       <div id="accountAiNew" hidden>
-      <h3 class="account-sec">AIをつなぐ</h3>
-      <p class="tiny">Claudeの設定の「コネクタ」で、カスタムコネクタとしてこのURLを追加すると、許可の画面が開きます。</p>
+      <h3 class="account-sec">Claudeをつなぐ</h3>
+      <p class="tiny">Claudeの追加画面が、名前とURLの入った状態で開きます。確かめて追加し、接続すると、許可の画面が開きます。</p>
+      <a id="accountAiClaude" class="fav-btn" style="display:block;box-sizing:border-box;text-align:center;text-decoration:none" target="_blank" rel="noopener noreferrer" href="https://claude.ai/customize/connectors?modal=add-custom-connector&amp;connectorName=AstroNotes&amp;connectorUrl=https%3A%2F%2Fastronotes-mcp.okayu-sorami.workers.dev%2Fmcp">Claudeの追加画面を開く</a>
+      <button id="accountAiCodeAsk" class="chip" style="margin:10px 0">Claude Codeへの頼み文をコピー</button>
+      <p class="tiny">手で追加するときのURL</p>
       <p id="accountAiUrl" class="tiny" style="overflow-wrap:anywhere;font-weight:700">https://astronotes-mcp.okayu-sorami.workers.dev/mcp</p>
       <button id="accountAiCopy" class="fav-btn">URLをコピー</button>
+      <h3 class="account-sec">Museをつなぐ</h3>
+      <p class="tiny">1. 頼み文をコピーして、Museのチャットに貼って送ります。</p>
+      <button id="accountAiMuseAsk" class="fav-btn">Museへの頼み文をコピー</button>
+      <p class="tiny">2. Museが出した「連携する」を押し、「クライアントID」に下の自分専用のIDを貼ると、許可の画面が開きます。</p>
+      <p id="accountAiMuseId" class="tiny" style="overflow-wrap:anywhere;font-weight:700" hidden></p>
+      <button id="accountAiMuseIssue" class="fav-btn">Muse用のIDを発行</button>
+      <button id="accountAiMuseCopy" class="fav-btn" hidden>IDをコピー</button>
+      <button id="accountAiMuseRenew" class="chip" style="margin:10px 0" hidden>IDを作り直す</button>
+      <p class="tiny">このIDで始めた依頼は、このアカウントでだけ許可できます。ほかの人には渡さないでください。</p>
       </div>
     </section>
   </div>

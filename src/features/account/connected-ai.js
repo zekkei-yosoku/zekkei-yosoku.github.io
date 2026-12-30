@@ -11,11 +11,12 @@ async function loadConnectedAi() {
   $("accountAiNew").hidden = $("accountAiPaused").hidden = true;
   $("accountAiList").textContent = '確認しています…';
   try {
-    const { grants, available } = await apiTransport("GET", "/ai/grants");
+    const { grants, available, muse } = await apiTransport("GET", "/ai/grants");
     if (!current()) return;
     // 停止中は新しくつなげない。つなぎ方の代わりに、止まっていることを出す
     $("accountAiNew").hidden = !available;
     $("accountAiPaused").hidden = available;
+    showMuseId(muse);
     const when = (t) => new Date(t).toLocaleDateString("ja-JP");
     $("accountAiList").innerHTML = grants.length ? grants.map((g) => `<div class="fav-row">
           <div class="list-item" style="border-top:none">${esc(g.name)}${g.local ? '<span class="tiny"> ・ 端末のアプリ</span>' : ""}
@@ -35,10 +36,36 @@ async function loadConnectedAi() {
     accountFail(e.message);
   }
 }
+// 自分専用のID。発行した本人のアカウントでだけ許可できる
+function showMuseId(id) {
+  $("accountAiMuseId").textContent = id || "";
+  $("accountAiMuseIssue").hidden = id !== null;   // 前の版のAPIは返さない。その時は発行も出さない
+  $("accountAiMuseId").hidden = $("accountAiMuseCopy").hidden = $("accountAiMuseRenew").hidden = !id;
+}
+const issueMuseId = (button, replace) => withPendingAction($("accountSheet"), button, async () => {
+  if (replace && !confirm("Muse用のIDを作り直します。\n今つないでいるMuseは切れます。新しいIDで、つなぎ直してください。\n\n作り直しますか？")) return;
+  const token = auth?.token;
+  $("accountErr").hidden = true;
+  try {
+    await apiTransport("POST", "/ai/clients/issue", { kind: "muse", replace });
+    if (auth?.token === token) await loadConnectedAi();
+  } catch (e) { if (auth?.token === token) accountFail(e.message); }
+});
+$("accountAiMuseIssue").onclick = issueMuseId($("accountAiMuseIssue"), false);
+$("accountAiMuseRenew").onclick = issueMuseId($("accountAiMuseRenew"), true);
 $("accountAiRetry").onclick = loadConnectedAi;
-$("accountAiCopy").onclick = async () => {
-  const button = $("accountAiCopy"), copied = await copyText($("accountAiUrl").textContent);
-  button.textContent = copied ? "コピーしました" : "コピーできませんでした";
-  setTimeout(() => { button.textContent = "URLをコピー"; }, 2000);
+// Museのチャットへ貼る頼み文。IDは入れない（Museでは本人が接続の画面で入れる。会話にも残さない）
+const museRequest = () => `AstroNotesをカスタムコネクタとして追加してください。
+URL：${$("accountAiUrl").textContent}
+認証：OAuth（PKCE S256）。クライアントシークレットは無し（token endpoint の認証方式は none）
+scope：candidates:read
+クライアントIDは、私が接続の画面で入力します。準備ができたら「連携する」のカードを出してください。ログインと許可は私がします。`;
+const codeRequest = () => `AstroNotesをMCPサーバーとして追加してください。次のコマンドを実行してください。
+claude mcp add --transport http --scope user astronotes ${$("accountAiUrl").textContent}
+追加したら、/mcp からログインする方法を教えてください。ログインと許可は私がします。`;
+for (const [id, text] of [["accountAiCodeAsk", codeRequest], ["accountAiCopy", () => $("accountAiUrl").textContent], ["accountAiMuseAsk", museRequest], ["accountAiMuseCopy", () => $("accountAiMuseId").textContent]]) $(id).onclick = async () => {
+  const label = $(id).dataset.label ||= $(id).textContent;
+  $(id).textContent = await copyText(text()) ? "コピーしました" : "コピーできませんでした";
+  setTimeout(() => { $(id).textContent = label; }, 2000);
 };
 export {loadConnectedAi};
